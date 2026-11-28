@@ -1,0 +1,9 @@
+config BR2_PACKAGE_SINTY_HOME
+	bool "sinty-home"
+	depends on BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
+	help
+	  Home devices service: lights, locks, cameras, scenes and
+	  doorbells from Home Assistant and Matter, for the Smart Home
+	  screen, the TV and the desktop.
+
+	  https://github.com/singularityos-lab/sinty-home

@@ -3,6 +3,7 @@ config BR2_PACKAGE_SINTY_CAST
 	select BR2_PACKAGE_WAYLAND
 	select BR2_PACKAGE_PIPEWIRE
 	select BR2_PACKAGE_GSTREAMER1
+	select BR2_PACKAGE_LIBVA
 	help
 	  Output capture with H.264 encoding and the PipeWire audio
 	  endpoint used by projected sessions, built from the

@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINTY_CAST_VERSION = 0fcfcc3c7223dcfd2dbfe4901438ac34d9b5e193
+SINTY_CAST_VERSION = b9b4db681b22989818340a00b46dab0bf5144be2
 SINTY_CAST_SITE = $(call github,singularityos-lab,sinty-media,$(SINTY_CAST_VERSION))
 SINTY_CAST_LICENSE = GPL-3.0
 SINTY_CAST_LICENSE_FILES = LICENSE
-SINTY_CAST_DEPENDENCIES = host-pkgconf host-wayland wayland pipewire gstreamer1
+SINTY_CAST_DEPENDENCIES = host-pkgconf host-wayland wayland pipewire gstreamer1 libva
 
 SINTY_CAST_GLIBC = $(firstword $(subst -, ,$(GLIBC_VERSION)))
 
