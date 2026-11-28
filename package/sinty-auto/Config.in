@@ -1,0 +1,9 @@
+config BR2_PACKAGE_SINTY_AUTO
+	bool "sinty-auto"
+	depends on BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
+	select BR2_PACKAGE_SINTY_CAST
+	help
+	  Android Auto on the phone side: projects a car session to a
+	  head unit over USB accessory mode or wirelessly.
+
+	  https://github.com/singularityos-lab/sinty-auto
