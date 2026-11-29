@@ -1,0 +1,12 @@
+[Unit]
+Description=Stage the signed SIX kernel trial
+After=atom-boot-success.service
+ConditionPathExists=/var/lib/six-bridge/enabled
+ConditionPathExists=/etc/six-bridge/manifest.url
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/six-bridge-ota stage
+
+[Install]
+WantedBy=graphical.target

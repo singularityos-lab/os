@@ -2,7 +2,7 @@
 # sinit
 ################################################################################
 # Pin the exact Atom revision used to validate this image.
-SINIT_VERSION = a185dde7f5b7c26bb64bd63ad1099252970a5089
+SINIT_VERSION = 4dc0dcd6b225d4f0b06922209c9998be012087b5
 SINIT_SITE = $(call github,singularityos-lab,atom,$(SINIT_VERSION))
 SINIT_LICENSE = GPL-3.0-or-later
 

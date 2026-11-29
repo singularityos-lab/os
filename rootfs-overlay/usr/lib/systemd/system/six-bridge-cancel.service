@@ -1,0 +1,6 @@
+[Unit]
+Description=Cancel a staged SIX kernel trial
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/six-bridge-ota cancel
