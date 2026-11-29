@@ -307,6 +307,7 @@ jobs:
             {
               echo "${up}_FIRMWARE_VERITY_HASH=$(jq -r .verity_hash <<<"$b")"
               echo "${up}_FIRMWARE_VERSION=$(jq -r .version <<<"$b")"
+              echo "${up}_FIRMWARE_EXTRA=$(jq -r '[(if .opt_in then "opt-in=true" else empty end), (if .kernel_min then "kernel-min=" + .kernel_min else empty end), (if .kernel_max then "kernel-max=" + .kernel_max else empty end)] | map("," + .) | join("")' <<<"$b")"
             } >> "$GITHUB_ENV"
           done
 

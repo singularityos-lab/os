@@ -1,0 +1,144 @@
+name: Publish the NVIDIA driver
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_run:
+        description: Id of the run that built the NVIDIA driver bundle
+        required: true
+      channel:
+        description: Channel whose live release gets the driver
+        type: choice
+        options: [canary, stable]
+        default: canary
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 60
+    concurrency:
+      group: publish-feed-feed
+      cancel-in-progress: false
+    env:
+      FEED_REPO: singularityos-lab/sinty-updates
+      CHANNEL: ${{ inputs.channel }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: os
+          persist-credentials: false
+
+      - name: Read the declared dependencies
+        id: deps
+        run: |
+          v=$(sed -n 's/^ATOMLOOPS=//p' os/build-deps)
+          printf '%s\n' "$v" | grep -Eq '^[0-9a-f]{40}$' || { echo "build-deps does not declare ATOMLOOPS"; exit 1; }
+          echo "atomloops=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout Atom Loops
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: mirkobrombin/AtomLoops
+          ref: ${{ steps.deps.outputs.atomloops }}
+          path: AtomLoops
+          persist-credentials: false
+
+      - name: Checkout the feed
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ${{ env.FEED_REPO }}
+          path: feed
+          token: ${{ secrets.SINTY_UPDATES_TOKEN }}
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.26.x'
+          cache: false
+
+      - name: Download the driver bundle
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: nvidia-driver-bundle
+          path: bundle
+          run-id: ${{ inputs.bundle_run }}
+          github-token: ${{ github.token }}
+
+      - name: Put the driver in the manifest
+        run: |
+          set -euo pipefail
+          m=feed/$CHANNEL/manifest.json
+          tag=$(jq -r .version "$m")
+          kernel=$(jq -r .kernel_release "$m")
+          [ -n "$kernel" ] && [ "$kernel" != null ] || { echo "the live manifest names no kernel"; exit 1; }
+          old=$(jq '[.firmware_bundles[] | select(.name == "nvidia") | .version] | max // 0' "$m")
+          built=$(jq -c '.firmware_bundles[] | select(.name == "nvidia")' bundle/fw-manifest-active.json)
+          [ "$(jq -r .opt_in <<<"$built")" = true ] || { echo "the bundle is not a driver bundle"; exit 1; }
+          mkdir rel
+          cp bundle/firmware-active.img rel/firmware-active-nvidia.img
+          cp bundle/firmware-active.hash rel/firmware-active-nvidia.hash
+          [ "$(sha256sum rel/firmware-active-nvidia.img | cut -d' ' -f1)" = "$(jq -r .hash <<<"$built")" ] || { echo "the driver image does not match its manifest"; exit 1; }
+          base=https://updates.sinty.dev/artifacts/$tag
+          jq --argjson built "$built" --arg base "$base" --arg kernel "$kernel" --argjson version "$((old + 1))" '
+            .firmware_bundles = [.firmware_bundles[] | select(.name != "nvidia")] + [{
+              name: "nvidia",
+              url: ($base + "/firmware-active-nvidia.img"),
+              hash: $built.hash,
+              verity_hash: $built.verity_hash,
+              hashtree_url: ($base + "/firmware-active-nvidia.hash"),
+              hashtree_hash: $built.hashtree_hash,
+              version: $version,
+              chips: ["nvidia"],
+              kernel_min: $kernel,
+              kernel_max: $kernel,
+              opt_in: true
+            }]' "$m" > "$m.new"
+          mv "$m.new" "$m"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Sign the manifest
+        env:
+          SIGNING_KEY_B64: ${{ secrets.ATOM_SIGNING_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keys="$RUNNER_TEMP/keys"
+          mkdir -p "$keys"
+          trap 'rm -rf "$keys"' EXIT
+          printf '%s' "$SIGNING_KEY_B64" | base64 -d > "$keys/signing-v1.key"
+          (cd AtomLoops && go run ./cmd/atom-sign sign --manifest "$GITHUB_WORKSPACE/feed/$CHANNEL/manifest.json" --priv "$keys/signing-v1.key")
+
+      - name: Publish the driver
+        env:
+          GH_TOKEN: ${{ secrets.SINTY_UPDATES_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd rel
+          gh release upload "$TAG" -R "$FEED_REPO" --clobber firmware-active-nvidia.img firmware-active-nvidia.hash
+          for f in firmware-active-nvidia.img firmware-active-nvidia.hash; do
+            size=$(gh release view "$TAG" -R "$FEED_REPO" --json assets -q ".assets[] | select(.name == \"$f\") | .size")
+            [ "$size" = "$(stat -c %s "$f")" ] || { echo "$f did not upload intact"; exit 1; }
+          done
+
+      - name: Push the manifest
+        run: |
+          set -euo pipefail
+          cd feed
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add "$CHANNEL/manifest.json" "$CHANNEL/manifest.json.sig"
+          git commit -q -m "feat: offer the NVIDIA driver on $TAG $CHANNEL"
+          git push -q origin HEAD:main
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            sleep 20
+            live=$(curl -fsS "https://updates.sinty.dev/$CHANNEL/manifest.json" | jq -r '.firmware_bundles[] | select(.name == "nvidia") | .opt_in') || live=""
+            [ "$live" = true ] && { echo "the feed offers the driver"; exit 0; }
+          done
+          echo "the feed does not offer the driver yet"
+          exit 1
