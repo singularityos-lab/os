@@ -14,7 +14,57 @@ permissions:
   contents: read
 
 jobs:
+  collect:
+    runs-on: [self-hosted, sinty-build, home-x86_64]
+    environment: release
+    timeout-minutes: 180
+    env:
+      FEED_REPO: singularityos-lab/sinty-updates
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ secrets.SINTY_UPDATES_TOKEN }}
+    steps:
+      - name: Upload the payload
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$VERSION" | grep -Eq '^v[1-9][0-9]*$' || { echo "$VERSION is not a release number"; exit 1; }
+          src=/home/runner/six-payload/$VERSION
+          tag=six-$VERSION
+          for f in rootfs.erofs rootfs.hash kernelcache.efi anchor.json launch-policy.json; do
+            [ -s "$src/$f" ] || { echo "the payload has no $f"; exit 1; }
+          done
+          api=https://api.github.com/repos/$FEED_REPO
+          auth="Authorization: Bearer $GH_TOKEN"
+          id=$(curl -fsS -H "$auth" "$api/releases?per_page=100" | jq -r --arg t "$tag" '.[] | select(.tag_name == $t) | .id' | head -n 1)
+          if [ -z "$id" ]; then
+            id=$(curl -fsS -X POST -H "$auth" "$api/releases" -d "$(jq -n --arg t "$tag" --arg n "SIX $VERSION" '{tag_name: $t, name: $n, draft: true, prerelease: true}')" | jq -r .id)
+          fi
+          [ -n "$id" ] && [ "$id" != null ] || { echo "no release to upload to"; exit 1; }
+          have=$(curl -fsS -H "$auth" "$api/releases/$id/assets?per_page=100" | jq -r '.[] | select(.state == "uploaded") | .name')
+          put() {
+            name=$1 length=$2
+            if printf '%s\n' "$have" | grep -qx "$name"; then echo "$name is already there"; cat > /dev/null; return 0; fi
+            curl -fsS -X POST -H "$auth" -H "Content-Type: application/octet-stream" -H "Content-Length: $length" -H "Transfer-Encoding:" \
+              --data-binary @- "https://uploads.github.com/repos/$FEED_REPO/releases/$id/assets?name=$name" | jq -r '.name + " " + (.size | tostring)'
+          }
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          (cd "$src" && sha256sum rootfs.erofs rootfs.hash kernelcache.efi anchor.json launch-policy.json) > "$work/unsigned.sha256"
+          for f in rootfs.hash kernelcache.efi anchor.json launch-policy.json; do
+            put "$f" "$(stat -c %s "$src/$f")" < "$src/$f"
+          done
+          put unsigned.sha256 "$(stat -c %s "$work/unsigned.sha256")" < "$work/unsigned.sha256"
+          size=$(stat -c %s "$src/rootfs.erofs")
+          part=$((512 * 1024 * 1024))
+          i=0
+          while [ $((i * part)) -lt "$size" ]; do
+            left=$((size - i * part))
+            [ "$left" -gt "$part" ] && left=$part
+            dd if="$src/rootfs.erofs" bs=1M skip=$((i * 512)) count=512 status=none | put "rootfs.erofs.part$i" "$left"
+            i=$((i + 1))
+          done
+
   publish:
+    needs: collect
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 120
