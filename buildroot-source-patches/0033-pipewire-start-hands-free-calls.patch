@@ -1,0 +1,35 @@
+diff --git a/package/pipewire/0002-bluez5-start-the-call-a-hands-free-device-dials.patch b/package/pipewire/0002-bluez5-start-the-call-a-hands-free-device-dials.patch
+new file mode 100644
+--- /dev/null
++++ b/package/pipewire/0002-bluez5-start-the-call-a-hands-free-device-dials.patch
+@@ -0,0 +1,30 @@
++From: Sinty OS <dev@sinty.dev>
++Subject: [PATCH] bluez5: start the call a hands-free device dials
++
++CreateCall only creates the call object on ModemManager. Start it, so a
++number dialled from a hands-free unit is really placed.
++---
++--- a/spa/plugins/bluez5/modemmanager.c
+++++ b/spa/plugins/bluez5/modemmanager.c
++@@ -775,6 +775,21 @@
++ 		goto finish;
++ 	}
++ 
+++	{
+++		const char *path = NULL;
+++		spa_autoptr(DBusMessage) start = NULL;
+++
+++		if (!dbus_message_get_args(r, NULL, DBUS_TYPE_OBJECT_PATH, &path, DBUS_TYPE_INVALID) || path == NULL) {
+++			spa_log_error(this->log, "ModemManager returned no call object");
+++			goto finish;
+++		}
+++		start = dbus_message_new_method_call(MM_DBUS_SERVICE, path, MM_DBUS_INTERFACE_CALL, MM_CALL_METHOD_START);
+++		if (start == NULL || !dbus_connection_send(this->conn, start, NULL)) {
+++			spa_log_error(this->log, "Cannot start call %s", path);
+++			goto finish;
+++		}
+++	}
+++
++ 	this->ops->send_cmd_result(true, 0, user_data);
++ 	return;
++ 
