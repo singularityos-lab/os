@@ -1,0 +1,148 @@
+name: Publish a SIX release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: SIX release number, as in v418
+        required: true
+      kernel_release:
+        description: Kernel release the manifest declares
+        default: SIX-0.1-DEVELOPMENT
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 120
+    concurrency:
+      group: publish-feed-feed
+      cancel-in-progress: false
+    env:
+      FEED_REPO: singularityos-lab/sinty-updates
+      VERSION: ${{ inputs.version }}
+      KERNEL_RELEASE: ${{ inputs.kernel_release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: os
+          persist-credentials: false
+
+      - name: Read the declared dependencies
+        id: deps
+        run: |
+          v=$(sed -n 's/^ATOMLOOPS=//p' os/build-deps)
+          printf '%s\n' "$v" | grep -Eq '^[0-9a-f]{40}$' || { echo "build-deps does not declare ATOMLOOPS"; exit 1; }
+          echo "atomloops=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout Atom Loops
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: mirkobrombin/AtomLoops
+          ref: ${{ steps.deps.outputs.atomloops }}
+          path: AtomLoops
+          persist-credentials: false
+
+      - name: Checkout the feed
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ${{ env.FEED_REPO }}
+          path: feed
+          token: ${{ secrets.SINTY_UPDATES_TOKEN }}
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.26.x'
+          cache: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
+
+      - name: Download the payload
+        env:
+          GH_TOKEN: ${{ secrets.SINTY_UPDATES_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$VERSION" | grep -Eq '^v[1-9][0-9]*$' || { echo "$VERSION is not a release number"; exit 1; }
+          tag=six-$VERSION
+          mkdir rel
+          gh release download "$tag" -R "$FEED_REPO" -D rel
+          cd rel
+          ls rootfs.erofs.part* > parts.list
+          cat $(sort parts.list) > rootfs.erofs
+          sha256sum -c unsigned.sha256
+          for f in rootfs.erofs rootfs.hash kernelcache.efi anchor.json launch-policy.json; do
+            [ -s "$f" ] || { echo "the payload has no $f"; exit 1; }
+          done
+          if grep -aq "agent\.py" rootfs.erofs; then echo "the image carries the development agent"; exit 1; fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Sign the release
+        env:
+          SIGNING_KEY_B64: ${{ secrets.ATOM_SIGNING_KEY_B64 }}
+          SIGNING_CERT_B64: ${{ secrets.ATOM_SIGNING_CERT_B64 }}
+          SIGNING_CERT_SIG_B64: ${{ secrets.ATOM_SIGNING_CERT_SIG_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keys="$RUNNER_TEMP/keys"
+          mkdir -p "$keys"
+          trap 'rm -rf "$keys"' EXIT
+          printf '%s' "$SIGNING_KEY_B64" | base64 -d > "$keys/signing-v1.key"
+          base=https://github.com/$FEED_REPO/releases/download/$TAG
+          (cd AtomLoops && go build -o "$RUNNER_TEMP/atom-sign" ./cmd/atom-sign)
+          cd rel
+          root=$(jq -r .root_hash anchor.json)
+          [ "$(jq -r .kernelcache_sha256 launch-policy.json)" = "$(sha256sum kernelcache.efi | cut -d' ' -f1)" ] || { echo "the launch policy is for another kernelcache"; exit 1; }
+          [ "$(jq -r .release_version launch-policy.json)" = "$VERSION" ] || { echo "the launch policy is for another release"; exit 1; }
+          "$RUNNER_TEMP/atom-sign" sign --manifest kernelcache.efi --priv "$keys/signing-v1.key"
+          out=$GITHUB_WORKSPACE/feed/six
+          mkdir -p "$out"
+          "$RUNNER_TEMP/atom-sign" manifest --out "$out/manifest.json" \
+            --version "$VERSION" --arch x86_64 --kernel-release "$KERNEL_RELEASE" \
+            --rootfs rootfs.erofs --rootfs-url "$base/rootfs.erofs.part0" --rootfs-verity-hash "$root" \
+            --rootfs-hashtree rootfs.hash --rootfs-hashtree-url "$base/rootfs.hash" \
+            --kernelcache kernelcache.efi --kc-url "$base/kernelcache.efi" \
+            --kc-sig kernelcache.efi.sig --kc-sig-url "$base/kernelcache.efi.sig"
+          parts=$(sort parts.list | jq -R --arg base "$base" '$base + "/" + .' | jq -cs .)
+          jq --argjson parts "$parts" '.rootfs_parts = $parts' "$out/manifest.json" > "$out/manifest.json.new"
+          mv "$out/manifest.json.new" "$out/manifest.json"
+          "$RUNNER_TEMP/atom-sign" sign --manifest "$out/manifest.json" --priv "$keys/signing-v1.key"
+          printf '%s' "$SIGNING_CERT_B64" | base64 -d > "$out/signing-cert.json"
+          printf '%s' "$SIGNING_CERT_SIG_B64" | base64 -d > "$out/signing-cert.json.sig"
+          cp launch-policy.json "$out/launch-policy.json"
+          chmod 644 "$out"/*
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.SINTY_UPDATES_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd rel
+          gh release upload "$TAG" -R "$FEED_REPO" --clobber kernelcache.efi.sig
+          size=$(gh release view "$TAG" -R "$FEED_REPO" --json assets -q '.assets[] | select(.name == "kernelcache.efi.sig") | .size')
+          [ "$size" = 64 ] || { echo "the kernelcache signature did not upload intact"; exit 1; }
+          gh release edit "$TAG" -R "$FEED_REPO" --draft=false --prerelease
+
+      - name: Push the manifest
+        run: |
+          set -euo pipefail
+          cd feed
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add six
+          git commit -q -m "feat: publish the SIX $VERSION manifest"
+          git push -q origin HEAD:main
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            sleep 20
+            live=$(curl -fsS "https://updates.sinty.dev/six/manifest.json" | jq -r .version) || live=""
+            [ "$live" = "$VERSION" ] && { echo "the feed serves SIX $VERSION"; exit 0; }
+          done
+          echo "the feed does not serve SIX $VERSION yet"
+          exit 1
