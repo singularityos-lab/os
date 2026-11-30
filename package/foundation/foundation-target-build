@@ -1,0 +1,53 @@
+#!/bin/sh
+# Builds the Foundation package in the current directory for the target.
+#
+# usage: foundation-target-build [--static] [--link name]... -o output
+#
+# The compiler turns the package into C on the build machine; the C is then
+# compiled with $CC together with the runtime sources of the SDK and the
+# native sources of the packages the lock file names. The lock file pins
+# every dependency by digest, so the build takes exactly what was reviewed.
+set -eu
+
+static=""
+output=""
+links=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --static) static="-static" ;;
+        --link) shift; links="$links -l$1" ;;
+        -o) shift; output=$1 ;;
+        *) echo "foundation-target-build: unknown argument $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+[ -n "$output" ] || { echo "foundation-target-build: -o output is required" >&2; exit 2; }
+[ -f foundation.lock ] || { echo "foundation-target-build: no foundation.lock here" >&2; exit 1; }
+
+sdk=${FOUNDATION_SDK_ROOT:?set FOUNDATION_SDK_ROOT to the SDK}
+cache=${FOUNDATION_PACKAGE_CACHE:-$HOME/.cache/foundation/packages}
+work=$(mktemp -d "${TMPDIR:-/tmp}/foundation-target.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+# Fetches the locked dependencies and checks the package against them.
+foundation check . --compiler "$sdk/bin/foundationc"
+
+"$sdk/bin/foundationc" emit-c . -o "$work/program.c"
+
+runtime=$(ls "$sdk"/runtime/src/*.c | grep -vE 'core_print|_windows|wamr')
+natives=""
+for digest in $(sed -n 's/^package [^ ]* [^ ]* sha256:\([0-9a-f]*\) registry .*/\1/p' foundation.lock); do
+    for source in "$cache/sha256/$digest"/native/*.c; do
+        [ -f "$source" ] && natives="$natives $source"
+    done
+done
+for source in native/*.c; do
+    [ -f "$source" ] && natives="$natives $source"
+done
+
+# shellcheck disable=SC2086
+${CC:-cc} ${CFLAGS:--O2} $static \
+    -I"$sdk/runtime/include" -I"$sdk/runtime/src" \
+    "$work/program.c" $runtime $natives -o "$output" \
+    ${LDFLAGS:-} $links -lpthread -lm -ldl
+${STRIP:-strip} "$output"

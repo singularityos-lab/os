@@ -1,0 +1,3 @@
+# From the .sha256 files published with the release
+sha256  ba9d5ad22c2c7b66b61c0e1e3a9cf41f1168f698aa1e84e91e4c907271695c2a  foundation-1.0.0-linux-x86_64.tar.gz
+sha256  0d33cb6ebeecc9aa39c47e80d555332d36570f87dfd8e19d81652aec71286f39  foundation-1.0.0-linux-aarch64.tar.gz

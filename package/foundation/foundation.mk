@@ -1,0 +1,39 @@
+################################################################################
+#
+# foundation
+#
+################################################################################
+
+# The Foundation SDK, as released: the compiler runs on the build machine and
+# emits C, which each package then compiles for the target with the cross
+# toolchain and the runtime sources the SDK carries.
+FOUNDATION_VERSION = 1.0.0
+FOUNDATION_HOST_ARCH = $(if $(filter aarch64 arm64,$(HOSTARCH)),aarch64,x86_64)
+FOUNDATION_SOURCE = foundation-$(FOUNDATION_VERSION)-linux-$(FOUNDATION_HOST_ARCH).tar.gz
+FOUNDATION_SITE = https://github.com/mirkobrombin/foundation-lang/releases/download/v$(FOUNDATION_VERSION)
+FOUNDATION_LICENSE = MIT or Apache-2.0
+FOUNDATION_LICENSE_FILES = LICENSE-MIT LICENSE-APACHE
+
+HOST_FOUNDATION_SDK = $(HOST_DIR)/opt/foundation
+
+define HOST_FOUNDATION_INSTALL_CMDS
+	rm -rf $(HOST_FOUNDATION_SDK)
+	mkdir -p $(HOST_FOUNDATION_SDK) $(HOST_DIR)/bin
+	cp -a $(@D)/. $(HOST_FOUNDATION_SDK)/
+	printf '#!/bin/sh\nexec %s/bin/foundationc "$$@"\n' $(HOST_FOUNDATION_SDK) > $(HOST_DIR)/bin/foundationc
+	chmod 0755 $(HOST_DIR)/bin/foundationc
+	$(INSTALL) -m 0755 $(FOUNDATION_PKGDIR)/foundation-target-build $(HOST_DIR)/bin/foundation-target-build
+endef
+
+# What a package passes to foundation-target-build to build for the target.
+FOUNDATION_TARGET_ENV = \
+	PATH=$(BR_PATH) \
+	HOME=$(@D)/.foundation-home \
+	FOUNDATION_BUILD_CACHE=$(@D)/.foundation-build \
+	FOUNDATION_SDK_ROOT=$(HOST_FOUNDATION_SDK) \
+	CC="$(TARGET_CC)" \
+	CFLAGS="$(TARGET_CFLAGS)" \
+	LDFLAGS="$(TARGET_LDFLAGS)" \
+	STRIP="$(TARGET_STRIP)"
+
+$(eval $(host-generic-package))
