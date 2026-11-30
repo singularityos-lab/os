@@ -5,8 +5,8 @@
 #
 # The compiler turns the package into C on the build machine; the C is then
 # compiled with $CC together with the runtime sources of the SDK and the
-# native sources of the packages the lock file names, from the registry or
-# from a directory of the same tree. The lock file pins
+# native sources the package and the ones its lock file names declare, from
+# the registry or from a directory of the same tree. The lock file pins
 # every dependency by digest, so the build takes exactly what was reviewed.
 set -eu
 
@@ -37,15 +37,18 @@ foundation check . --compiler "$sdk/bin/foundationc"
 
 runtime=$(ls "$sdk"/runtime/src/*.c | grep -vE 'core_print|_windows|wamr')
 natives=""
+# Adds the native sources a package declares in its manifest for Linux.
+add_natives() {
+    for source in $(sed -n 's/^native_source \([^ ]*\)\( target linux\)\{0,1\}$/\1/p' "$1/foundation.package"); do
+        natives="$natives $1/$source"
+    done
+}
+add_natives .
 for digest in $(sed -n 's/^package [^ ]* [^ ]* sha256:\([0-9a-f]*\) registry .*/\1/p' foundation.lock); do
-    for source in "$cache/sha256/$digest"/native/*.c; do
-        [ -f "$source" ] && natives="$natives $source"
-    done
+    add_natives "$cache/sha256/$digest"
 done
-for local in . $(sed -n 's/^package [^ ]* [^ ]* sha256:[0-9a-f]* path \(.*\)$/\1/p' foundation.lock); do
-    for source in "$local"/native/*.c; do
-        [ -f "$source" ] && natives="$natives $source"
-    done
+for local in $(sed -n 's/^package [^ ]* [^ ]* sha256:[0-9a-f]* path \(.*\)$/\1/p' foundation.lock); do
+    add_natives "$local"
 done
 
 # The program and the runtime are optimized as one: most of what the
