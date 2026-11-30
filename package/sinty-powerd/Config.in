@@ -1,6 +1,5 @@
 config BR2_PACKAGE_SINTY_POWERD
 	bool "sinty-powerd"
-	depends on BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
 	help
 	  The power daemon of SintyOS: batteries and power supplies on
 	  org.freedesktop.UPower, the power profiles of

@@ -37,10 +37,14 @@ foundation check . --compiler "$sdk/bin/foundationc"
 
 runtime=$(ls "$sdk"/runtime/src/*.c | grep -vE 'core_print|_windows|wamr')
 natives=""
-# Adds the native sources a package declares in its manifest for Linux.
+# Adds the native sources a package declares in its manifest for Linux,
+# and the libraries it asks to be linked with.
 add_natives() {
     for source in $(sed -n 's/^native_source \([^ ]*\)\( target linux\)\{0,1\}$/\1/p' "$1/foundation.package"); do
         natives="$natives $1/$source"
+    done
+    for library in $(sed -n 's/^native_link \([^ ]*\)\( target linux\)\{0,1\}$/\1/p' "$1/foundation.package"); do
+        links="$links -l$library"
     done
 }
 add_natives .

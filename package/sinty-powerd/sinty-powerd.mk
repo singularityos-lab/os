@@ -4,20 +4,19 @@
 #
 ################################################################################
 
-SINTY_POWERD_VERSION = 4183d7427081f99d049b1db7c6b5f06990249feb
+SINTY_POWERD_VERSION = e38f6bdcecd03e785bb3be8dce89674755ba605c
 SINTY_POWERD_SITE = $(call github,singularityos-lab,sinty-powerd,$(SINTY_POWERD_VERSION))
 SINTY_POWERD_LICENSE = GPL-3.0-only
 SINTY_POWERD_LICENSE_FILES = LICENSE
-SINTY_POWERD_GOMOD = github.com/singularityos-lab/sinty-powerd
-SINTY_POWERD_BUILD_TARGETS = cmd/sinty-powerd
+SINTY_POWERD_DEPENDENCIES = host-foundation host-foundation-build
 
-define SINTY_POWERD_GO_VENDOR
-	cd $(@D) && env -u GOFLAGS GOPROXY=https://proxy.golang.org,direct GOTOOLCHAIN=local $(HOST_DIR)/bin/go mod vendor
+define SINTY_POWERD_BUILD_CMDS
+	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
+		-o $(@D)/sinty-powerd
 endef
-SINTY_POWERD_PRE_BUILD_HOOKS += SINTY_POWERD_GO_VENDOR
 
 define SINTY_POWERD_INSTALL_TARGET_CMDS
-	$(INSTALL) -D -m 0755 $(@D)/bin/sinty-powerd $(TARGET_DIR)/usr/libexec/sinty-powerd
+	$(INSTALL) -D -m 0755 $(@D)/sinty-powerd $(TARGET_DIR)/usr/libexec/sinty-powerd
 	$(INSTALL) -D -m 0644 $(@D)/packaging/sinty-powerd.service $(TARGET_DIR)/usr/lib/systemd/system/sinty-powerd.service
 	$(INSTALL) -D -m 0644 $(@D)/packaging/sinty-powerd.conf $(TARGET_DIR)/usr/share/dbus-1/system.d/sinty-powerd.conf
 	for n in org.freedesktop.UPower org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles; do \
@@ -25,4 +24,4 @@ define SINTY_POWERD_INSTALL_TARGET_CMDS
 	done
 endef
 
-$(eval $(golang-package))
+$(eval $(generic-package))
