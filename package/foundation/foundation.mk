@@ -22,7 +22,7 @@ define HOST_FOUNDATION_INSTALL_CMDS
 	cp -a $(@D)/. $(HOST_FOUNDATION_SDK)/
 	printf '#!/bin/sh\nexec %s/bin/foundationc "$$@"\n' $(HOST_FOUNDATION_SDK) > $(HOST_DIR)/bin/foundationc
 	chmod 0755 $(HOST_DIR)/bin/foundationc
-	$(INSTALL) -m 0755 $(FOUNDATION_PKGDIR)/foundation-target-build $(HOST_DIR)/bin/foundation-target-build
+	$(INSTALL) -m 0755 $(HOST_FOUNDATION_PKGDIR)/foundation-target-build $(HOST_DIR)/bin/foundation-target-build
 endef
 
 # What a package passes to foundation-target-build to build for the target.
