@@ -5,7 +5,8 @@
 #
 # The compiler turns the package into C on the build machine; the C is then
 # compiled with $CC together with the runtime sources of the SDK and the
-# native sources of the packages the lock file names. The lock file pins
+# native sources of the packages the lock file names, from the registry or
+# from a directory of the same tree. The lock file pins
 # every dependency by digest, so the build takes exactly what was reviewed.
 set -eu
 
@@ -41,8 +42,10 @@ for digest in $(sed -n 's/^package [^ ]* [^ ]* sha256:\([0-9a-f]*\) registry .*/
         [ -f "$source" ] && natives="$natives $source"
     done
 done
-for source in native/*.c; do
-    [ -f "$source" ] && natives="$natives $source"
+for local in . $(sed -n 's/^package [^ ]* [^ ]* sha256:[0-9a-f]* path \(.*\)$/\1/p' foundation.lock); do
+    for source in "$local"/native/*.c; do
+        [ -f "$source" ] && natives="$natives $source"
+    done
 done
 
 # The program and the runtime are optimized as one: most of what the
