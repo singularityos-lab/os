@@ -1,0 +1,89 @@
+package atom.install
+
+import std.bytes
+import std.format
+import std.text
+import texts
+
+// What a partition of the live medium holds.
+enum kind {
+    // Nothing the installer knows.
+    unknown
+    // The read-only root image.
+    rootImage
+    // The dm-verity hash tree of the root image.
+    hashTree
+    // The FAT partition that carries the loader.
+    bootPartition
+}
+
+fn byteOf(data bytes.Bytes, index u64) u64 {
+    const read = data.At(index) else {
+        return 256
+    }
+    read
+}
+
+fn startsWithVerity(header bytes.Bytes) bool {
+    const magic = "verity"
+    var index u64 = 0
+    while index < 6 {
+        if byteOf(header, index) != texts.ByteAt(magic, index) return false
+        index += 1
+    }
+    true
+}
+
+// Tells what a partition holds from its first bytes, and from whether
+// it was found to carry the loader.
+fn classify(header bytes.Bytes, hasLoader bool) kind {
+    const size = header.Len() else {
+        return .unknown
+    }
+    if size >= 6 && startsWithVerity(header) return .hashTree
+    const image = size >= 1028 && byteOf(header, 1024) == 226 && byteOf(header, 1025) == 225 &&
+        byteOf(header, 1026) == 245 && byteOf(header, 1027) == 224
+    if image return .rootImage
+    if hasLoader return .bootPartition
+    .unknown
+}
+
+// Returns how many MiB hold a number of bytes, rounded up.
+fn mibOf(size i64) i64 {
+    (size + 1048575) / 1048576
+}
+
+// Writes the partition table of a disk the system takes whole: the boot
+// partition and one data partition over the rest.
+fn partitionTable(espMB i64) String {
+    "label: gpt\nsize=" + format.I64(espMB) + "MiB, type=" + espType() +
+        ", name=ESP, bootable\ntype=" + dataType() + ", name=" + dataName() + "\n"
+}
+
+fn liveGreetdConfig() String {
+    "/etc/greetd/config.toml"
+}
+
+// Turns the greeter configuration of the live system into the one of
+// the installed system: the session that starts first runs the first
+// boot setup in place of the installer.
+fn installedGreetdConfig(live String) String {
+    var out = texts.NewList()
+    var inInitial = false
+    const lines = texts.Split(live, 10)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        const trimmed = texts.Trim(line)
+        if text.StartsWith(trimmed, "[") {
+            inInitial = trimmed == "[initial_session]"
+        }
+        if inInitial && text.StartsWith(trimmed, "command") {
+            out.Append("command = \"/usr/bin/atom-oobe-session\"")
+        } else {
+            out.Append(text.Copy(line))
+        }
+    }
+    texts.Join(out, "\n")
+}

@@ -1,0 +1,181 @@
+package atom.install
+
+import std.format
+import std.fs
+import std.parse
+import std.text
+import sysfiles
+import texts
+
+// One partition of a disk.
+struct part {
+    Num i64
+    Dev String
+    Label String
+    // Counts the sectors before the partition.
+    Start i64
+    // Counts the sectors of the partition.
+    Size i64
+}
+
+// The partitions of a disk, in the order they were added. Each is kept
+// as one line of text, its fields a tab apart.
+struct parts {
+    rows texts.List
+
+    fn Len(self) i32 {
+        self.rows.Len()
+    }
+
+    fn At(self, index i32) part {
+        const fields = texts.Split(self.rows.At(index), 9)
+        part {
+            Num = whole(fields.At(0))
+            Dev = fields.At(1)
+            Label = fields.At(2)
+            Start = whole(fields.At(3))
+            Size = whole(fields.At(4))
+        }
+    }
+
+    fn Append(&self, added part) void {
+        self.rows.Append(
+            format.I64(added.Num) + "\t" + added.Dev + "\t" + added.Label + "\t" +
+            format.I64(added.Start) + "\t" + format.I64(added.Size)
+        )
+    }
+
+    // Returns the position of the last partition with a label, or -1.
+    fn FindLabel(self, label String) i32 {
+        var found = -1
+        var index = 0
+        while index < self.Len() {
+            if self.At(index).Label == label {
+                found = index
+            }
+            index += 1
+        }
+        found
+    }
+
+    fn HasNumber(self, number i64) bool {
+        var index = 0
+        while index < self.Len() {
+            if self.At(index).Num == number return true
+            index += 1
+        }
+        false
+    }
+
+    // Returns the partitions sorted by their number, or by where they
+    // start.
+    fn Sorted(self, byStart bool) parts {
+        var out = noParts()
+        var left = texts.NewList()
+        var copied = 0
+        while copied < self.Len() {
+            left.Append(self.rows.At(copied))
+            copied += 1
+        }
+        while left.Len() > 0 {
+            var best = 0
+            var index = 1
+            while index < left.Len() {
+                const one = rowKey(left.At(index), byStart)
+                if one < rowKey(left.At(best), byStart) {
+                    best = index
+                }
+                index += 1
+            }
+            out.rows.Append(left.At(best))
+            left = left.WithoutAt(best)
+        }
+        out
+    }
+}
+
+fn rowKey(row String, byStart bool) i64 {
+    const fields = texts.Split(row, 9)
+    if byStart return whole(fields.At(3))
+    whole(fields.At(0))
+}
+
+fn noParts() parts {
+    parts { rows = texts.NewList() }
+}
+
+fn whole(value String) i64 {
+    const read = parse.I64(texts.Trim(value)) else {
+        return 0
+    }
+    read
+}
+
+// Reads a whole number from a file of the kernel.
+fn readNumber(path String) Result<i64, String> {
+    const content = fs.ReadTextSync(path, 4096) else {
+        return .Err("cannot read " + path)
+    }
+    const read = parse.I64(texts.Trim(content)) else {
+        return .Err(path + " holds no number")
+    }
+    .Ok(read)
+}
+
+fn partLabel(directory String) String {
+    const content = fs.ReadTextSync(directory + "/uevent", 65536) else {
+        return ""
+    }
+    var label = ""
+    const lines = texts.Split(content, 10)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        if text.StartsWith(line, "PARTNAME=") {
+            label = texts.Slice(line, 9, text.ByteLen(line))
+        }
+        index += 1
+    }
+    label
+}
+
+// Lists the partitions of a disk as the kernel knows them, sorted by
+// number.
+fn diskParts(sysBlock String, disk String) Result<parts, String> {
+    const base = sysBlock + "/" + sysfiles.Base(disk)
+    if !sysfiles.Exists(base) return .Err("open " + base + ": no such file or directory")
+    var found = noParts()
+    const names = sysfiles.Children(base)
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        const directory = base + "/" + name
+        const number = readNumber(directory + "/partition") else {
+            continue
+        }
+        const start = readNumber(directory + "/start") else reason {
+            return .Err(reason)
+        }
+        const size = readNumber(directory + "/size") else reason {
+            return .Err(reason)
+        }
+        found.Append(part {
+            Num = number
+            Dev = "/dev/" + name
+            Label = partLabel(directory)
+            Start = start
+            Size = size
+        })
+    }
+    .Ok(found.Sorted(false))
+}
+
+// Names the partition of a disk with a number: `sda1`, but `nvme0n1p1`
+// where the name of the disk ends in a digit.
+fn partName(disk String, number i64) String {
+    const size = text.ByteLen(disk)
+    const last = texts.ByteAt(disk, size - 1)
+    if size > 0 && last >= 48 && last <= 57 return disk + "p" + format.I64(number)
+    disk + format.I64(number)
+}

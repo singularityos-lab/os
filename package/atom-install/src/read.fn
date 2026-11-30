@@ -1,0 +1,88 @@
+package atom.install
+
+import std.json
+import std.text
+import texts
+
+// Takes the text a key of a JSON object holds, or nothing when the key
+// is missing or holds something else.
+fn textOf(&object json.Object, key String) String {
+    const taken = object.Take(key)
+    match taken {
+        None: ""
+        Some(value): match value {
+            Text(found): text.Copy(found)
+            _: ""
+        }
+    }
+}
+
+// Takes the whole number a key of a JSON object holds, or nothing when
+// the key is missing or holds something else.
+fn numberOf(&object json.Object, key String) String {
+    const taken = object.Take(key)
+    match taken {
+        None: ""
+        Some(value): match value {
+            Number(found): text.Copy(found)
+            _: ""
+        }
+    }
+}
+
+// Takes the texts of the list a key of a JSON object holds.
+fn listOf(&object json.Object, key String) texts.List {
+    var out = texts.NewList()
+    const taken = object.Take(key)
+    match taken {
+        None: out
+        Some(value): match value {
+            Array(found): {
+                var items = found
+                var more = true
+                while more {
+                    const next = items.PopFront()
+                    match next {
+                        None: {
+                            more = false
+                        }
+                        Some(item): match item {
+                            Text(entry): out.Append(text.Copy(entry))
+                            _: {}
+                        }
+                    }
+                }
+                out
+            }
+            _: out
+        }
+    }
+}
+
+// Takes the object a key of a JSON object holds, or an empty one.
+fn objectOf(&object json.Object, key String) own json.Object {
+    const taken = object.Take(key)
+    match taken {
+        None: json.NewObject()
+        Some(value): match value {
+            Object(found): found
+            _: json.NewObject()
+        }
+    }
+}
+
+// Reads a JSON document that is an object; `valid` tells it was one.
+struct document {
+    object own json.Object
+    valid bool
+}
+
+fn readObject(source String) document {
+    const parsed = json.Parse(source) else {
+        return document { object = json.NewObject() valid = false }
+    }
+    match parsed {
+        Object(found): document { object = found valid = true }
+        _: document { object = json.NewObject() valid = false }
+    }
+}

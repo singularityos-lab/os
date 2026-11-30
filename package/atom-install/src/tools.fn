@@ -1,0 +1,322 @@
+package atom.install
+
+import linux
+import std.bytes
+import std.env
+import std.format
+import std.fs
+import std.io
+import std.text
+import sysfiles
+import texts
+
+fn complain(message String) void {
+    // Nothing can be done about a standard error that is closed.
+    discard io.WriteStderrText(message)
+}
+
+fn vector(name String, arguments texts.List) String {
+    var out = name + "\0"
+    var index = 0
+    while index < arguments.Len() {
+        out += arguments.At(index) + "\0"
+        index += 1
+    }
+    out
+}
+
+fn whyFailed(ended linux.ToolEnd) String {
+    if ended.TimedOut return "timed out"
+    "exit status " + format.I32(ended.ExitCode)
+}
+
+// Runs a tool with an explicit argument vector, never through a shell,
+// so that a device path can never be split or read as anything else.
+fn run(name String, arguments texts.List) Result<void, String> {
+    const told = name + " " + texts.Join(arguments, " ") + ": "
+    const ended = linux.RunTool(linux.NewTool(name, vector(name, arguments))) else error {
+        return .Err(told + linux.Describe(error) + ": ")
+    }
+    if ended.Succeeded() return .Ok
+    .Err(told + whyFailed(ended) + ": " + texts.Trim(ended.Output))
+}
+
+// Runs a tool with words that hold no white space as its arguments.
+fn runWords(name String, words String) Result<void, String> {
+    run(name, texts.Fields(words))
+}
+
+// Runs a tool that reads a script from its standard input.
+fn runFed(label String, input String, name String, arguments texts.List) Result<void, String> {
+    var tool = linux.NewTool(name, vector(name, arguments))
+    tool.Input = text.Copy(input)
+    const ended = linux.RunTool(tool) else error {
+        return .Err(label + ": " + linux.Describe(error) + ": ")
+    }
+    if ended.Succeeded() return .Ok
+    .Err(label + ": " + whyFailed(ended) + ": " + ended.Output)
+}
+
+fn scratchParent() String {
+    const configured = env.Get("TMPDIR") else {
+        return "/tmp"
+    }
+    match configured {
+        None: "/tmp"
+        Some(path): {
+            if path == "" return "/tmp"
+            text.Copy(path)
+        }
+    }
+}
+
+// Mounts something on a new directory and returns the directory. The
+// arguments are those of `mount` before the directory.
+fn mountTemp(pattern String, arguments texts.List) Result<String, String> {
+    const directory = fs.CreateTempDirectory(scratchParent(), pattern) else {
+        return .Err("mkdir " + scratchParent() + "/" + pattern + ": cannot create the directory")
+    }
+    var whole = copied(arguments)
+    whole.Append(text.Copy(directory))
+    run("mount", whole) else reason {
+        // The directory is only litter now.
+        discard linux.RemoveEmptyDirectory(directory)
+        return .Err(reason)
+    }
+    .Ok(directory)
+}
+
+fn removeMountPoint(directory String) Result<void, String> {
+    linux.RemoveEmptyDirectory(directory) else {
+        return .Err("remove " + directory + ": cannot remove the directory")
+    }
+    .Ok
+}
+
+// Writes what was copied to a mounted file system to its device, takes
+// the file system off and removes its directory. A file system that
+// stays busy for ten seconds is told with who holds it, then detached.
+fn unmount(directory String) Result<void, String> {
+    run("sync", texts.Split("-f\n" + directory, 10)) else reason {
+        return .Err(reason)
+    }
+    var last = ""
+    var attempts = 0
+    while attempts < 20 {
+        attempts += 1
+        const released = run("umount", texts.Split(directory, 10))
+        match released {
+            Ok: {
+                return removeMountPoint(directory)
+            }
+            Err(reason): {
+                last = text.Copy(reason)
+            }
+        }
+        linux.Pause(500)
+    }
+    logKernel(last + "; holders: " + holders(directory))
+    run("umount", texts.Split("-l\n" + directory, 10)) else reason {
+        return .Err(last + "; lazy: " + reason)
+    }
+    removeMountPoint(directory)
+}
+
+fn inside(path String, directory String) bool {
+    path == directory || text.StartsWith(path, directory + "/")
+}
+
+fn linkTarget(path String) String {
+    const target = linux.ReadLink(path) else {
+        return ""
+    }
+    target
+}
+
+fn startsWithDigit(name String) bool {
+    const first = texts.ByteAt(name, 0)
+    name != "" && first >= 48 && first <= 57
+}
+
+fn processHolds(process String, directory String) String {
+    var why = texts.NewList()
+    const links = texts.Fields("cwd root exe")
+    var index = 0
+    while index < links.Len() {
+        if inside(linkTarget(process + "/" + links.At(index)), directory) {
+            why.Append(links.At(index))
+        }
+        index += 1
+    }
+    const descriptors = sysfiles.Children(process + "/fd")
+    index = 0
+    while index < descriptors.Len() {
+        const target = linkTarget(process + "/fd/" + descriptors.At(index))
+        if inside(target, directory) {
+            why.Append("fd:" + target)
+        }
+        index += 1
+    }
+    const maps = fs.ReadTextSync(process + "/maps", 16777216)
+    match maps {
+        Ok(content): {
+            if text.Contains(content, directory + "/") {
+                why.Append("maps")
+            }
+        }
+        Err(error): {}
+    }
+    texts.Join(why, ",")
+}
+
+// Names the processes and the mounts that keep a file system busy.
+fn holders(directory String) String {
+    var out = texts.NewList()
+    const processes = sysfiles.Children("/proc")
+    var index = 0
+    while index < processes.Len() {
+        const name = processes.At(index)
+        index += 1
+        if !startsWithDigit(name) continue
+        const why = processHolds("/proc/" + name, directory)
+        if why == "" continue
+        out.Append(name + "(" + sysfiles.FirstLine("/proc/" + name + "/comm") + ")[" + why + "]")
+    }
+    const mounts = fs.ReadTextSync("/proc/self/mountinfo", 16777216)
+    match mounts {
+        Ok(content): {
+            const lines = texts.Split(content, 10)
+            index = 0
+            while index < lines.Len() {
+                const fields = texts.Fields(lines.At(index))
+                index += 1
+                if fields.Len() > 4 && text.StartsWith(fields.At(4), directory + "/") {
+                    out.Append("submount:" + fields.At(4))
+                }
+            }
+        }
+        Err(error): {}
+    }
+    if out.Len() == 0 return "none found"
+    texts.Join(out, " ")
+}
+
+// Tells something on standard error and in the log of the kernel, where
+// it survives an installer that is closed.
+fn logKernel(message String) void {
+    complain("atom-install: " + message + "\n")
+    const log = linux.OpenToWrite("/dev/kmsg") else {
+        return
+    }
+    // The message is on standard error already.
+    discard linux.WriteSome(log, bytes.FromText("atom-install: " + message + "\n"))
+    linux.CloseDescriptor(log)
+}
+
+// Returns the size of a device in bytes, as the kernel counts it.
+fn deviceSizeBytes(sysBlock String, device String) Result<i64, String> {
+    const sectors = readNumber(sysBlock + "/" + sysfiles.Base(device) + "/size") else reason {
+        return .Err(reason)
+    }
+    .Ok(sectors * 512)
+}
+
+fn signedOf(value u64) i64 {
+    var out i64 = 0
+    var left = value
+    var unit i64 = 1
+    while left > 0 {
+        if (left & 1) == 1 {
+            out += unit
+        }
+        left = left >> 1
+        unit = unit * 2
+    }
+    out
+}
+
+// Returns the size of a file, or of a device, in bytes.
+fn byteSize(sysBlock String, path String) Result<i64, String> {
+    const status = linux.Status(path) else error {
+        return .Err("stat " + path + ": " + linux.Describe(error))
+    }
+    if status.IsRegular() return .Ok(signedOf(status.Size))
+    deviceSizeBytes(sysBlock, path)
+}
+
+// Reads the first bytes of a device; none when it cannot be read.
+fn readHeader(device String, limit u64) own bytes.Bytes {
+    const descriptor = linux.OpenToRead(device) else {
+        return bytes.FromText("")
+    }
+    const read = linux.ReadAt(descriptor, 0, limit)
+    linux.CloseDescriptor(descriptor)
+    match read {
+        Ok(data): data
+        Err(error): bytes.FromText("")
+    }
+}
+
+// Returns the device mounted on a directory, or nothing.
+fn mountedDevice(directory String) String {
+    const content = fs.ReadTextSync("/proc/mounts", 16777216) else {
+        return ""
+    }
+    const lines = texts.Split(content, 10)
+    var index = 0
+    while index < lines.Len() {
+        const fields = texts.Fields(lines.At(index))
+        index += 1
+        if fields.Len() >= 2 && fields.At(1) == directory return fields.At(0)
+    }
+    ""
+}
+
+fn hexByte(value u64) String {
+    const digits = "0123456789abcdef"
+    const high = value >> 4
+    const low = value & 15
+    texts.Slice(digits, high, high + 1) + texts.Slice(digits, low, low + 1)
+}
+
+// Makes the name of this installation: sixteen random bytes as text.
+fn newInstallID() Result<String, String> {
+    const refusal = "generate install ID: cannot read /dev/urandom"
+    const source = linux.OpenToRead("/dev/urandom") else {
+        return .Err(refusal)
+    }
+    const read = linux.ReadAt(source, 0, 16)
+    linux.CloseDescriptor(source)
+    const data = read else {
+        return .Err(refusal)
+    }
+    const size = data.Len() else {
+        return .Err(refusal)
+    }
+    if size != 16 return .Err(refusal)
+    var out = ""
+    var index u64 = 0
+    while index < 16 {
+        const value = data.At(index) else {
+            return .Err(refusal)
+        }
+        out += hexByte(value)
+        index += 1
+    }
+    .Ok(out)
+}
+
+// Returns why something failed, or nothing when it did not.
+fn reasonOf(result Result<void, String>) String {
+    match result {
+        Ok: ""
+        Err(reason): text.Copy(reason)
+    }
+}
+
+// Tells the first of two failures, the work before its clean-up.
+fn settled(failure String, released String) Result<void, String> {
+    if failure != "" return .Err(text.Copy(failure))
+    if released != "" return .Err(text.Copy(released))
+    .Ok
+}

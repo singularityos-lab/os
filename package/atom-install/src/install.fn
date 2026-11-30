@@ -1,0 +1,347 @@
+package atom.install
+
+import linux
+import std.format
+import std.fs
+import std.text
+import sysfiles
+import texts
+
+// Where the system goes on a prepared disk.
+struct target {
+    ESP String
+    ESPNum i64
+    Data String
+}
+
+// Waits for the kernel to list a partition by its label, for five
+// seconds, and returns its device.
+fn waitForLabel(sysBlock String, device String, label String) Result<String, String> {
+    var attempts = 0
+    while attempts < 20 {
+        attempts += 1
+        const found = diskParts(sysBlock, device)
+        match found {
+            Ok(listed): {
+                const at = listed.FindLabel(label)
+                if at >= 0 return .Ok(text.Copy(listed.At(at).Dev))
+            }
+            Err(reason): {}
+        }
+        linux.Pause(250)
+    }
+    .Err(device + ": partition " + texts.Quoted(label) + " did not appear")
+}
+
+fn rescan(device String) void {
+    // The kernel that does not reread the table now does when asked for
+    // the partitions.
+    discard run("partprobe", texts.Split(device, 10))
+}
+
+fn prepareWholeDisk(device String, espMB i64) Result<target, String> {
+    runFed("sfdisk", partitionTable(espMB), "sfdisk", texts.Split(device, 10)) else reason {
+        return .Err(reason)
+    }
+    rescan(device)
+    .Ok(target { ESP = partName(device, 1) ESPNum = 1 Data = partName(device, 2) })
+}
+
+fn prepareBoard(where world, device String, espMB i64, onto board) Result<target, String> {
+    const found = diskParts(where.SysBlock, device) else reason {
+        return .Err(reason)
+    }
+    const shape = boardLayout(found, onto) else reason {
+        return .Err(reason)
+    }
+    if shape.ESP.Size * 512 < espMB * 1048576 {
+        return .Err(
+            onto.Name + ": the " + texts.Quoted(shape.ESP.Label) + " partition holds " +
+            format.I64(shape.ESP.Size * 512 / 1048576) + " MiB, the system needs " +
+            format.I64(espMB) + " MiB"
+        )
+    }
+    var removed = texts.Split("--delete\n" + device, 10)
+    var index = 0
+    while index < shape.Gone.Len() {
+        removed.Append(format.I64(shape.Gone.At(index).Num))
+        index += 1
+    }
+    run("sfdisk", removed) else reason {
+        return .Err(reason)
+    }
+    const added = texts.Split("--append\n" + device, 10)
+    runFed("sfdisk --append", dataScript(shape.Gone), "sfdisk", added) else reason {
+        return .Err(reason)
+    }
+    rescan(device)
+    const data = waitForLabel(where.SysBlock, device, dataName()) else reason {
+        return .Err(reason)
+    }
+    .Ok(target { ESP = text.Copy(shape.ESP.Dev) ESPNum = shape.ESP.Num Data = data })
+}
+
+// Partitions a disk for the system: whole, or around the firmware of
+// the board it belongs to.
+fn prepareDisk(where world, device String, espMB i64, key bool) Result<target, String> {
+    const decided = planFor(where, device, key) else reason {
+        return .Err(reason)
+    }
+    if !decided.Target.Found return prepareWholeDisk(device, espMB)
+    prepareBoard(where, device, espMB, decided.Target)
+}
+
+fn hasLoader(device String) bool {
+    const directory = fs.CreateTempDirectory(scratchParent(), "espprobe") else {
+        return false
+    }
+    const mounted = run("mount", texts.Split("-t\nvfat\n-o\nro\n" + device + "\n" + directory, 10))
+    var found = false
+    match mounted {
+        Ok: {
+            found = sysfiles.Exists(directory + "/EFI/BOOT/" + loaderFileName(machineArch()))
+            // A probe that stays mounted is taken off by the next one.
+            discard run("umount", texts.Split(directory, 10))
+        }
+        Err(reason): {}
+    }
+    // A directory something is still mounted on stays.
+    discard linux.RemoveEmptyDirectory(directory)
+    found
+}
+
+fn digitAt(name String, index u64) bool {
+    const code = texts.ByteAt(name, index)
+    index < text.ByteLen(name) && code >= 48 && code <= 57
+}
+
+// Reports whether a name holds `p` and a digit after a prefix, as the
+// partitions of numbered disks are named.
+fn numberedPart(name String, prefix String) bool {
+    if !text.StartsWith(name, prefix) return false
+    var index = text.ByteLen(prefix)
+    while index + 1 < text.ByteLen(name) {
+        if texts.ByteAt(name, index) == 112 && digitAt(name, index + 1) return true
+        index += 1
+    }
+    false
+}
+
+fn partitionShaped(name String, pattern i32) bool {
+    const size = text.ByteLen(name)
+    if pattern == 0 return text.StartsWith(name, "vd") && size >= 3 && digitAt(name, size - 1)
+    if pattern == 1 return text.StartsWith(name, "sd") && size >= 3 && digitAt(name, size - 1)
+    if pattern == 2 {
+        const optical = text.StartsWith(name, "sr") && digitAt(name, 2)
+        return optical && texts.ByteAt(name, 3) == 112 && digitAt(name, 4)
+    }
+    if pattern == 3 return numberedPart(name, "nvme")
+    numberedPart(name, "mmcblk")
+}
+
+// Lists the partitions the live system may have started from. No slice
+// of the disk being installed to is ever one.
+fn candidatePartitions(installTo String) texts.List {
+    var out = texts.NewList()
+    const names = sysfiles.Children("/dev")
+    var pattern = 0
+    while pattern < 5 {
+        var index = 0
+        while index < names.Len() {
+            const device = "/dev/" + names.At(index)
+            if partitionShaped(names.At(index), pattern) && !text.StartsWith(device, installTo) {
+                out.Append(text.Copy(device))
+            }
+            index += 1
+        }
+        pattern += 1
+    }
+    out
+}
+
+// Returns the disk a partition is on, or the device itself when it is a
+// disk; nothing when the kernel does not know it.
+fn parentDisk(sysBlock String, device String) String {
+    const resolved = linux.ResolvePath(sysBlock + "/" + sysfiles.Base(device)) else {
+        return ""
+    }
+    var path = text.Copy(resolved)
+    if sysfiles.Exists(path + "/partition") {
+        path = sysfiles.Parent(path)
+    }
+    "/dev/" + sysfiles.Base(path)
+}
+
+// Where the live system comes from.
+struct sources {
+    ESP String
+    Erofs String
+    Hash String
+}
+
+fn liveImages() sources {
+    const active = "/boot/rootfs/rootfs-active"
+    const optical = "/var/.iso/live/rootfs"
+    if isFile(active + ".erofs") && isFile(active + ".hash") {
+        return sources { ESP = "" Erofs = active + ".erofs" Hash = active + ".hash" }
+    }
+    if isFile(optical + ".erofs") && isFile(optical + ".hash") {
+        return sources { ESP = "" Erofs = optical + ".erofs" Hash = optical + ".hash" }
+    }
+    sources { ESP = "" Erofs = "" Hash = "" }
+}
+
+// Finds the boot partition, the root image and its hash tree of the
+// live system: the files it runs from, or the partitions of the disk it
+// started from.
+fn detectSources(where world, installTo String) Result<sources, String> {
+    var found = liveImages()
+    found.ESP = mountedDevice("/boot/efi")
+    const sourceDisk = parentDisk(where.SysBlock, found.ESP)
+    const candidates = candidatePartitions(installTo)
+    var index = 0
+    while index < candidates.Len() {
+        const device = candidates.At(index)
+        index += 1
+        if sourceDisk != "" && parentDisk(where.SysBlock, device) != sourceDisk continue
+        const held = classify(readHeader(device, 1028), false)
+        match held {
+            hashTree: {
+                if found.Hash == "" {
+                    found.Hash = text.Copy(device)
+                }
+            }
+            rootImage: {
+                if found.Erofs == "" {
+                    found.Erofs = text.Copy(device)
+                }
+            }
+            _: {
+                if found.ESP == "" && hasLoader(device) {
+                    found.ESP = text.Copy(device)
+                }
+            }
+        }
+    }
+    if found.ESP == "" || found.Erofs == "" || found.Hash == "" {
+        return .Err(
+            "live source not found (esp=" + texts.Quoted(found.ESP) + " erofs=" +
+            texts.Quoted(found.Erofs) + " hash=" + texts.Quoted(found.Hash) + ")"
+        )
+    }
+    .Ok(found)
+}
+
+// Makes a boot partition from a release on a partition.
+fn buildESP(partition String, from release, &meter progress) Result<void, String> {
+    run("mkfs.fat", texts.Split("-F\n32\n-n\nSINGEFI\n" + partition, 10)) else reason {
+        return .Err(reason)
+    }
+    const where = texts.Split("-t\nvfat\n" + partition, 10)
+    const mounted = mountTemp("atom-esp-release", where) else reason {
+        return .Err(reason)
+    }
+    var failure = reasonOf(populateESP(mounted, from, &meter))
+    if failure == "" {
+        failure = reasonOf(run("sync", texts.Split("-f\n" + mounted, 10)))
+    }
+    settled(failure, reasonOf(unmount(mounted)))
+}
+
+// Lists the per-family kernel images an installation carries, each with
+// the name it takes when it becomes the active one.
+fn familyPairs(directory String) copies {
+    var pairs = copies { from = texts.NewList() to = texts.NewList() }
+    const names = sysfiles.Children(directory)
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        const family = familyOf(name, "kernelcache-install.")
+        if family == "" continue
+        const active = directory + "/kernelcache-active." + family + ".efi"
+        pairs.add(directory + "/" + name, active)
+        pairs.add(directory + "/" + name + ".sig", active + ".sig")
+    }
+    pairs
+}
+
+// Drops what belongs to the machine the system was copied from: its PIN
+// state and its rescue note.
+fn forgetSourceMachine(stateDir String) Result<void, String> {
+    if sysfiles.Exists(stateDir + "/pin") {
+        fs.RemoveTree(stateDir + "/pin", 65536, 32) else {
+            return .Err("remove " + stateDir + "/pin: cannot remove the directory")
+        }
+    }
+    sysfiles.Remove(stateDir + "/SINTYRESCUE.txt")
+}
+
+// Makes the installed kernel images the active ones. An image that is
+// active already stays; one that is neither installed nor active stops
+// the installation.
+fn promoteKernelcache(pairs copies) Result<void, String> {
+    var index = 0
+    while index < pairs.from.Len() {
+        if !isFile(pairs.from.At(index)) && !isFile(pairs.to.At(index)) {
+            return .Err("installed kernelcache missing: " + pairs.from.At(index))
+        }
+        index += 1
+    }
+    index = 0
+    while index < pairs.from.Len() {
+        const source = pairs.from.At(index)
+        const active = pairs.to.At(index)
+        index += 1
+        if !isFile(source) continue
+        fs.Replace(source, active) else {
+            return .Err("rename " + source + ": cannot replace " + active)
+        }
+    }
+    run("sync", texts.NewList())
+}
+
+// Names the installation in the state of the boot partition, forgets
+// the machine it was copied from and activates its kernel images.
+fn activateKernelcache(directory String, installID String) Result<void, String> {
+    const stateDir = directory + "/state"
+    sysfiles.WriteAtomic(stateDir + "/install-id", installID + "\n", 420) else reason {
+        return .Err(reason)
+    }
+    forgetSourceMachine(stateDir) else reason {
+        return .Err(reason)
+    }
+    var pairs = copies { from = texts.NewList() to = texts.NewList() }
+    pairs.add(directory + "/kernelcache-install.efi", directory + "/kernelcache-active.efi")
+    pairs.add(
+        directory + "/kernelcache-install.efi.sig",
+        directory + "/kernelcache-active.efi.sig"
+    )
+    const families = familyPairs(directory)
+    var index = 0
+    while index < families.from.Len() {
+        pairs.add(families.from.At(index), families.to.At(index))
+        index += 1
+    }
+    promoteKernelcache(pairs)
+}
+
+fn activateInstalledKernelcache(esp String, installID String) Result<void, String> {
+    const mounted = mountTemp("atom-esp-target", texts.Split("-t\nvfat\n" + esp, 10)) else reason {
+        return .Err(reason)
+    }
+    const failure = reasonOf(activateKernelcache(mounted + "/EFI/atom", installID))
+    settled(failure, reasonOf(unmount(mounted)))
+}
+
+// Adds the system to the boot menu of the firmware, where there is one.
+fn setUEFIEntry(disk String, espNum i64) void {
+    if !sysfiles.Exists("/sys/firmware/efi") return
+    var arguments = texts.Split("-c\n-d\n" + disk + "\n-p\n" + format.I64(espNum), 10)
+    arguments.Append("-L")
+    arguments.Append("Singularity")
+    arguments.Append("-l")
+    arguments.Append("\\EFI\\BOOT\\" + loaderFileName(machineArch()))
+    // A machine that boots the default loader path needs no entry.
+    discard run("efibootmgr", arguments)
+}

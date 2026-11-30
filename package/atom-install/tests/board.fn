@@ -1,0 +1,250 @@
+package atom.install
+
+import std.env
+import std.format
+import std.fs
+import std.text
+import sysfiles
+import texts
+
+fn scratch() String {
+    const configured = env.Get("TMPDIR") else {
+        return "/tmp"
+    }
+    match configured {
+        None: "/tmp"
+        Some(path): text.Copy(path)
+    }
+}
+
+fn put(path String, content String) void {
+    const written = sysfiles.WriteAtomic(path, content, 420)
+    match written {
+        Ok: {}
+        Err(reason): panic(reason)
+    }
+}
+
+fn newRoot() String {
+    const root = fs.CreateTempDirectory(scratch(), "atom-install-") else {
+        panic("no scratch directory")
+    }
+    root
+}
+
+fn drop(root String) void {
+    fs.RemoveTree(root, 4096, 16) else {
+        panic("cannot remove the directory")
+    }
+}
+
+// Writes what the kernel would list for a disk whose partitions are
+// given as `label start size` lines.
+fn fakeDisk(root String, disk String, described String) void {
+    const lines = texts.Lines(described)
+    var index = 0
+    while index < lines.Len() {
+        const fields = texts.Split(lines.At(index), 124)
+        index += 1
+        const number = format.I32(index)
+        const directory = root + "/sys/" + disk + "/" + disk + "p" + number
+        put(directory + "/partition", number + "\n")
+        put(directory + "/start", fields.At(1) + "\n")
+        put(directory + "/size", fields.At(2) + "\n")
+        const event = "MAJOR=259\nDEVTYPE=partition\nPARTN=" + number + "\nPARTNAME=" +
+            fields.At(0) + "\n\n"
+        put(directory + "/uevent", event)
+    }
+    put(root + "/sys/" + disk + "/size", "61071360\n")
+}
+
+fn unoQ() String {
+    "xbl_a|34|7168\ntz_a|7202|8192\nuefi_a|15394|10240\nmodemst1|25634|4096\n" +
+        "efi|985408|1048576\nrootfs|2033984|20920568\nuserdata|22954552|38116774\n"
+}
+
+fn unoQProfile(arch String) String {
+    "{\"schema\":1,\"id\":\"arduino/uno-q\",\"vendor\":\"Arduino\",\"model\":\"UNO Q\"," +
+        "\"arch\":\"" + arch + "\",\n\"min_flash_version\":\"0.1.0\"," +
+        "\"match\":{\"compatible\":[\"arduino,imola\"]},\n\"install\":{\"method\":" +
+        "\"installer-stick\",\"esp\":\"efi\",\"replace\":[\"rootfs\",\"userdata\"]}}"
+}
+
+fn fakeMachine(root String, compatible String, withProfile bool) world {
+    put(root + "/compatible", compatible)
+    if withProfile {
+        put(root + "/catalog/arduino/uno-q.json", unoQProfile(machineArch()))
+    } else {
+        // An empty catalog is a directory with nothing in it.
+        discard sysfiles.MakeDirectories(root + "/catalog")
+    }
+    world {
+        SysBlock = root + "/sys"
+        Compatible = root + "/compatible"
+        Catalog = root + "/catalog"
+    }
+}
+
+fn holds(content String, part String) bool {
+    const at = text.Find(content, part)
+    match at {
+        Some(index): true
+        None: false
+    }
+}
+
+fn planned(where world, device String, key bool) plan {
+    const decided = planFor(where, device, key) else reason {
+        panic(reason)
+    }
+    decided
+}
+
+test "a profile matches its board on its kind of machine only" {
+    const names = texts.Fields("arduino,imola qcom,qcm2290 qcom,qrb2210")
+    const matched = boardOf(unoQProfile("aarch64"), names, "aarch64") else reason {
+        panic(reason)
+    }
+    expect(matched.Found && matched.Name == "Arduino UNO Q" && matched.ESP == "efi")
+    expect(texts.Join(matched.Replace, ",") == "rootfs,userdata")
+    const other = boardOf(unoQProfile("aarch64"), names, "x86_64") else reason {
+        panic(reason)
+    }
+    expect(!other.Found)
+    const unknown = texts.Fields("vendor,x")
+    const stranger = boardOf(unoQProfile("aarch64"), unknown, "aarch64") else reason {
+        panic(reason)
+    }
+    expect(!stranger.Found)
+    const broken = boardOf("[1, 2]", names, "aarch64")
+    match broken {
+        Ok(found): panic("a list was read as a profile")
+        Err(reason): {}
+    }
+}
+
+test "what a board is compatible with is split at the NUL bytes" {
+    const got = parseCompatible("arduino,imola\0qcom,qcm2290\0qcom,qrb2210\0")
+    expect(texts.Join(got, "|") == "arduino,imola|qcom,qcm2290|qcom,qrb2210")
+    expect(parseCompatible("").Len() == 0)
+}
+
+test "firmware is known by its label, whichever copy it is" {
+    const firmware = texts.Fields("xbl_a XBL_B tz_a abl_b uefi_dtb_a modemst1 A_mb1 B_mb2 sbl1")
+    var index = 0
+    while index < firmware.Len() {
+        expect(firmwareLabel(firmware.At(index)))
+        index += 1
+    }
+    const other = texts.Fields("ESP atom-data efi rootfs userdata tzdata")
+    index = 0
+    while index < other.Len() {
+        expect(!firmwareLabel(other.At(index)))
+        index += 1
+    }
+    expect(!firmwareLabel(""))
+}
+
+test "a board keeps its firmware and gives up what the profile names" {
+    const root = newRoot()
+    fakeDisk(root, "mmcblk0", unoQ())
+    const where = fakeMachine(root, "arduino,imola\0qcom,qcm2290\0", true)
+    const decided = planned(where, "/dev/mmcblk0", false)
+    expect(decided.Layout == "board" && decided.Board == "Arduino UNO Q")
+    expect(texts.Join(decided.Erase, ",") == "efi,rootfs,userdata")
+    expect(texts.Join(decided.Keep, ",") == "xbl_a,tz_a,uefi_a,modemst1")
+    const wanted = "{\"layout\":\"board\",\"board\":\"Arduino UNO Q\",\"erase\":[\"efi\"," +
+        "\"rootfs\",\"userdata\"],\"keep\":[\"xbl_a\",\"tz_a\",\"uefi_a\",\"modemst1\"]}\n"
+    expect(planJSON(decided) == wanted)
+    const found = diskParts(where.SysBlock, "/dev/mmcblk0") else reason {
+        panic(reason)
+    }
+    const shape = boardLayout(found, decided.Target) else reason {
+        panic(reason)
+    }
+    expect(shape.ESP.Num == 5 && shape.ESP.Dev == "/dev/mmcblk0p5")
+    const script = "start=2033984, size=59037342, " +
+        "type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=atom-data\n"
+    expect(dataScript(shape.Gone) == script)
+    drop(root)
+}
+
+test "installing again on a board replaces the data partition" {
+    const root = newRoot()
+    const described = "xbl_a|34|7168\ntz_a|7202|8192\nuefi_a|15394|10240\n" +
+        "modemst1|25634|4096\nefi|985408|1048576\natom-data|2033984|59037342\n"
+    fakeDisk(root, "mmcblk0", described)
+    const where = fakeMachine(root, "arduino,imola\0", true)
+    const decided = planned(where, "/dev/mmcblk0", false)
+    expect(texts.Join(decided.Erase, ",") == "efi,atom-data")
+    drop(root)
+}
+
+test "a disk with board firmware and no profile is refused" {
+    const root = newRoot()
+    fakeDisk(root, "mmcblk0", unoQ())
+    const where = fakeMachine(root, "vendor,unknown-board\0", true)
+    const refused = planFor(where, "/dev/mmcblk0", false)
+    match refused {
+        Ok(decided): panic("the firmware would be erased")
+        Err(reason): expect(holds(reason, "xbl_a") && holds(reason, "modemst1"))
+    }
+    drop(root)
+}
+
+test "a key and a PC disk take the whole disk" {
+    const root = newRoot()
+    fakeDisk(root, "sda", "efi|2048|1048576\nrootfs|1050624|4000000\n")
+    const where = fakeMachine(root, "arduino,imola\0", true)
+    const key = planned(where, "/dev/sda", true)
+    expect(key.Layout == "disk" && !key.Target.Found)
+    expect(planJSON(key) == "{\"layout\":\"disk\"}\n")
+    const described = "EFI system partition|2048|532480\nBasic data partition|534528|900000000\n"
+    fakeDisk(root, "nvme0n1", described)
+    const bare = fakeMachine(root, "", false)
+    const pc = planned(bare, "/dev/nvme0n1", false)
+    expect(pc.Layout == "disk" && !pc.Target.Found)
+    const missing = planFor(bare, "/dev/nope", false)
+    match missing {
+        Ok(decided): panic("a missing disk was planned")
+        Err(reason): {}
+    }
+    drop(root)
+}
+
+fn row(number i64, label String, start i64, size i64) part {
+    part { Num = number Dev = "/dev/x" Label = text.Copy(label) Start = start Size = size }
+}
+
+fn target(replaced String) board {
+    board { Name = "t" ESP = "efi" Replace = texts.Fields(replaced) Found = true }
+}
+
+test "a layout with gaps, firmware to replace or doubled labels is refused" {
+    var gapped = noParts()
+    gapped.Append(row(1, "efi", 100, 100))
+    gapped.Append(row(2, "rootfs", 200, 100))
+    gapped.Append(row(3, "keep", 300, 50))
+    gapped.Append(row(4, "userdata", 350, 100))
+    const gaps = boardLayout(gapped, target("rootfs userdata"))
+    match gaps {
+        Ok(found): panic("a gap was accepted")
+        Err(reason): expect(holds(reason, "contiguous"))
+    }
+    var firmware = noParts()
+    firmware.Append(row(1, "efi", 100, 100))
+    firmware.Append(row(2, "tz_a", 200, 100))
+    const refused = boardLayout(firmware, target("tz_a"))
+    match refused {
+        Ok(found): panic("firmware would be replaced")
+        Err(reason): expect(reason == "t: refusing to replace \"tz_a\"")
+    }
+    firmware.Append(row(3, "efi", 300, 100))
+    const doubled = boardLayout(firmware, target("tz_a"))
+    match doubled {
+        Ok(found): panic("a doubled label was accepted")
+        Err(reason): expect(reason == "t: partition label \"efi\" is not unique")
+    }
+    expect(partName("/dev/sda", 2) == "/dev/sda2")
+    expect(partName("/dev/nvme0n1", 1) == "/dev/nvme0n1p1")
+}

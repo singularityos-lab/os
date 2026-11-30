@@ -1,0 +1,70 @@
+package atom.install
+
+import linux
+import std.format
+import std.io
+
+// How far the copying is: the bytes to copy in all, the bytes copied,
+// and the percentage last told.
+struct progress {
+    total u64
+    done u64
+    last i64
+
+    // Counts bytes that were copied and tells the percentage on standard
+    // output when it changes, as `progress N`.
+    fn add(&self, count u64) void {
+        self.done += count
+        if self.total == 0 return
+        var percent i64 = 0
+        var reached = self.done * 100 / self.total
+        if reached > 100 {
+            reached = 100
+        }
+        while reached > 0 {
+            percent += 1
+            reached -= 1
+        }
+        if percent == self.last return
+        self.last = percent
+        // The installer goes on when nobody reads how far it is.
+        discard io.WriteStdoutText("progress " + format.I64(percent) + "\n")
+    }
+}
+
+fn newProgress() progress {
+    progress { total = 0 done = 0 last = -1 }
+}
+
+fn pour(from i32, to i32, &meter progress) Result<void, linux.Error> {
+    var more = true
+    while more {
+        const moved = linux.CopySome(from, to, 4194304) else error {
+            return .Err(error)
+        }
+        if moved > 0 {
+            meter.add(moved)
+        }
+        more = moved > 0
+    }
+    linux.SyncDescriptor(to)
+}
+
+// Copies a file or a device into another, which is created or emptied
+// first, and waits until it is on the disk.
+fn copyData(source String, target String, &meter progress) Result<void, String> {
+    const from = linux.OpenToRead(source) else error {
+        return .Err("open " + source + ": " + linux.Describe(error))
+    }
+    const to = linux.OpenToReplace(target) else error {
+        linux.CloseDescriptor(from)
+        return .Err("open " + target + ": " + linux.Describe(error))
+    }
+    const poured = pour(from, to, &meter)
+    linux.CloseDescriptor(from)
+    linux.CloseDescriptor(to)
+    match poured {
+        Ok: .Ok
+        Err(error): .Err("copy " + source + " to " + target + ": " + linux.Describe(error))
+    }
+}

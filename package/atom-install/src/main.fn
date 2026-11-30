@@ -1,0 +1,218 @@
+package atom.install
+
+import linux
+import std.io
+import std.text
+import texts
+
+fn say(message String) void {
+    // Nothing can be done about a standard output that is closed.
+    discard io.WriteStdoutText(message)
+}
+
+fn die(reason String) i32 {
+    complain("atom-install: " + reason + "\n")
+    1
+}
+
+// What the command line asks for.
+struct request {
+    key bool
+    from String
+    device String
+}
+
+// Reads `[--key [--from DIR]] /dev/DISK`. A release to install from
+// only goes with a key.
+fn parseArgs(args texts.List, start i32) Result<request, String> {
+    var wanted = request { key = false from = "" device = "" }
+    var index = start
+    while args.Len() - index > 1 {
+        const argument = args.At(index)
+        if argument == "--key" {
+            wanted.key = true
+            index += 1
+            continue
+        }
+        if argument == "--from" && args.Len() - index > 2 {
+            wanted.from = args.At(index + 1)
+            index += 2
+            continue
+        }
+        return .Err("unexpected " + argument)
+    }
+    if args.Len() - index != 1 || (wanted.from != "" && !wanted.key) {
+        return .Err("bad arguments")
+    }
+    wanted.device = args.At(index)
+    .Ok(wanted)
+}
+
+fn staged(args texts.List, board bool) i32 {
+    const flag = args.At(0)
+    const shaped = args.Len() == 6 && args.At(2) == "--from" && args.At(4) == "--sysroot"
+    if !shaped {
+        complain("usage: atom-install " + flag + " DIR --from RELEASE --sysroot ROOT\n")
+        return 1
+    }
+    const from = readRelease(args.At(3)) else reason {
+        return die(reason)
+    }
+    if board {
+        stageBoard(realWorld(), args.At(1), from, args.At(5)) else reason {
+            return die(reason)
+        }
+        say("atom-install: ESP and data for " + from.version + " staged in " + args.At(1) + "\n")
+        return 0
+    }
+    stageData(realWorld(), args.At(1), from, args.At(5)) else reason {
+        return die(reason)
+    }
+    say("atom-install: data for " + from.version + " staged in " + args.At(1) + "\n")
+    0
+}
+
+fn isDevice(path String) bool {
+    const status = linux.Status(path) else {
+        return false
+    }
+    status.IsBlockDevice() || status.IsCharacterDevice()
+}
+
+// What an installation copies, and from where.
+struct job {
+    what payload
+    from release
+    fromRelease bool
+    espMB i64
+    files texts.List
+}
+
+fn releaseJob(directory String, installID String) Result<job, String> {
+    const from = readRelease(directory) else reason {
+        return .Err(reason)
+    }
+    var what = releasePayload(from, installID, "")
+    what.Key = true
+    const files = from.sources()
+    const espMB = from.espMB()
+    .Ok(job { what = what from = from fromRelease = true espMB = espMB files = files })
+}
+
+fn liveJob(where world, device String, installID String, key bool) Result<job, String> {
+    const live = detectSources(where, device) else reason {
+        return .Err(reason)
+    }
+    const size = deviceSizeBytes(where.SysBlock, live.ESP) else reason {
+        return .Err(reason)
+    }
+    var files = texts.Split(live.ESP + "\n" + live.Erofs + "\n" + live.Hash, 10)
+    const what = payload {
+        Erofs = text.Copy(live.Erofs)
+        Hash = text.Copy(live.Hash)
+        ESP = text.Copy(live.ESP)
+        InstallID = text.Copy(installID)
+        Key = key
+        Record = ""
+        Anchor = "/boot/rootfs/release"
+        Greetd = liveGreetdConfig()
+    }
+    const none = release { dir = "" arch = "" version = "" recovery = 0 }
+    .Ok(job { what = what from = none fromRelease = false espMB = mibOf(size) files = files })
+}
+
+fn jobFor(where world, wanted request, installID String) Result<job, String> {
+    if wanted.from != "" return releaseJob(wanted.from, installID)
+    liveJob(where, wanted.device, installID, wanted.key)
+}
+
+fn install(where world, wanted request) Result<void, String> {
+    const installID = newInstallID() else reason {
+        return .Err(reason)
+    }
+    const work = jobFor(where, wanted, installID) else reason {
+        return .Err(reason)
+    }
+    const onto = prepareDisk(where, wanted.device, work.espMB, wanted.key) else reason {
+        return .Err(reason)
+    }
+    var meter = newProgress()
+    var index = 0
+    while index < work.files.Len() {
+        const size = byteSize(where.SysBlock, work.files.At(index)) else reason {
+            return .Err(reason)
+        }
+        meter.total += unsignedOf(size)
+        index += 1
+    }
+    meter.add(0)
+    if work.fromRelease {
+        buildESP(onto.ESP, work.from, &meter) else reason {
+            return .Err(reason)
+        }
+    } else {
+        copyData(work.what.ESP, onto.ESP, &meter) else reason {
+            return .Err(reason)
+        }
+    }
+    setupData(where.SysBlock, onto.Data, work.what, &meter) else reason {
+        return .Err(reason)
+    }
+    activateInstalledKernelcache(onto.ESP, installID) else reason {
+        return .Err(reason)
+    }
+    if !wanted.key {
+        setUEFIEntry(wanted.device, onto.ESPNum)
+    }
+    .Ok
+}
+
+fn unsignedOf(value i64) u64 {
+    var out u64 = 0
+    var left = value
+    var unit u64 = 1
+    while left > 0 {
+        if left % 2 == 1 {
+            out += unit
+        }
+        left = left / 2
+        unit = unit * 2
+    }
+    out
+}
+
+fn main(arguments [String]) i32 {
+    var args = texts.NewList()
+    for value in arguments {
+        args.Append(text.Copy(value))
+    }
+    if args.Len() > 0 && args.At(0) == "--stage" return staged(args, true)
+    if args.Len() > 0 && args.At(0) == "--data-dir" return staged(args, false)
+    var start = 0
+    const planOnly = args.Len() > 0 && args.At(0) == "--plan"
+    if planOnly {
+        start = 1
+    }
+    const wanted = parseArgs(args, start) else {
+        complain("usage: atom-install [--plan] [--key [--from DIR]] /dev/DISK\n")
+        return 1
+    }
+    if !isDevice(wanted.device) {
+        complain("atom-install: " + wanted.device + " is not a block device\n")
+        return 1
+    }
+    const where = realWorld()
+    if planOnly {
+        const decided = planFor(where, wanted.device, wanted.key) else reason {
+            return die(reason)
+        }
+        say(planJSON(decided))
+        return 0
+    }
+    if linux.User() != 0 return die("must run as root")
+    install(where, wanted) else reason {
+        return die(reason)
+    }
+    say("atom-install: " + wanted.device + " provisioned\n")
+    0
+}

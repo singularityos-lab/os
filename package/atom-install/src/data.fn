@@ -1,0 +1,313 @@
+package atom.install
+
+import linux
+import std.format
+import std.fs
+import std.text
+import sysfiles
+import texts
+
+fn anchorFiles() texts.List {
+    texts.Fields("manifest.json manifest.json.sig signing-cert.json signing-cert.json.sig")
+}
+
+fn writeDeployment(slots String, record String) Result<void, String> {
+    sysfiles.WriteAtomic(slots + "/deployment.json", record, 420) else reason {
+        return .Err(reason)
+    }
+    sysfiles.WriteAtomic(slots + "/deployment.json.bak", record, 420)
+}
+
+fn liveDeployment(esp String) Result<String, String> {
+    const running = "/boot/efi/EFI/atom/deployment.json"
+    if sysfiles.Exists(running) {
+        const record = fs.ReadTextSync(running, 4194304) else {
+            return .Err("deployment.json: cannot read " + running)
+        }
+        return .Ok(record)
+    }
+    const mounted = mountTemp("atom-esp", texts.Split("-t\nvfat\n-o\nro\n" + esp, 10)) else reason {
+        return .Err(reason)
+    }
+    const read = fs.ReadTextSync(mounted + "/EFI/atom/deployment.json", 4194304)
+    // A source that stays mounted read-only does not harm the target.
+    discard unmount(mounted)
+    match read {
+        Ok(record): .Ok(text.Copy(record))
+        Err(error): .Err("deployment.json: cannot read it from " + esp)
+    }
+}
+
+// Writes the record of what is installed: the one of the release, or
+// the one of the live system when it installs itself.
+fn copyDeployment(esp String, slots String, record String) Result<void, String> {
+    if record != "" return writeDeployment(slots, record)
+    const live = liveDeployment(esp) else reason {
+        return .Err(reason)
+    }
+    writeDeployment(slots, live)
+}
+
+fn currentRelease(slots String) String {
+    const source = fs.ReadTextSync(slots + "/deployment.json", 4194304) else {
+        return ""
+    }
+    const read = readObject(source)
+    const document { object valid } = read
+    if !valid return ""
+    var record = object
+    var rootfs = objectOf(&record, "rootfs")
+    const current = textOf(&rootfs, "current")
+    if text.Contains(current, "/") || text.Contains(current, "\\") return ""
+    current
+}
+
+fn allThere(directory String, names texts.List) bool {
+    var index = 0
+    while index < names.Len() {
+        if !isFile(directory + "/" + names.At(index)) return false
+        index += 1
+    }
+    true
+}
+
+// Copies the signed manifest of the installed release beside it, so
+// that the first update can check where it starts from. A source
+// without one is not an error.
+fn copyAnchor(slots String, source String) Result<void, String> {
+    if !sysfiles.Exists(slots + "/deployment.json") {
+        return .Err("open " + slots + "/deployment.json: no such file or directory")
+    }
+    const current = currentRelease(slots)
+    if current == "" return .Ok
+    var from = text.Copy(source)
+    if !isFile(from + "/manifest.json") {
+        from = source + "/" + current
+    }
+    const names = anchorFiles()
+    if !allThere(from, names) return .Ok
+    const into = slots + "/release/" + current
+    if !sysfiles.MakeDirectories(into) {
+        return .Err("mkdir " + into + ": cannot create the directory")
+    }
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        linux.CopyFile(from + "/" + name, into + "/" + name, 420) else error {
+            return .Err("copy " + from + "/" + name + ": " + linux.Describe(error))
+        }
+    }
+    .Ok
+}
+
+// Marks a system that is carried from machine to machine.
+fn markPortable(mounted String) Result<void, String> {
+    const directory = mounted + "/lib/sinty"
+    const fresh = !sysfiles.Exists(directory)
+    if !sysfiles.MakeDirectories(directory) {
+        return .Err("mkdir " + directory + ": cannot create the directory")
+    }
+    if fresh {
+        linux.ChangeMode(directory, 448) else error {
+            return .Err("chmod " + directory + ": " + linux.Describe(error))
+        }
+    }
+    sysfiles.WriteAtomic(directory + "/portable", "", 384)
+}
+
+// What goes on a data partition.
+struct payload {
+    Erofs String
+    Hash String
+    // Names the boot partition of the live system; empty with a release.
+    ESP String
+    InstallID String
+    Key bool
+    // Holds the deployment record of a release; empty takes the one of
+    // the live system.
+    Record String
+    // Names where the signed manifest of the release is.
+    Anchor String
+    // Names the greeter configuration to start from.
+    Greetd String
+}
+
+fn makeTree(mounted String) Result<void, String> {
+    const directories = texts.Fields(
+        "boot/rootfs boot/efi boot/firmware home etc-upper etc-work lib log cache spool tmp run"
+    )
+    var index = 0
+    while index < directories.Len() {
+        const directory = mounted + "/" + directories.At(index)
+        index += 1
+        if !sysfiles.MakeDirectories(directory) {
+            return .Err("mkdir " + directory + ": cannot create the directory")
+        }
+    }
+    linux.ChangeMode(mounted + "/tmp", 1023) else error {
+        return .Err("chmod " + mounted + "/tmp: " + linux.Describe(error))
+    }
+    .Ok
+}
+
+fn writeGreeter(mounted String, live String) Result<void, String> {
+    const content = fs.ReadTextSync(live, 4194304) else {
+        return .Err("read the live greetd config: cannot read " + live)
+    }
+    const installed = installedGreetdConfig(content)
+    sysfiles.WriteAtomic(mounted + "/etc-upper/greetd/config.toml", installed, 420)
+}
+
+// Fills a data partition: the directories of the system, the root image
+// and its hash tree, the record of what is installed, its signed
+// manifest, the marks of the installation and the greeter configuration
+// of a first boot.
+fn populateData(mounted String, what payload, &meter progress) Result<void, String> {
+    makeTree(mounted) else reason {
+        return .Err(reason)
+    }
+    const slots = mounted + "/boot/rootfs"
+    copyData(what.Erofs, slots + "/rootfs-active.erofs", &meter) else reason {
+        return .Err(reason)
+    }
+    copyData(what.Hash, slots + "/rootfs-active.hash", &meter) else reason {
+        return .Err(reason)
+    }
+    copyDeployment(what.ESP, slots, what.Record) else reason {
+        return .Err(reason)
+    }
+    copyAnchor(slots, what.Anchor) else reason {
+        return .Err(reason)
+    }
+    sysfiles.WriteAtomic(mounted + "/.atom-var", "", 420) else reason {
+        return .Err(reason)
+    }
+    sysfiles.WriteAtomic(mounted + "/.atom-install-id", what.InstallID + "\n", 420) else reason {
+        return .Err(reason)
+    }
+    if what.Key {
+        markPortable(mounted) else reason {
+            return .Err(reason)
+        }
+    }
+    writeGreeter(mounted, what.Greetd)
+}
+
+fn sameSize(sysBlock String, source String, installed String, name String) Result<void, String> {
+    const wanted = byteSize(sysBlock, source) else reason {
+        return .Err(reason)
+    }
+    const status = linux.Status(installed) else error {
+        return .Err("installed data check: stat " + installed + ": " + linux.Describe(error))
+    }
+    const size = signedOf(status.Size)
+    if size == wanted return .Ok
+    .Err(
+        "installed data check: " + name + " is " + format.I64(size) + " bytes, want " +
+        format.I64(wanted)
+    )
+}
+
+// Checks that a data partition holds what was copied to it.
+fn checkData(sysBlock String, mounted String, erofs String, hash String) Result<void, String> {
+    const slots = mounted + "/boot/rootfs/"
+    sameSize(sysBlock, erofs, slots + "rootfs-active.erofs", "rootfs-active.erofs") else reason {
+        return .Err(reason)
+    }
+    sameSize(sysBlock, hash, slots + "rootfs-active.hash", "rootfs-active.hash") else reason {
+        return .Err(reason)
+    }
+    const needed = texts.Fields(
+        ".atom-var boot/rootfs/deployment.json etc-upper/greetd/config.toml"
+    )
+    var index = 0
+    while index < needed.Len() {
+        const path = mounted + "/" + needed.At(index)
+        index += 1
+        if !sysfiles.Exists(path) {
+            return .Err("installed data check: stat " + path + ": no such file or directory")
+        }
+    }
+    .Ok
+}
+
+// Makes the data partition and fills it.
+fn setupData(
+    sysBlock String,
+    partition String,
+    what payload,
+    &meter progress
+) Result<void, String> {
+    const made = texts.Split("-f\n-l\natom-data\n-O\nencrypt,extra_attr\n" + partition, 10)
+    run("mkfs.f2fs", made) else reason {
+        return .Err(reason)
+    }
+    const mounted = mountTemp("atom-data", texts.Split("-t\nf2fs\n" + partition, 10)) else reason {
+        return .Err(reason)
+    }
+    var failure = reasonOf(populateData(mounted, what, &meter))
+    if failure == "" {
+        failure = reasonOf(run("sync", texts.Split("-f\n" + mounted, 10)))
+    }
+    if failure == "" {
+        failure = reasonOf(checkData(sysBlock, mounted, what.Erofs, what.Hash))
+    }
+    settled(failure, reasonOf(unmount(mounted)))
+}
+
+fn releasePayload(from release, installID String, sysroot String) payload {
+    payload {
+        Erofs = from.erofs()
+        Hash = from.hash()
+        ESP = ""
+        InstallID = text.Copy(installID)
+        Key = false
+        Record = deploymentWAL(from.version, from.recovery)
+        Anchor = text.Copy(from.dir)
+        Greetd = sysroot + liveGreetdConfig()
+    }
+}
+
+// Lays the data of a release out in a directory, for an image built
+// without a disk.
+fn stageData(where world, directory String, from release, sysroot String) Result<void, String> {
+    const installID = newInstallID() else reason {
+        return .Err(reason)
+    }
+    var meter = newProgress()
+    const what = releasePayload(from, installID, sysroot)
+    populateData(directory, what, &meter) else reason {
+        return .Err(reason)
+    }
+    const anchor = directory + "/boot/rootfs/release/" + from.version + "/manifest.json"
+    if !isFile(anchor) return .Err("release " + from.version + " carries no signed anchor")
+    const state = directory + "/boot/efi/EFI/atom"
+    sysfiles.WriteAtomic(state + "/boot-state", bootState(), 420) else reason {
+        return .Err(reason)
+    }
+    sysfiles.WriteAtomic(state + "/deployment.json", what.Record, 420) else reason {
+        return .Err(reason)
+    }
+    checkData(where.SysBlock, directory, from.erofs(), from.hash())
+}
+
+// Lays the boot partition and the data of a release out in a directory,
+// for a board whose partitions are written from files.
+fn stageBoard(where world, directory String, from release, sysroot String) Result<void, String> {
+    const installID = newInstallID() else reason {
+        return .Err(reason)
+    }
+    var meter = newProgress()
+    populateESP(directory + "/esp", from, &meter) else reason {
+        return .Err(reason)
+    }
+    activateKernelcache(directory + "/esp/EFI/atom", installID) else reason {
+        return .Err(reason)
+    }
+    const what = releasePayload(from, installID, sysroot)
+    populateData(directory + "/data", what, &meter) else reason {
+        return .Err(reason)
+    }
+    checkData(where.SysBlock, directory + "/data", from.erofs(), from.hash())
+}

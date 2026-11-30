@@ -1,0 +1,389 @@
+package atom.install
+
+import linux
+import std.format
+import std.fs
+import std.text
+import sysfiles
+import texts
+
+fn espType() String {
+    "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
+}
+
+fn dataType() String {
+    "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
+}
+
+fn dataName() String {
+    "atom-data"
+}
+
+// Where the installer finds what it reads about the machine.
+struct world {
+    // Names the directory the kernel lists block devices in.
+    SysBlock String
+    // Names the file that tells which board this is.
+    Compatible String
+    // Names the directory of the device profiles.
+    Catalog String
+}
+
+fn realWorld() world {
+    world {
+        SysBlock = "/sys/class/block"
+        Compatible = "/proc/device-tree/compatible"
+        Catalog = "/usr/share/sinty-devices/devices"
+    }
+}
+
+// What a device profile says about installing on a board.
+struct board {
+    Name String
+    // Names the partition that holds the boot files.
+    ESP String
+    // Lists the partitions the system takes the place of.
+    Replace texts.List
+    // Tells that a profile matched this machine.
+    Found bool
+}
+
+fn copied(list texts.List) texts.List {
+    var out = texts.NewList()
+    var index = 0
+    while index < list.Len() {
+        out.Append(list.At(index))
+        index += 1
+    }
+    out
+}
+
+fn noBoard() board {
+    board { Name = "" ESP = "" Replace = texts.NewList() Found = false }
+}
+
+// Reports whether a partition label names firmware a board needs to
+// start, whichever of its two copies it is.
+fn firmwareLabel(label String) bool {
+    var name = texts.Lower(label)
+    if text.StartsWith(name, "a_") || text.StartsWith(name, "b_") {
+        name = texts.Slice(name, 2, text.ByteLen(name))
+    }
+    if text.EndsWith(name, "_a") {
+        name = texts.Slice(name, 0, text.ByteLen(name) - 2)
+    }
+    if text.EndsWith(name, "_b") {
+        name = texts.Slice(name, 0, text.ByteLen(name) - 2)
+    }
+    const known = texts.Fields(
+        "xbl xbl_config tz abl aboot sbl1 rpm hyp keymaster devcfg uefi uefi_dtb uefisecapp " +
+        "qupfw cmnlib cmnlib64 modem modemst1 modemst2 fsg dsp bluetooth mb1 mb2 mts-mb1 " +
+        "bpmp-fw cpu-bootloader secure-os uboot u-boot spl idbloader"
+    )
+    name != "" && known.Contains(name)
+}
+
+// Splits what the firmware says a board is compatible with: names with
+// a NUL byte after each.
+fn parseCompatible(content String) texts.List {
+    var out = texts.NewList()
+    const names = texts.Split(content, 0)
+    var index = 0
+    while index < names.Len() {
+        const name = texts.Trim(names.At(index))
+        if name != "" {
+            out.Append(text.Copy(name))
+        }
+        index += 1
+    }
+    out
+}
+
+fn machineArch() String {
+    if linux.Machine() == "aarch64" return "aarch64"
+    "x86_64"
+}
+
+fn shares(first texts.List, second texts.List) bool {
+    var index = 0
+    while index < first.Len() {
+        if second.Contains(first.At(index)) return true
+        index += 1
+    }
+    false
+}
+
+// Reads one device profile and returns the board it describes when it
+// is installed from a stick on this kind of machine and names one of
+// the compatible strings. An error means the profile cannot be read.
+fn boardOf(source String, compatible texts.List, arch String) Result<board, String> {
+    const read = readObject(source)
+    const document { object valid } = read
+    if !valid return .Err("not a JSON object")
+    var profile = object
+    const vendor = textOf(&profile, "vendor")
+    const model = textOf(&profile, "model")
+    const made = textOf(&profile, "arch")
+    var matching = objectOf(&profile, "match")
+    var install = objectOf(&profile, "install")
+    const names = listOf(&matching, "compatible")
+    const method = textOf(&install, "method")
+    const esp = textOf(&install, "esp")
+    const replaced = listOf(&install, "replace")
+    if vendor == "" || model == "" || method == "" return .Err("incomplete profile")
+    if method != "installer-stick" || made != arch || !shares(names, compatible) {
+        return .Ok(noBoard())
+    }
+    .Ok(board { Name = vendor + " " + model ESP = esp Replace = replaced Found = true })
+}
+
+// Finds the profile of this machine in the catalog: profiles are kept
+// as `<vendor>/<model>.json`, and the first that matches wins.
+fn matchBoard(catalog String, compatible texts.List, arch String) Result<board, String> {
+    const vendors = sysfiles.Children(catalog)
+    var index = 0
+    while index < vendors.Len() {
+        const directory = catalog + "/" + vendors.At(index)
+        index += 1
+        const models = sysfiles.Children(directory)
+        var inner = 0
+        while inner < models.Len() {
+            const path = directory + "/" + models.At(inner)
+            inner += 1
+            if !text.EndsWith(path, ".json") continue
+            const source = fs.ReadTextSync(path, 4194304) else {
+                return .Err("device catalog: cannot read " + path)
+            }
+            const found = boardOf(source, compatible, arch) else reason {
+                return .Err("device catalog: " + path + ": " + reason)
+            }
+            if found.Found return .Ok(found)
+        }
+    }
+    .Ok(noBoard())
+}
+
+// Returns the board this machine is, when the firmware names one and
+// the catalog knows it.
+fn machineBoard(where world) Result<board, String> {
+    const content = fs.ReadTextSync(where.Compatible, 65536) else {
+        return .Ok(noBoard())
+    }
+    matchBoard(where.Catalog, parseCompatible(content), machineArch())
+}
+
+// Refuses a disk that carries the firmware of a board: erasing it whole
+// would leave the board unable to start.
+fn guardWholeDisk(found parts) Result<void, String> {
+    var firmware = texts.NewList()
+    var index = 0
+    while index < found.Len() {
+        const label = text.Copy(found.At(index).Label)
+        if firmwareLabel(label) {
+            firmware.Append(text.Copy(label))
+        }
+        index += 1
+    }
+    if firmware.Len() == 0 return .Ok
+    .Err(
+        "the disk carries the board firmware (" + texts.Join(firmware, ", ") +
+        ") and no board profile matches this machine; erasing it would leave the board " +
+        "unable to start"
+    )
+}
+
+// What a board keeps and gives up: its boot partition, and the
+// partitions the data partition takes the place of, in disk order.
+struct layout {
+    ESP part
+    Gone parts
+}
+
+fn uniqueLabels(found parts, name String) Result<void, String> {
+    var index = 0
+    while index < found.Len() {
+        const label = text.Copy(found.At(index).Label)
+        if label != "" && found.FindLabel(label) != index {
+            return .Err(name + ": partition label " + texts.Quoted(label) + " is not unique")
+        }
+        index += 1
+    }
+    .Ok
+}
+
+fn checkGone(found parts, gone parts, name String) Result<void, String> {
+    var index = 1
+    while index < gone.Len() {
+        const before = gone.At(index - 1)
+        const after = gone.At(index)
+        if before.Start + before.Size != after.Start {
+            return .Err(
+                name + ": " + texts.Quoted(before.Label) + " and " + texts.Quoted(after.Label) +
+                " are not contiguous"
+            )
+        }
+        index += 1
+    }
+    index = 0
+    while index < found.Len() {
+        const one = found.At(index)
+        index += 1
+        var inner = 0
+        while inner < gone.Len() {
+            const lost = gone.At(inner)
+            inner += 1
+            const apart = one.Start >= lost.Start + lost.Size || lost.Start >= one.Start + one.Size
+            if one.Num != lost.Num && !apart {
+                return .Err(
+                    name + ": " + texts.Quoted(one.Label) + " overlaps " +
+                    texts.Quoted(lost.Label)
+                )
+            }
+        }
+    }
+    .Ok
+}
+
+// Works out what installing on a board changes on its disk, and refuses
+// anything that would touch its firmware.
+fn boardLayout(found parts, target board) Result<layout, String> {
+    uniqueLabels(found, target.Name) else reason {
+        return .Err(reason)
+    }
+    const espAt = found.FindLabel(target.ESP)
+    if espAt < 0 {
+        return .Err(
+            target.Name + ": the disk has no " + texts.Quoted(target.ESP) + " partition"
+        )
+    }
+    var replaced = copied(target.Replace)
+    if found.FindLabel(dataName()) >= 0 {
+        replaced = texts.Fields(dataName())
+    }
+    var gone = noParts()
+    var index = 0
+    while index < replaced.Len() {
+        const label = replaced.At(index)
+        index += 1
+        const at = found.FindLabel(label)
+        if at < 0 {
+            return .Err(target.Name + ": the disk has no " + texts.Quoted(label) + " partition")
+        }
+        if firmwareLabel(label) || label == target.ESP {
+            return .Err(target.Name + ": refusing to replace " + texts.Quoted(label))
+        }
+        gone.Append(found.At(at))
+    }
+    const ordered = gone.Sorted(true)
+    checkGone(found, ordered, target.Name) else reason {
+        return .Err(reason)
+    }
+    .Ok(layout { ESP = found.At(espAt) Gone = ordered })
+}
+
+// Writes the line that makes the data partition where the replaced ones
+// were.
+fn dataScript(gone parts) String {
+    const first = gone.At(0)
+    const last = gone.At(gone.Len() - 1)
+    "start=" + format.I64(first.Start) + ", size=" +
+        format.I64(last.Start + last.Size - first.Start) + ", type=" + dataType() + ", name=" +
+        dataName() + "\n"
+}
+
+// What installing on a disk does to it.
+struct plan {
+    // Tells the kind: `disk` takes the whole disk, `board` keeps the
+    // firmware of a board.
+    Layout String
+    Board String
+    Erase texts.List
+    Keep texts.List
+    Target board
+}
+
+fn wholeDisk() plan {
+    plan {
+        Layout = "disk"
+        Board = ""
+        Erase = texts.NewList()
+        Keep = texts.NewList()
+        Target = noBoard()
+    }
+}
+
+fn boardFor(where world, key bool) Result<board, String> {
+    if key return .Ok(noBoard())
+    machineBoard(where)
+}
+
+// Decides what installing on a disk does. A portable key never follows
+// the board it is written from.
+fn planFor(where world, device String, key bool) Result<plan, String> {
+    const found = diskParts(where.SysBlock, device) else reason {
+        return .Err(reason)
+    }
+    const target = boardFor(where, key) else reason {
+        return .Err(reason)
+    }
+    if !target.Found || found.FindLabel(target.ESP) < 0 {
+        guardWholeDisk(found) else reason {
+            return .Err(reason)
+        }
+        return .Ok(wholeDisk())
+    }
+    const decided = boardLayout(found, target) else reason {
+        return .Err(reason)
+    }
+    var erase = texts.Fields("")
+    erase.Append(text.Copy(decided.ESP.Label))
+    var index = 0
+    while index < decided.Gone.Len() {
+        erase.Append(text.Copy(decided.Gone.At(index).Label))
+        index += 1
+    }
+    var keep = texts.NewList()
+    index = 0
+    while index < found.Len() {
+        const one = found.At(index)
+        index += 1
+        if one.Num != decided.ESP.Num && !decided.Gone.HasNumber(one.Num) {
+            keep.Append(text.Copy(one.Label))
+        }
+    }
+    .Ok(plan {
+        Layout = "board"
+        Board = text.Copy(target.Name)
+        Erase = erase
+        Keep = keep
+        Target = target
+    })
+}
+
+fn quotedList(items texts.List) String {
+    var out = "["
+    var index = 0
+    while index < items.Len() {
+        if index > 0 {
+            out += ","
+        }
+        out += texts.JSONText(items.At(index))
+        index += 1
+    }
+    out + "]"
+}
+
+// Writes a plan as one line of JSON, leaving out what is empty.
+fn planJSON(decided plan) String {
+    var out = "{\"layout\":" + texts.JSONText(decided.Layout)
+    if decided.Board != "" {
+        out += ",\"board\":" + texts.JSONText(decided.Board)
+    }
+    if decided.Erase.Len() > 0 {
+        out += ",\"erase\":" + quotedList(decided.Erase)
+    }
+    if decided.Keep.Len() > 0 {
+        out += ",\"keep\":" + quotedList(decided.Keep)
+    }
+    out + "}\n"
+}

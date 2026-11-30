@@ -1,0 +1,11 @@
+format foundation.lock/v1
+root atom.install 1.0.0
+target linux
+package linux 0.1.14 sha256:711440537c0a39a9c1394e75e3c67601078707e375c1c0c08f1d2196737e085b registry foundation
+package sysfiles 0.1.0 sha256:2fc120645dc00e619e3397aa3845b853df0b91c47b7c522192127dcd09cb5619 registry foundation
+package texts 0.1.1 sha256:3cebc1d69493743c1d19fa1a140ce146b0eb5de0b97a8310ad63d89e6e8eaf5c registry foundation
+edge atom.install linux
+edge atom.install sysfiles
+edge atom.install texts
+edge sysfiles linux
+edge sysfiles texts

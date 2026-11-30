@@ -1,0 +1,210 @@
+package atom.install
+
+import linux
+import std.format
+import std.fs
+import std.parse
+import std.text
+import sysfiles
+import texts
+
+fn isFile(path String) bool {
+    const status = linux.Status(path) else {
+        return false
+    }
+    status.IsRegular()
+}
+
+// A release to install from: a directory with the images, the boot
+// files and the manifest that names them.
+struct release {
+    dir String
+    arch String
+    version String
+    recovery i64
+}
+
+// Files to copy, each with where it goes.
+struct copies {
+    from texts.List
+    to texts.List
+
+    fn add(&self, source String, target String) void {
+        self.from.Append(text.Copy(source))
+        self.to.Append(text.Copy(target))
+    }
+}
+
+fn loaderFileName(arch String) String {
+    if arch == "aarch64" return "BOOTAA64.EFI"
+    "BOOTX64.EFI"
+}
+
+methods release {
+    fn espMB(self) i64 {
+        if self.arch == "aarch64" return 512
+        256
+    }
+
+    fn erofs(self) String {
+        self.dir + "/rootfs.erofs"
+    }
+
+    fn hash(self) String {
+        self.dir + "/rootfs.hash"
+    }
+
+    // Lists the boot files of the release with their places on the boot
+    // partition: the loader, the kernel image and its signature, the
+    // certificate, and the recovery and per-family kernel images that
+    // come with a signature.
+    fn espFiles(self) copies {
+        const base = self.dir + "/"
+        const atom = "EFI/atom/"
+        var files = copies { from = texts.NewList() to = texts.NewList() }
+        files.add(base + "loader.efi", "EFI/BOOT/" + loaderFileName(self.arch))
+        files.add(base + "kernelcache.efi", atom + "kernelcache-active.efi")
+        files.add(base + "kernelcache.efi.sig", atom + "kernelcache-active.efi.sig")
+        files.add(base + "signing-cert.json", atom + "signing-cert.json")
+        files.add(base + "signing-cert.json.sig", atom + "signing-cert.json.sig")
+        const recovery = base + "kernelcache-recovery.efi"
+        if isFile(recovery) && isFile(recovery + ".sig") {
+            files.add(recovery, atom + "kernelcache-recovery.efi")
+            files.add(recovery + ".sig", atom + "kernelcache-recovery.efi.sig")
+        }
+        const names = sysfiles.Children(self.dir)
+        var index = 0
+        while index < names.Len() {
+            const name = names.At(index)
+            index += 1
+            const family = familyOf(name, "kernelcache.")
+            if family == "" || !isFile(base + name + ".sig") continue
+            const active = atom + "kernelcache-active." + family + ".efi"
+            files.add(base + name, active)
+            files.add(base + name + ".sig", active + ".sig")
+        }
+        files
+    }
+
+    // Lists every file the installation copies from the release.
+    fn sources(self) texts.List {
+        var out = texts.NewList()
+        out.Append(self.erofs())
+        out.Append(self.hash())
+        const files = self.espFiles()
+        var index = 0
+        while index < files.from.Len() {
+            out.Append(files.from.At(index))
+            index += 1
+        }
+        out
+    }
+}
+
+// Returns the hardware family a kernel image is for, from a name such
+// as `kernelcache.l4t.efi` and its prefix; nothing when the name has
+// none.
+fn familyOf(name String, prefix String) String {
+    if !text.StartsWith(name, prefix) || !text.EndsWith(name, ".efi") return ""
+    const size = text.ByteLen(name)
+    const start = text.ByteLen(prefix)
+    if size < start + 4 return ""
+    const family = texts.Slice(name, start, size - 4)
+    const dotted = text.Find(family, ".")
+    match dotted {
+        Some(index): ""
+        None: family
+    }
+}
+
+fn missing(files texts.List) String {
+    var index = 0
+    while index < files.Len() {
+        if !isFile(files.At(index)) return sysfiles.Base(files.At(index))
+        index += 1
+    }
+    ""
+}
+
+fn recoveryOf(told String) Result<i64, String> {
+    if told == "" return .Ok(0)
+    const read = parse.I64(told) else {
+        return .Err("release manifest: recovery_version is not a whole number")
+    }
+    .Ok(read)
+}
+
+// Reads a release and checks that it holds everything an installation
+// needs.
+fn readRelease(dir String) Result<release, String> {
+    const source = fs.ReadTextSync(dir + "/manifest.json", 4194304) else {
+        return .Err("release: cannot read " + dir + "/manifest.json")
+    }
+    const read = readObject(source)
+    const document { object valid } = read
+    if !valid return .Err("release manifest: not a JSON object")
+    var manifest = object
+    const version = textOf(&manifest, "version")
+    var arch = textOf(&manifest, "arch")
+    const told = numberOf(&manifest, "recovery_version")
+    if version == "" return .Err("release manifest: missing version")
+    if arch == "" {
+        arch = "x86_64"
+    }
+    const recovery = recoveryOf(told) else reason {
+        return .Err(reason)
+    }
+    const found = release {
+        dir = text.Copy(dir)
+        arch = arch
+        version = version
+        recovery = recovery
+    }
+    const absent = missing(found.sources())
+    if absent != "" return .Err("release: missing " + absent)
+    .Ok(found)
+}
+
+// Writes the record of what is installed that the loader and the
+// updater start from.
+fn deploymentWAL(version String, recovery i64) String {
+    var told = ""
+    if recovery > 0 {
+        told = format.I64(recovery)
+    }
+    const quoted = texts.Quoted(version)
+    "{\n  \"rootfs\": { \"current\": " + quoted +
+        ", \"pending\": \"\", \"rollback\": \"\", \"boot_attempts\": 0, \"max_attempts\": 3, " +
+        "\"last_known_good\": " + quoted + " },\n  \"recovery\": { \"version\": " +
+        texts.Quoted(told) + ", \"path\": \"\", \"last_updated\": \"\" },\n" +
+        "  \"kernelcache\": { \"state\": \"stable\", \"stable_boots\": 0, " +
+        "\"stable_threshold\": 3, \"format\": \"uki\" },\n" +
+        "  \"security\": { \"level\": 2, \"dm_verity\": true, \"secure_boot\": false }\n}\n"
+}
+
+fn bootState() String {
+    "target=active\ntrial=0\nattempts=0\n"
+}
+
+// Fills a boot partition with the boot files of a release and the state
+// a first boot starts from.
+fn populateESP(root String, from release, &meter progress) Result<void, String> {
+    const made = sysfiles.MakeDirectories(root + "/EFI/BOOT") &&
+        sysfiles.MakeDirectories(root + "/EFI/atom")
+    if !made {
+        return .Err("mkdir " + root + "/EFI: cannot create the directory")
+    }
+    const files = from.espFiles()
+    var index = 0
+    while index < files.from.Len() {
+        copyData(files.from.At(index), root + "/" + files.to.At(index), &meter) else reason {
+            return .Err(reason)
+        }
+        index += 1
+    }
+    sysfiles.WriteAtomic(root + "/EFI/atom/boot-state", bootState(), 420) else reason {
+        return .Err(reason)
+    }
+    const record = deploymentWAL(from.version, from.recovery)
+    sysfiles.WriteAtomic(root + "/EFI/atom/deployment.json", record, 420)
+}

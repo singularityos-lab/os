@@ -1,0 +1,287 @@
+package atom.install
+
+import linux
+import std.bytes
+import std.fs
+import std.text
+import sysfiles
+import texts
+
+fn padded(prefix String, size u64) own bytes.Bytes {
+    var content = text.Copy(prefix)
+    while text.ByteLen(content) < size {
+        content += "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
+    }
+    bytes.FromText(content)
+}
+
+fn kindName(held kind) String {
+    match held {
+        unknown: "unknown"
+        rootImage: "root image"
+        hashTree: "hash tree"
+        bootPartition: "boot partition"
+    }
+}
+
+fn fileOf(path String) String {
+    const content = fs.ReadTextSync(path, 16777216) else {
+        return "<absent>"
+    }
+    content
+}
+
+fn modeOf(path String) u32 {
+    const status = linux.Status(path) else {
+        return 0
+    }
+    status.Mode & 4095
+}
+
+fn must(done Result<void, String>) void {
+    match done {
+        Ok: {}
+        Err(reason): panic(reason)
+    }
+}
+
+fn refused(done Result<void, String>) bool {
+    match done {
+        Ok: false
+        Err(reason): true
+    }
+}
+
+test "a partition is told by its first bytes" {
+    expect(kindName(classify(padded("verity", 2000), false)) == "hash tree")
+    expect(kindName(classify(padded("", 2000), true)) == "boot partition")
+    expect(kindName(classify(padded("", 2000), false)) == "unknown")
+    expect(kindName(classify(padded("ver", 3), false)) == "unknown")
+    const root = newRoot()
+    const made = linux.RunTool(linux.NewTool(
+            "sh",
+            "sh\0-c\0head -c 1024 /dev/zero > $0/image; " +
+            "printf '\\342\\341\\365\\340' >> $0/image\0" +
+            root + "\0"
+        )) else {
+        panic("cannot make the image")
+    }
+    expect(made.Succeeded())
+    expect(kindName(classify(readHeader(root + "/image", 1028), false)) == "root image")
+    expect(kindName(classify(readHeader(root + "/image", 1027), true)) == "boot partition")
+    const absent = readHeader(root + "/nope", 1028).Len() else {
+        panic("no length")
+    }
+    expect(absent == 0)
+    drop(root)
+}
+
+test "sizes round up to whole MiB and the table has one data partition" {
+    expect(mibOf(1048576) == 1 && mibOf(1048577) == 2 && mibOf(0) == 0)
+    const table = partitionTable(256)
+    expect(holds(table, "label: gpt") && holds(table, "256MiB"))
+    expect(holds(table, "name=ESP, bootable") && holds(table, "name=atom-data"))
+    expect(!holds(table, "atom-system") && !holds(table, "atom-var"))
+}
+
+test "the installed greeter keeps its session and starts the first boot setup" {
+    const live = "[terminal]\nvt = 1\n[default_session]\n" +
+        "command = \"/usr/bin/singularity-greeter-client\"\nuser = \"greeter\"\n" +
+        "[initial_session]\ncommand = \"/usr/bin/atom-install-session\"\nuser = \"root\"\n"
+    const installed = installedGreetdConfig(live)
+    expect(holds(installed, "atom-oobe-session") && !holds(installed, "atom-install-session"))
+    expect(holds(installed, "singularity-greeter-client"))
+    expect(text.ByteLen(installed) == text.ByteLen(live) - 3)
+}
+
+test "a portable system is marked in a directory only its owner reads" {
+    const root = newRoot()
+    expect(sysfiles.MakeDirectories(root + "/lib"))
+    must(markPortable(root))
+    expect(modeOf(root + "/lib/sinty/portable") == 384 && modeOf(root + "/lib/sinty") == 448)
+    drop(root)
+}
+
+test "a file is copied whole over a longer one, and the bytes are counted" {
+    const root = newRoot()
+    var data = ""
+    while text.ByteLen(data) < 6000000 {
+        data += "sintysintysintysintysintysintysintysintysintysintysintysintysintysintysintysinty"
+    }
+    put(root + "/src", data)
+    put(root + "/dst", data + "longer than the source")
+    var meter = newProgress()
+    meter.total = text.ByteLen(data)
+    must(copyData(root + "/src", root + "/dst", &meter))
+    const same = linux.SameContent(root + "/src", root + "/dst") else {
+        panic("cannot compare")
+    }
+    expect(same && meter.last == 100 && meter.done == text.ByteLen(data))
+    expect(refused(copyData(root + "/nope", root + "/dst", &meter)))
+    drop(root)
+}
+
+fn basePairs(directory String) copies {
+    var pairs = copies { from = texts.NewList() to = texts.NewList() }
+    pairs.add(directory + "/kernelcache-install.efi", directory + "/kernelcache-active.efi")
+    pairs.add(
+        directory + "/kernelcache-install.efi.sig",
+        directory + "/kernelcache-active.efi.sig"
+    )
+    pairs
+}
+
+test "an installed kernel image becomes the active one, an active one stays" {
+    const root = newRoot()
+    const pairs = basePairs(root)
+    put(root + "/kernelcache-active.efi", "active")
+    put(root + "/kernelcache-active.efi.sig", "active")
+    must(promoteKernelcache(pairs))
+    put(root + "/kernelcache-install.efi", "install")
+    put(root + "/kernelcache-install.efi.sig", "install")
+    must(promoteKernelcache(pairs))
+    expect(fileOf(root + "/kernelcache-active.efi") == "install")
+    expect(!sysfiles.Exists(root + "/kernelcache-install.efi"))
+    must(sysfiles.Remove(root + "/kernelcache-active.efi.sig"))
+    expect(refused(promoteKernelcache(pairs)))
+    drop(root)
+}
+
+test "the kernel images of a hardware family are promoted with their signatures" {
+    const root = newRoot()
+    const names = texts.Fields(
+        "kernelcache-install.efi kernelcache-install.l4t.efi kernelcache-install.l4t.efi.sig " +
+        "kernelcache-active.l4t.efi kernelcache-install.efi.sig"
+    )
+    var index = 0
+    while index < names.Len() {
+        put(root + "/" + names.At(index), names.At(index))
+        index += 1
+    }
+    const pairs = familyPairs(root)
+    expect(pairs.from.Len() == 2)
+    must(promoteKernelcache(pairs))
+    expect(fileOf(root + "/kernelcache-active.l4t.efi") == "kernelcache-install.l4t.efi")
+    const signature = fileOf(root + "/kernelcache-active.l4t.efi.sig")
+    expect(signature == "kernelcache-install.l4t.efi.sig")
+    put(root + "/kernelcache-install.rk.efi", "rk")
+    expect(refused(promoteKernelcache(familyPairs(root))))
+    drop(root)
+}
+
+test "the state of the machine a system was copied from is dropped" {
+    const root = newRoot()
+    put(root + "/pin/1001.priv", "x")
+    put(root + "/SINTYRESCUE.txt", "x")
+    put(root + "/install-id", "id\n")
+    must(forgetSourceMachine(root))
+    expect(!sysfiles.Exists(root + "/pin") && !sysfiles.Exists(root + "/SINTYRESCUE.txt"))
+    expect(fileOf(root + "/install-id") == "id\n")
+    must(forgetSourceMachine(root))
+    expect(refused(activateKernelcache(root + "/atom", "abc")))
+    expect(fileOf(root + "/atom/state/install-id") == "abc\n")
+    drop(root)
+}
+
+fn asked(words String) String {
+    const read = parseArgs(texts.Fields(words), 0)
+    match read {
+        Err(reason): "bad"
+        Ok(wanted): {
+            var key = "plain"
+            if wanted.key {
+                key = "key"
+            }
+            key + " from=" + wanted.from + " " + wanted.device
+        }
+    }
+}
+
+test "the command line names one disk, and a release only for a key" {
+    expect(asked("/dev/sda") == "plain from= /dev/sda")
+    expect(asked("--key /dev/sda") == "key from= /dev/sda")
+    expect(asked("--key --from /r /dev/sda") == "key from=/r /dev/sda")
+    expect(asked("--from /r --key /dev/sda") == "key from=/r /dev/sda")
+    expect(asked("--from /r /dev/sda") == "bad" && asked("--key --from /dev/sda") == "bad")
+    expect(asked("--bogus /dev/sda") == "bad" && asked("") == "bad")
+}
+
+fn fakeRelease(root String, arch String) String {
+    const directory = root + "/release-" + arch
+    var manifest = "{\"version\":\"v9\",\"recovery_version\":4"
+    if arch != "" {
+        manifest += ",\"arch\":\"" + arch + "\""
+    }
+    put(directory + "/manifest.json", manifest + "}")
+    const names = texts.Fields(
+        "rootfs.erofs rootfs.hash kernelcache.efi kernelcache.efi.sig loader.efi " +
+        "signing-cert.json signing-cert.json.sig kernelcache-recovery.efi " +
+        "kernelcache-recovery.efi.sig"
+    )
+    var index = 0
+    while index < names.Len() {
+        put(directory + "/" + names.At(index), arch + " " + names.At(index))
+        index += 1
+    }
+    directory
+}
+
+fn opened(directory String) release {
+    const read = readRelease(directory) else reason {
+        panic(reason)
+    }
+    read
+}
+
+test "a boot partition is filled from a release for its kind of machine" {
+    const root = newRoot()
+    const directory = fakeRelease(root, "aarch64")
+    put(directory + "/kernelcache.l4t.efi", "kernelcache.l4t.efi")
+    put(directory + "/kernelcache.l4t.efi.sig", "kernelcache.l4t.efi.sig")
+    put(directory + "/kernelcache.rk.efi", "kernelcache.rk.efi")
+    const from = opened(directory)
+    expect(from.espMB() == 512 && from.version == "v9" && from.recovery == 4)
+    var meter = newProgress()
+    must(populateESP(root + "/esp", from, &meter))
+    const atom = root + "/esp/EFI/atom/"
+    expect(fileOf(root + "/esp/EFI/BOOT/BOOTAA64.EFI") == "aarch64 loader.efi")
+    expect(fileOf(atom + "kernelcache-active.efi") == "aarch64 kernelcache.efi")
+    expect(fileOf(atom + "kernelcache-active.efi.sig") == "aarch64 kernelcache.efi.sig")
+    expect(fileOf(atom + "kernelcache-recovery.efi") == "aarch64 kernelcache-recovery.efi")
+    expect(fileOf(atom + "signing-cert.json.sig") == "aarch64 signing-cert.json.sig")
+    expect(fileOf(atom + "boot-state") == "target=active\ntrial=0\nattempts=0\n")
+    expect(fileOf(atom + "kernelcache-active.l4t.efi") == "kernelcache.l4t.efi")
+    expect(fileOf(atom + "kernelcache-active.l4t.efi.sig") == "kernelcache.l4t.efi.sig")
+    expect(!sysfiles.Exists(atom + "kernelcache-active.rk.efi"))
+    expect(!sysfiles.Exists(root + "/esp/EFI/BOOT/BOOTX64.EFI"))
+    const record = fileOf(atom + "deployment.json")
+    expect(holds(record, "\"current\": \"v9\"") && holds(record, "\"last_known_good\": \"v9\""))
+    expect(holds(record, "\"recovery\": { \"version\": \"4\""))
+    drop(root)
+}
+
+test "a release without its files, its version or its manifest is refused" {
+    const root = newRoot()
+    const plain = fakeRelease(root, "")
+    const from = opened(plain)
+    expect(from.arch == "x86_64" && from.espMB() == 256)
+    expect(holds(deploymentWAL("v1", 0), "\"recovery\": { \"version\": \"\""))
+    must(sysfiles.Remove(plain + "/rootfs.hash"))
+    const partial = readRelease(plain)
+    match partial {
+        Ok(found): panic("a release without its hash tree was read")
+        Err(reason): expect(reason == "release: missing rootfs.hash")
+    }
+    put(plain + "/manifest.json", "{\"arch\":\"x86_64\"}")
+    const nameless = readRelease(plain)
+    match nameless {
+        Ok(found): panic("a release without a version was read")
+        Err(reason): expect(reason == "release manifest: missing version")
+    }
+    const absent = readRelease(root + "/nope")
+    match absent {
+        Ok(found): panic("a missing release was read")
+        Err(reason): {}
+    }
+    drop(root)
+}

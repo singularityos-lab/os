@@ -22,6 +22,10 @@ define SINTY_DEVICE_TOOLS_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/bin/sinty-android-boot $(TARGET_DIR)/usr/libexec/sinty-android-boot
 	$(INSTALL) -D -m 0755 $(@D)/bin/sinty-usb-link $(TARGET_DIR)/usr/libexec/sinty-usb-link
 	$(INSTALL) -D -m 0644 $(SINTY_DEVICE_TOOLS_PKGDIR)/sinty-usb-link.service $(TARGET_DIR)/usr/lib/systemd/system/sinty-usb-link.service
+	mkdir -p $(TARGET_DIR)/usr/share/sinty-devices
+	rm -rf $(TARGET_DIR)/usr/share/sinty-devices/devices
+	cp -a $(@D)/devices $(TARGET_DIR)/usr/share/sinty-devices/devices
+	$(INSTALL) -D -m 0644 $(@D)/index.json $(TARGET_DIR)/usr/share/sinty-devices/index.json
 	mkdir -p $(TARGET_DIR)/usr/lib/atomloops/kernel.d
 	ln -sf ../../../libexec/sinty-android-boot $(TARGET_DIR)/usr/lib/atomloops/kernel.d/50-android-boot
 endef
