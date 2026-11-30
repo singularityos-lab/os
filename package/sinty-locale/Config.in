@@ -1,7 +1,5 @@
 config BR2_PACKAGE_SINTY_LOCALE
 	bool "sinty-locale"
-	depends on BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
-	depends on BR2_PACKAGE_HOST_GO_TARGET_CGO_LINKING_SUPPORTS
 	help
 	  Native localectl and locale1 replacement for SintyOS
 	  (de-systemd). Serves org.freedesktop.locale1 so Settings

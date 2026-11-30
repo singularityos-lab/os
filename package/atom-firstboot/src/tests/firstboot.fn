@@ -1,0 +1,78 @@
+package atom.firstboot
+
+import std.env
+import std.fs
+import std.text
+import sysfiles
+import texts
+
+fn scratch() String {
+    const configured = env.Get("TMPDIR") else {
+        return "/tmp"
+    }
+    match configured {
+        None: "/tmp"
+        Some(path): text.Copy(path)
+    }
+}
+
+fn holds(content String, part String) bool {
+    const at = text.Find(content, part)
+    match at {
+        Some(index): true
+        None: false
+    }
+}
+
+test "the greeter is the default session, the user logs in only when asked" {
+    const plain = greetdConfigText("singularity-session", "testuser", false)
+    expect(holds(plain, "command = \"singularity-session\""))
+    expect(holds(plain, "user = \"greeter\"") && !holds(plain, "initial_session"))
+    const direct = greetdConfigText("singularity-session", "testuser", true)
+    expect(holds(direct, "[initial_session]") && holds(direct, "user = \"testuser\""))
+    const quoted = greetdConfigText("a \"b\" \\ c", "u", false)
+    expect(holds(quoted, "command = \"a \\\"b\\\" \\\\ c\""))
+}
+
+test "the session command is read from the configuration there is" {
+    const dir = fs.CreateTempDirectory(scratch(), "firstboot-") else {
+        panic("no scratch directory")
+    }
+    const path = dir + "/config.toml"
+    const content = "[default_session]\n  command = \"custom-session\"\nuser = \"greeter\"\n"
+    const written = sysfiles.WriteAtomic(path, content, 420)
+    match written {
+        Ok: {}
+        Err(reason): panic(reason)
+    }
+    expect(greetdSessionCommand(path) == "custom-session")
+    expect(greetdSessionCommand(dir + "/nope") == "singularity-session")
+    const bare = sysfiles.WriteAtomic(path, "command = none\ncommand = \"second\"\n", 420)
+    match bare {
+        Ok: {}
+        Err(reason): panic(reason)
+    }
+    expect(greetdSessionCommand(path) == "second")
+    fs.RemoveTree(dir, 64, 8) else {
+        panic("cannot remove the directory")
+    }
+}
+
+test "a tool gets its input, keeps its complaints apart and cannot hang" {
+    const script = "cat >/dev/null; echo note >&2; echo CODE"
+    const split = runFed("pin", "sh", texts.Split("-c\n" + script, 10))
+    expect(split.ok() && texts.Trim(split.output) == "CODE")
+    expect(texts.Trim(split.errors) == "note")
+    const failed = runWords("sh", "-c false")
+    expect(!failed.ok() && failed.reason == "exit status 1")
+    const missing = runWords("no-such-tool-anywhere", "x")
+    expect(!missing.ok() && have("sh") && !have("no-such-tool-anywhere"))
+    expect(vector("id", texts.Fields("-u me")) == "id\0-u\0me\0")
+}
+
+test "lines are found by how they start" {
+    expect(hasLine("a:1\nme:100000:65536\n", "me:") && !hasLine("a:1\nmeme:1\n", "me:"))
+    expect(namesIcon("Icon=/x\n") && namesIcon("[User]\nIcon=/x\n"))
+    expect(!namesIcon("[User]\nSomeIcon=/x\n") && !namesIcon(""))
+    expect(trimmedEnd("pin\r\n\n") == "pin" && trimmedEnd("\n") == "" && trimmedEnd("a b") == "a b")
+}

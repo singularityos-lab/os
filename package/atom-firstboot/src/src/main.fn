@@ -1,0 +1,444 @@
+package atom.firstboot
+
+import linux
+import std.bytes
+import std.env
+import std.format
+import std.fs
+import std.text
+import sysfiles
+import texts
+
+fn marker() String {
+    "/var/lib/sinty/.oobe-done"
+}
+
+fn stateDir() String {
+    "/var/lib/singularity"
+}
+
+fn setting(name String) String {
+    const read = env.Get(name) else {
+        return ""
+    }
+    match read {
+        None: ""
+        Some(value): text.Copy(value)
+    }
+}
+
+// Writes a file. A file that cannot be written does not stop the
+// provisioning: the step after it tells.
+fn put(path String, content String, mode u32) void {
+    // As the comment above says.
+    discard sysfiles.WriteAtomic(path, content, mode)
+}
+
+fn isSinty() bool {
+    const content = fs.ReadTextSync("/etc/os-release", 1048576) else {
+        return false
+    }
+    hasLine(content, "ID=sinty") || hasLine(content, "ID=\"sinty")
+}
+
+// What is being set up, and for whom.
+struct setup {
+    log journal
+    user String
+    home String
+    shell String
+    sinty bool
+}
+
+fn loginShell() String {
+    if sysfiles.Exists("/usr/bin/ush") return "/usr/bin/ush"
+    if sysfiles.Exists("/bin/bash") return "/bin/bash"
+    "/bin/sh"
+}
+
+fn list(first String, second String) texts.List {
+    var items = texts.NewList()
+    items.Append(text.Copy(first))
+    items.Append(text.Copy(second))
+    items
+}
+
+fn createAccount(plan setup, fullname String) Result<void, String> {
+    if runWords("id", plan.user).ok() return .Ok
+    plan.log.note("creating user " + plan.user + " (home " + plan.home + ")")
+    // The home of the users may be there already.
+    discard sysfiles.MakeDirectories("/var/home")
+    var arguments = texts.NewList()
+    if plan.sinty {
+        arguments.Append("--no-create-home")
+    } else {
+        arguments.Append("--create-home")
+    }
+    arguments.Append("--home-dir")
+    arguments.Append(text.Copy(plan.home))
+    arguments.Append("--shell")
+    arguments.Append(text.Copy(plan.shell))
+    arguments.Append("--comment")
+    arguments.Append(text.Copy(fullname))
+    arguments.Append(text.Copy(plan.user))
+    const added = run("useradd", arguments)
+    if !added.ok() return .Err("useradd: " + added.reason + ": " + added.output)
+    .Ok
+}
+
+fn prepareAccount(plan setup) void {
+    if plan.sinty {
+        // The home may be there already.
+        discard sysfiles.MakeDirectories(plan.home)
+        // An owner that cannot be set shows at the first login.
+        discard run("chown", list(plan.user, plan.home))
+        // As above.
+        discard linux.ChangeMode(plan.home, 448)
+    }
+    var shell = list("--shell", plan.shell)
+    shell.Append(text.Copy(plan.user))
+    // An account that keeps its old shell still logs in.
+    discard run("usermod", shell)
+    const groups = texts.Fields(
+        "singularity-session sinty-policy wheel sudo audio video input render seat netdev " +
+        "plugdev bluetooth"
+    )
+    var index = 0
+    while index < groups.Len() {
+        var membership = list("-aG", groups.At(index))
+        membership.Append(text.Copy(plan.user))
+        // A group this system does not have is not an error.
+        discard run("usermod", membership)
+        index += 1
+    }
+    ensureLine("/etc/subuid", plan.user + ":", plan.user + ":100000:65536\n")
+    ensureLine("/etc/subgid", plan.user + ":", plan.user + ":100000:65536\n")
+    plan.log.note("subordinate id ranges ensured for " + plan.user)
+}
+
+// Adds a line to a file unless one of its lines starts with a prefix.
+fn ensureLine(file String, prefix String, line String) void {
+    const content = fs.ReadTextSync(file, 4194304)
+    match content {
+        Ok(found): {
+            if hasLine(found, prefix) return
+        }
+        Err(error): {}
+    }
+    const descriptor = linux.OpenToAppend(file) else {
+        return
+    }
+    // A range that cannot be recorded only limits rootless containers.
+    discard linux.WriteSome(descriptor, bytes.FromText(line))
+    linux.CloseDescriptor(descriptor)
+}
+
+fn noteLines(log journal, diagnostics String) void {
+    const lines = texts.Split(texts.Trim(diagnostics), 10)
+    var index = 0
+    while index < lines.Len() {
+        if lines.At(index) != "" {
+            log.note(lines.At(index))
+        }
+        index += 1
+    }
+}
+
+// Seals the PIN with sintykey and stages the recovery code it prints.
+fn sealPin(plan setup, pin String) Result<void, String> {
+    const number = runWords("id", "-u " + plan.user)
+    if !number.ok() return .Err("id: " + number.reason)
+    var arguments = texts.Fields("provision --user")
+    arguments.Append(text.Copy(plan.user))
+    arguments.Append("--uid")
+    arguments.Append(texts.Trim(number.output))
+    arguments.Append("--home")
+    arguments.Append(text.Copy(plan.home))
+    const sealed = runFed(pin, "sintykey", arguments)
+    noteLines(plan.log, sealed.errors)
+    var locked = list("-p", "*")
+    locked.Append(text.Copy(plan.user))
+    // The PIN unlocks the account; it has no Unix password.
+    discard run("usermod", locked)
+    const code = texts.Trim(sealed.output)
+    if !sealed.ok() || code == "" {
+        var reason = text.Copy(sealed.reason)
+        if reason == "" {
+            reason = "<nil>"
+        }
+        const printed = texts.Trim(sealed.errors + sealed.output)
+        return .Err("sintykey provision failed (" + reason + "): " + printed)
+    }
+    put("/run/sinty-recovery-code", code + "\n", 384)
+    plan.log.note("PIN provisioned via sintykey (recovery code staged)")
+    .Ok
+}
+
+fn setCredential(plan setup, pin String) Result<void, String> {
+    if pin == "" {
+        plan.log.note("no password provided (account left without one)")
+        return .Ok
+    }
+    if plan.sinty && have("sintykey") return sealPin(plan, pin)
+    const set = runFed(plan.user + ":" + pin + "\n", "chpasswd", texts.Fields("-c SHA512"))
+    if !set.ok() {
+        return .Err("chpasswd failed (" + set.reason + "): " + texts.Trim(set.errors))
+    }
+    plan.log.note("password set")
+    .Ok
+}
+
+fn fillHome(plan setup) void {
+    if !plan.sinty || !sysfiles.Exists("/etc/skel") return
+    var copied = list("-aT", "/etc/skel")
+    copied.Append(text.Copy(plan.home))
+    // A home without the skeleton still works.
+    discard run("cp", copied)
+    var owned = list("-R", plan.user + ":" + plan.user)
+    owned.Append(text.Copy(plan.home))
+    // As above.
+    discard run("chown", owned)
+    plan.log.note("home skel populated")
+}
+
+fn avatarSource() String {
+    const custom = setting("OOBE_AVATAR_CUSTOM")
+    if custom != "" && sysfiles.Exists(custom) return custom
+    const chosen = setting("OOBE_AVATAR")
+    if chosen == "" return ""
+    const shipped = "/usr/share/singularity/avatars/" + chosen + ".png"
+    if sysfiles.Exists(shipped) return shipped
+    ""
+}
+
+fn setAvatar(plan setup) void {
+    const source = avatarSource()
+    if source == "" return
+    const icons = "/var/lib/AccountsService/icons"
+    const users = "/var/lib/AccountsService/users"
+    // The directories may be there already.
+    discard sysfiles.MakeDirectories(icons)
+    // As above.
+    discard sysfiles.MakeDirectories(users)
+    const icon = icons + "/" + plan.user
+    // An account without its picture still logs in.
+    discard run("cp", list(source, icon))
+    // As above.
+    discard linux.ChangeMode(icon, 420)
+    const record = users + "/" + plan.user
+    const line = "Icon=" + icon + "\n"
+    const known = fs.ReadTextSync(record, 1048576)
+    match known {
+        Err(error): put(record, "[User]\n" + line, 420)
+        Ok(content): {
+            if !namesIcon(content) {
+                ensureLine(record, "Icon=", line)
+            }
+        }
+    }
+    plan.log.note("avatar set")
+}
+
+fn setTimezone(log journal, zone String) void {
+    const file = "/usr/share/zoneinfo/" + zone
+    const found = text.Find(zone, "..")
+    const climbs = match found {
+        Some(index): true
+        None: false
+    }
+    if zone == "" || climbs || !sysfiles.Exists(file) return
+    const link = stateDir() + "/localtime"
+    // The link may not be there yet.
+    discard fs.RemoveFile(link)
+    linux.SymbolicLink(file, link) else error {
+        log.note("timezone link failed: " + linux.Describe(error))
+        return
+    }
+    put(stateDir() + "/timezone", zone + "\n", 420)
+    log.note("timezone set to " + zone)
+}
+
+fn setTheme(plan setup, theme String) void {
+    if theme != "light" && theme != "dual" && theme != "dark" return
+    const directory = plan.home + "/.config/sinty"
+    put(directory + "/theme-mode", theme + "\n", 420)
+    var owned = list("-R", plan.user)
+    owned.Append(plan.home + "/.config")
+    // A theme the user cannot change later is still applied now.
+    discard run("chown", owned)
+    plan.log.note("appearance set to " + theme)
+}
+
+// Keeps the name, the language, the keyboard, the zone and the look. The
+// system is read-only, so they go where the units that apply them at
+// boot read them.
+fn setIdentity(plan setup, hostname String) void {
+    put(stateDir() + "/hostname", hostname + "\n", 420)
+    const named = linux.SetHostName(hostname)
+    match named {
+        Ok: {}
+        Err(error): plan.log.note("sethostname failed: " + linux.Describe(error))
+    }
+    plan.log.note("hostname set to " + hostname)
+    const locale = setting("OOBE_LOCALE")
+    if locale != "" {
+        put(stateDir() + "/locale.conf", "LANG=" + locale + "\n", 420)
+        plan.log.note("locale set to " + locale)
+    }
+    const keymap = setting("OOBE_KEYMAP")
+    if keymap != "" {
+        const content = "KEYMAP=" + keymap + "\nXKBLAYOUT=" + keymap + "\n"
+        put(stateDir() + "/vconsole.conf", content, 420)
+        plan.log.note("keymap set to " + keymap)
+    }
+    setTimezone(plan.log, setting("OOBE_TIMEZONE"))
+    setTheme(plan, setting("OOBE_THEME"))
+}
+
+fn configureGreetd(plan setup, autologin bool) void {
+    const path = "/etc/greetd/config.toml"
+    if !sysfiles.Exists(path) {
+        plan.log.note("greetd config not found, skipping login setup")
+        return
+    }
+    const command = greetdSessionCommand(path)
+    put(path, greetdConfigText(command, plan.user, autologin), 420)
+    var shown = "false"
+    if autologin {
+        shown = "true"
+    }
+    plan.log.note("greetd configured (autologin=" + shown + ", user=" + plan.user + ")")
+}
+
+fn hideTemplate(plan setup) void {
+    if plan.user == "sinty" || !runWords("id", "sinty").ok() return
+    // A template account that still shows is only untidy.
+    discard runWords("usermod", "-s /sbin/nologin sinty")
+    plan.log.note("hid baked template user sinty from the greeter (nologin)")
+}
+
+fn emptyDirectory(directory String) void {
+    const names = sysfiles.Children(directory)
+    var index = 0
+    while index < names.Len() {
+        const path = directory + "/" + names.At(index)
+        index += 1
+        const status = linux.LinkStatus(path) else {
+            continue
+        }
+        if status.IsDirectory() {
+            // What cannot be removed stays; the tool that follows tells.
+            discard fs.RemoveTree(path, 4096, 64)
+        } else {
+            // As above.
+            discard fs.RemoveFile(path)
+        }
+    }
+}
+
+// Encrypts the system directories under /var with the key of the device,
+// once, while they are empty.
+fn provisionDevice(plan setup) void {
+    const done = sysfiles.Exists("/var/lib/sinty/device.pub")
+    if !plan.sinty || !have("sintykey") || done return
+    const directories = texts.Fields("/var/log /var/cache /var/spool")
+    var index = 0
+    while index < directories.Len() {
+        // The directory may be there already.
+        discard sysfiles.MakeDirectories(directories.At(index))
+        emptyDirectory(directories.At(index))
+        index += 1
+    }
+    if runWords("sintykey", "provision-device").ok() {
+        plan.log.note(
+            "DE device-key fscrypt provisioned (/var/log,cache,spool encrypted, device-bound)"
+        )
+    } else {
+        plan.log.note("sintykey provision-device failed (DE not set)")
+    }
+}
+
+fn two(value i64) String {
+    if value < 10 return "0" + format.I64(value)
+    format.I64(value)
+}
+
+fn stamp() String {
+    var seconds i64 = 0
+    var left = linux.ClockMicroseconds() / 1000000
+    var unit i64 = 1
+    while left > 0 {
+        if (left & 1) == 1 {
+            seconds += unit
+        }
+        left = left >> 1
+        unit = unit * 2
+    }
+    const now = linux.UTCTimeOf(seconds) else {
+        return ""
+    }
+    format.I64(now.Year) + "-" + two(now.Month) + "-" + two(now.Day) + "T" + two(now.Hour) +
+        ":" + two(now.Minute) + ":" + two(now.Second) + "Z"
+}
+
+fn trimmedEnd(value String) String {
+    var end = text.ByteLen(value)
+    while end > 0 {
+        const code = texts.ByteAt(value, end - 1)
+        if code != 10 && code != 13 break
+        end -= 1
+    }
+    texts.Slice(value, 0, end)
+}
+
+fn provision(log journal) Result<void, String> {
+    if linux.User() != 0 return .Err("must run as root")
+    if sysfiles.Exists(marker()) {
+        log.note("already provisioned, nothing to do")
+        return .Ok
+    }
+    const user = setting("OOBE_USERNAME")
+    if user == "" return .Err("OOBE_USERNAME is required")
+    var hostname = setting("OOBE_HOSTNAME")
+    if hostname == "" {
+        hostname = "sinty"
+    }
+    const pin = trimmedEnd(readInput())
+    const plan = setup {
+        log = log
+        user = text.Copy(user)
+        home = "/var/home/" + user
+        shell = loginShell()
+        sinty = isSinty()
+    }
+    createAccount(plan, setting("OOBE_FULLNAME")) else reason {
+        return .Err(reason)
+    }
+    prepareAccount(plan)
+    setCredential(plan, pin) else reason {
+        return .Err(reason)
+    }
+    fillHome(plan)
+    setAvatar(plan)
+    setIdentity(plan, hostname)
+    configureGreetd(plan, setting("OOBE_AUTOLOGIN") == "1")
+    hideTemplate(plan)
+    provisionDevice(plan)
+    put(marker(), stamp() + "\n", 420)
+    log.note("first-boot provisioning complete")
+    .Ok
+}
+
+fn main(args [String]) i32 {
+    // The tools live in the system directories whatever started this.
+    discard linux.SetEnvironment("PATH", "/usr/sbin:/sbin:/usr/bin:/bin")
+    const log = openJournal()
+    const done = provision(log)
+    match done {
+        Ok: 0
+        Err(reason): {
+            log.failure(reason)
+            1
+        }
+    }
+}

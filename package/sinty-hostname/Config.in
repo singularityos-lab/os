@@ -1,7 +1,5 @@
 config BR2_PACKAGE_SINTY_HOSTNAME
 	bool "sinty-hostname"
-	depends on BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
-	depends on BR2_PACKAGE_HOST_GO_TARGET_CGO_LINKING_SUPPORTS
 	help
 	  Native hostnamectl and hostname1 replacement for SintyOS
 	  (de-systemd). Serves org.freedesktop.hostname1 so Settings

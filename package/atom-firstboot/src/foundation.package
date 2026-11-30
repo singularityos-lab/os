@@ -1,0 +1,9 @@
+format foundation.package/v1
+name atom.firstboot
+version 1.0.0
+language 1
+source src
+test_source tests
+dependency linux ^0.1.12 registry foundation
+dependency sysfiles ^0.1.0 registry foundation
+dependency texts ^0.1.1 registry foundation

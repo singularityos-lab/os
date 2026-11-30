@@ -1,7 +1,5 @@
 config BR2_PACKAGE_SINTY_TIMEDATE
 	bool "sinty-timedate"
-	depends on BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
-	depends on BR2_PACKAGE_HOST_GO_TARGET_CGO_LINKING_SUPPORTS
 	help
 	  Native timedatectl replacement for SintyOS (de-systemd). The
 	  stock systemd timedatectl refuses to operate without systemd

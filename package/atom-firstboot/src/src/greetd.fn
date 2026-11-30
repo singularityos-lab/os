@@ -1,0 +1,58 @@
+package atom.firstboot
+
+import std.fs
+import std.text
+import texts
+
+// Returns the command of the first `command = "..."` line of a greetd
+// configuration, or `singularity-session` when there is none.
+fn greetdSessionCommand(path String) String {
+    const content = fs.ReadTextSync(path, 1048576) else {
+        return "singularity-session"
+    }
+    const lines = texts.Split(content, 10)
+    var index = 0
+    while index < lines.Len() {
+        const line = texts.Trim(lines.At(index))
+        index += 1
+        if !text.StartsWith(line, "command") continue
+        const opened = texts.Cut(line, "\"")
+        if !opened.Found continue
+        const closed = texts.Cut(opened.After, "\"")
+        if closed.Found return text.Copy(closed.Before)
+    }
+    "singularity-session"
+}
+
+// Writes the greetd configuration: the greeter as the default session,
+// and the user as the first session when they log in without being asked.
+fn greetdConfigText(command String, user String, autologin bool) String {
+    var out = "[terminal]\nvt = 1\n\n[default_session]\ncommand = " + texts.Quoted(command) +
+        "\nuser = \"greeter\"\n"
+    if autologin {
+        out += "\n[initial_session]\ncommand = " + texts.Quoted(command) + "\nuser = " +
+            texts.Quoted(user) + "\n"
+    }
+    out
+}
+
+// Reports whether a line of a file starts with a prefix.
+fn hasLine(content String, prefix String) bool {
+    const lines = texts.Split(content, 10)
+    var index = 0
+    while index < lines.Len() {
+        if text.StartsWith(lines.At(index), prefix) return true
+        index += 1
+    }
+    false
+}
+
+// Reports whether the file that describes a user to the accounts service
+// already names an icon.
+fn namesIcon(content String) bool {
+    const at = text.Find(content, "\nIcon=")
+    match at {
+        Some(index): true
+        None: text.StartsWith(content, "Icon=")
+    }
+}

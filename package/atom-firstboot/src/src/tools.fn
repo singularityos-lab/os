@@ -1,0 +1,153 @@
+package atom.firstboot
+
+import linux
+import std.bytes
+import std.format
+import std.io
+import std.text
+import texts
+
+// Where the steps of the provisioning are written: the log file and the
+// console, or standard error when neither opens.
+struct journal {
+    file i32
+    console i32
+
+    fn write(self, line String) void {
+        if self.file < 0 && self.console < 0 {
+            // Nothing can be done about a standard error that is closed.
+            discard io.WriteStderrText(line)
+            return
+        }
+        if self.file >= 0 {
+            // A log that cannot be written must not stop the provisioning.
+            discard linux.WriteSome(self.file, bytes.FromText(line))
+        }
+        if self.console >= 0 {
+            // As above.
+            discard linux.WriteSome(self.console, bytes.FromText(line))
+        }
+    }
+
+    // Writes one step.
+    fn note(self, message String) void {
+        self.write("[firstboot] " + message + "\n")
+    }
+
+    // Writes why the provisioning stops.
+    fn failure(self, message String) void {
+        self.write("[firstboot] ERROR: " + message + "\n")
+    }
+}
+
+fn openJournal() journal {
+    var opened = journal { file = -1 console = -1 }
+    const file = linux.OpenToAppend("/run/atom-firstboot.log")
+    match file {
+        Ok(descriptor): {
+            opened.file = descriptor
+        }
+        Err(error): {}
+    }
+    const console = linux.OpenToWrite("/dev/console")
+    match console {
+        Ok(descriptor): {
+            opened.console = descriptor
+        }
+        Err(error): {}
+    }
+    opened
+}
+
+// What a tool did.
+struct ran {
+    output String
+    errors String
+    // Says why the tool counts as failed; empty when it did not.
+    reason String
+
+    fn ok(self) bool {
+        self.reason == ""
+    }
+}
+
+// Writes an argument vector the way a tool is started with one: a NUL
+// byte after each entry.
+fn vector(name String, arguments texts.List) String {
+    var out = name + "\0"
+    var index = 0
+    while index < arguments.Len() {
+        out += arguments.At(index) + "\0"
+        index += 1
+    }
+    out
+}
+
+fn finished(name String, tool linux.Tool) ran {
+    const ended = linux.RunTool(tool) else error {
+        return ran { output = "" errors = "" reason = linux.Describe(error) }
+    }
+    var reason = ""
+    if ended.ExitCode != 0 {
+        reason = "exit status " + format.I32(ended.ExitCode)
+    }
+    if ended.TimedOut {
+        reason = name + " timed out after 45s"
+    }
+    ran {
+        output = text.Copy(ended.Output)
+        errors = text.Copy(ended.Errors)
+        reason = reason
+    }
+}
+
+// Runs a tool with an explicit argument vector, never through a shell,
+// and returns what it printed on both streams. A tool that runs for more
+// than 45 seconds is killed, so that no step can hang the provisioning.
+fn run(name String, arguments texts.List) ran {
+    var tool = linux.NewTool(name, vector(name, arguments))
+    tool.Timeout = 45000
+    finished(name, tool)
+}
+
+// Runs a tool with words that hold no white space as its arguments.
+fn runWords(name String, words String) ran {
+    run(name, texts.Fields(words))
+}
+
+// Runs a tool with text on its standard input, keeping its standard
+// error apart: the PIN goes to the tool this way, never as an argument.
+fn runFed(input String, name String, arguments texts.List) ran {
+    var tool = linux.NewTool(name, vector(name, arguments))
+    tool.Timeout = 45000
+    tool.Input = text.Copy(input)
+    tool.Split = true
+    finished(name, tool)
+}
+
+fn have(tool String) bool {
+    linux.FindProgram(tool) != ""
+}
+
+// Reads everything standard input holds, up to a megabyte.
+fn readInput() String {
+    var collected = ""
+    var open = true
+    while open && text.ByteLen(collected) < 1048576 {
+        const chunk = linux.ReadSome(0, 65536) else {
+            return collected
+        }
+        const size = chunk.Len() else {
+            return collected
+        }
+        if size == 0 {
+            open = false
+        } else {
+            const part = chunk.Text() else {
+                return collected
+            }
+            collected += part
+        }
+    }
+    collected
+}
