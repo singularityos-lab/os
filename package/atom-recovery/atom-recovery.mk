@@ -7,9 +7,9 @@ ATOM_RECOVERY_LICENSE_FILES = LICENSE
 ATOM_RECOVERY_DEPENDENCIES = host-foundation host-foundation-build openssl
 
 define ATOM_RECOVERY_BUILD_CMDS
-	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(HOST_DIR)/bin/foundation-target-build \
+	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
 		--link ssl --link crypto -o $(@D)/atom-recovery
-	cd $(@D)/pind && $(FOUNDATION_TARGET_ENV) $(HOST_DIR)/bin/foundation-target-build \
+	cd $(@D)/pind && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
 		-o $(@D)/sinty-pind
 endef
 

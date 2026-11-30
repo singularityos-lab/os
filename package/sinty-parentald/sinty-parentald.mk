@@ -11,7 +11,7 @@ SINTY_PARENTALD_LICENSE_FILES = LICENSE
 SINTY_PARENTALD_DEPENDENCIES = host-foundation host-foundation-build
 
 define SINTY_PARENTALD_BUILD_CMDS
-	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(HOST_DIR)/bin/foundation-target-build -o $(@D)/sinty-parentald
+	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) -o $(@D)/sinty-parentald
 endef
 
 define SINTY_PARENTALD_INSTALL_TARGET_CMDS

@@ -13,7 +13,7 @@ SINIT_DEPENDENCIES = host-foundation host-foundation-build
 # Process 1 is linked statically: it must start whatever state the libraries
 # of the image are in.
 define SINIT_BUILD_CMDS
-	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(HOST_DIR)/bin/foundation-target-build --static -o $(@D)/sinit
+	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) --static -o $(@D)/sinit
 endef
 
 # Install to /usr/lib/sinit/sinit and wire the multicall symlinks by argv[0].

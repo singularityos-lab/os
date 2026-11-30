@@ -5,7 +5,7 @@ ATOM_FIRSTBOOT_LICENSE = GPL-3.0-or-later
 ATOM_FIRSTBOOT_DEPENDENCIES = host-foundation host-foundation-build
 
 define ATOM_FIRSTBOOT_BUILD_CMDS
-	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(HOST_DIR)/bin/foundation-target-build -o $(@D)/atom-firstboot
+	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) -o $(@D)/atom-firstboot
 endef
 
 define ATOM_FIRSTBOOT_INSTALL_TARGET_CMDS

@@ -11,7 +11,7 @@ ATOM_INSTALL_LICENSE = GPL-3.0-or-later
 ATOM_INSTALL_DEPENDENCIES = host-foundation host-foundation-build
 
 define ATOM_INSTALL_BUILD_CMDS
-	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(HOST_DIR)/bin/foundation-target-build -o $(@D)/atom-install
+	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) -o $(@D)/atom-install
 endef
 
 define ATOM_INSTALL_INSTALL_TARGET_CMDS

@@ -11,9 +11,9 @@ SINTY_DEVD_LICENSE_FILES = LICENSE
 SINTY_DEVD_DEPENDENCIES = host-foundation host-foundation-build
 
 define SINTY_DEVD_BUILD_CMDS
-	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(HOST_DIR)/bin/foundation-target-build \
+	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
 		-o $(@D)/sinty-devd
-	cd $(@D)/cli && $(FOUNDATION_TARGET_ENV) $(HOST_DIR)/bin/foundation-target-build \
+	cd $(@D)/cli && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
 		-o $(@D)/sinty-devadm
 endef
 

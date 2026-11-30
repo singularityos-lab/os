@@ -22,8 +22,11 @@ define HOST_FOUNDATION_INSTALL_CMDS
 	cp -a $(@D)/. $(HOST_FOUNDATION_SDK)/
 	printf '#!/bin/sh\nexec %s/bin/foundationc "$$@"\n' $(HOST_FOUNDATION_SDK) > $(HOST_DIR)/bin/foundationc
 	chmod 0755 $(HOST_DIR)/bin/foundationc
-	$(INSTALL) -m 0755 $(HOST_FOUNDATION_PKGDIR)/foundation-target-build $(HOST_DIR)/bin/foundation-target-build
 endef
+
+# The script that builds a Foundation package for the target. Packages run
+# it from this tree, so a change to it reaches every build at once.
+FOUNDATION_TARGET_BUILD = sh $(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation/foundation-target-build
 
 # What a package passes to foundation-target-build to build for the target.
 FOUNDATION_TARGET_ENV = \

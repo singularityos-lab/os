@@ -11,9 +11,9 @@ SINTY_TIMEDATE_LICENSE_FILES = LICENSE
 SINTY_TIMEDATE_DEPENDENCIES = host-foundation host-foundation-build libsingularity
 
 define SINTY_TIMEDATE_BUILD_CMDS
-	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(HOST_DIR)/bin/foundation-target-build \
+	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
 		--link sinty-system-core -o $(@D)/sinty-timedated
-	cd $(@D)/cli && $(FOUNDATION_TARGET_ENV) $(HOST_DIR)/bin/foundation-target-build \
+	cd $(@D)/cli && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
 		--link sinty-system-core -o $(@D)/sinty-timedate
 endef
 
