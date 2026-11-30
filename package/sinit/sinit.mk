@@ -2,25 +2,25 @@
 # sinit
 ################################################################################
 # Pin the exact Atom revision used to validate this image.
-SINIT_VERSION = 4dc0dcd6b225d4f0b06922209c9998be012087b5
-SINIT_SITE = $(call github,singularityos-lab,atom,$(SINIT_VERSION))
+SINIT_VERSION = a3f852378e9d2ffe80fe12f2685ce4e77674f5b6
+SINIT_SITE = https://github.com/singularityos-lab/atom.git
+SINIT_SITE_METHOD = git
+SINIT_GIT_SUBMODULES = YES
 SINIT_LICENSE = GPL-3.0-or-later
+SINIT_LICENSE_FILES = LICENSE
+SINIT_DEPENDENCIES = host-foundation host-foundation-build
 
-# Module path from go.mod. Must match the module line in the source's go.mod
-# verbatim: at v0.1.0 that is the org path.
-SINIT_GOMOD = github.com/singularityos-lab/atom
-SINIT_BUILD_TARGETS = cmd/sinit
-
-define SINIT_GO_VENDOR
-	cd $(@D) && env -u GOFLAGS GOPROXY=https://proxy.golang.org,direct GOTOOLCHAIN=local $(HOST_DIR)/bin/go mod vendor
+# Process 1 is linked statically: it must start whatever state the libraries
+# of the image are in.
+define SINIT_BUILD_CMDS
+	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(HOST_DIR)/bin/foundation-target-build --static -o $(@D)/sinit
 endef
-SINIT_PRE_BUILD_HOOKS += SINIT_GO_VENDOR
 
 # Install to /usr/lib/sinit/sinit and wire the multicall symlinks by argv[0].
 # init= on the kernel cmdline points at /usr/lib/sinit/sinit; PID 1 is detected
 # via getpid()==1. The client tools dispatch on their basename.
 define SINIT_INSTALL_TARGET_CMDS
-	$(INSTALL) -D -m 0755 $(@D)/bin/sinit $(TARGET_DIR)/usr/lib/sinit/sinit
+	$(INSTALL) -D -m 0755 $(@D)/sinit $(TARGET_DIR)/usr/lib/sinit/sinit
 	mkdir -p $(TARGET_DIR)/sbin $(TARGET_DIR)/usr/bin
 	ln -sf /usr/lib/sinit/sinit $(TARGET_DIR)/sbin/init
 	ln -sf /usr/lib/sinit/sinit $(TARGET_DIR)/usr/bin/atomctl
@@ -35,4 +35,4 @@ define SINIT_INSTALL_TARGET_CMDS
 	cp -a $(SINIT_PKGDIR)/system/*.target $(TARGET_DIR)/usr/lib/systemd/system/
 endef
 
-$(eval $(golang-package))
+$(eval $(generic-package))

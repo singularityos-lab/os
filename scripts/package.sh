@@ -163,9 +163,17 @@ fi
 : "${FW_ROOT_PUB:=${ATOM_ROOT_PUB}}"
 export FW_ROOT_PUB
 if [ -z "${SINTY_INIT_BIN:-}" ] || [ ! -x "${SINTY_INIT_BIN}" ]; then
+    # Built with the Foundation toolchain of the image build, statically: the
+    # initramfs carries nothing else to load.
+    FOUNDATION_HOST="${REPO_DIR}/${BUILD_DIR}/host"
     ( cd "${SINTY_INITRAMFS:?set SINTY_INITRAMFS to a sinty-initramfs checkout}" \
-        && CGO_ENABLED=0 GOOS=linux GOARCH="${GO_ARCH}" "${ATOMLOOPS_GO:-go}" build -trimpath -ldflags '-s -w' \
-            -o "${REPO_DIR}/artifacts/sinty-initramfs" ./cmd/sinty-initramfs )
+        && PATH="${FOUNDATION_HOST}/bin:${PATH}" \
+            FOUNDATION_SDK_ROOT="${FOUNDATION_HOST}/opt/foundation" \
+            FOUNDATION_BUILD_CACHE="${REPO_DIR}/${BUILD_DIR}/foundation-initramfs" \
+            CC="${FOUNDATION_HOST}/bin/${CROSS_PREFIX}gcc" \
+            STRIP="${FOUNDATION_HOST}/bin/${CROSS_PREFIX}strip" \
+            "${FOUNDATION_HOST}/bin/foundation-target-build" --static \
+            -o "${REPO_DIR}/artifacts/sinty-initramfs" )
     SINTY_INIT_BIN="${REPO_DIR}/artifacts/sinty-initramfs"
 fi
 export SINTY_INIT_BIN

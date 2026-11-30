@@ -5,7 +5,7 @@
 # `cp kernelcache.efi kernelcache-recovery.efi` copy (package.sh:80). The recovery env is
 # self-contained in the UKI's embedded initramfs (so the loader's Ed25519 over the whole
 # UKI already verifies it -- no separate dm-verity needed): wpa_supplicant + the wifi
-# firmware + the static atom-recovery binary, which takes its own DHCP lease, brings
+# firmware + the atom-recovery binary, which takes its own DHCP lease, brings
 # up Wi-Fi directly and re-downloads, verifies, and reinstalls a signed image.
 # The shell is sinty-sh and the tools come from the image's own userland: there is no
 # BusyBox in the recovery either.
@@ -22,8 +22,8 @@ ATOMLOOPS="${ATOMLOOPS:-${REPO_DIR}/../AtomLoops}"
 SINTY_RECOVERY="${SINTY_RECOVERY:-${REPO_DIR}/../sinty-recovery}"
 ATOM_ROOT_PUB="${ATOM_ROOT_PUB:-${ATOMLOOPS}/loader/src/root.pub}"
 ATOM_SIGNING_KEY="${ATOM_SIGNING_KEY:-${ATOMLOOPS}/signing-v1.key}"
-if [ ! -f "$SINTY_RECOVERY/go.mod" ]; then
-	echo "build-recovery: sinty-recovery checkout not found at $SINTY_RECOVERY" >&2
+if [ ! -x "$TARGET_DIR/usr/bin/atom-recovery" ]; then
+	echo "build-recovery: atom-recovery not found in target" >&2
 	exit 1
 fi
 STUB="$(efi_stub)"
@@ -109,16 +109,9 @@ else
 	echo "  (sinty-recovery-ui missing, text recovery remains available)"
 fi
 
-echo "[recovery] building the static atom-recovery binary"
-# GOPROXY is set explicitly rather than inherited: this build runs after buildroot, whose
-# own Go packages leave a module environment behind, and a GOPROXY that survives from there
-# resolves to an empty proxy list here ("GOPROXY list is not the empty string, but contains
-# no entries"). The dependencies are public modules, so the default proxy fetches them; an
-# already-populated module cache still short-circuits the download.
-( cd "$SINTY_RECOVERY" && CGO_ENABLED=0 GOOS=linux GOARCH="${GO_ARCH}" GOFLAGS= \
-	GOPROXY="${RECOVERY_GOPROXY:-https://proxy.golang.org,direct}" \
-	"${RECOVERY_GO:-go}" build -ldflags='-s -w' \
-	-o "$WORK/sbin/atom-recovery" ./cmd/atom-recovery )
+echo "[recovery] staging atom-recovery with the libraries it loads"
+cp -aL "$TARGET_DIR/usr/bin/atom-recovery" "$WORK/sbin/atom-recovery"
+copy_libs "$WORK/sbin/atom-recovery"
 # the embedded ROOT trust anchor: atom-recovery verifies every re-downloaded image against it
 # (independent of the possibly-dead main system). Same ROOT key the loader is built with.
 mkdir -p "$WORK/etc/atom"

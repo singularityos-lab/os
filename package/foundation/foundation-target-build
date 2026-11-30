@@ -45,8 +45,10 @@ for source in native/*.c; do
     [ -f "$source" ] && natives="$natives $source"
 done
 
+# The program and the runtime are optimized as one: most of what the
+# generated C calls lives in the runtime sources.
 # shellcheck disable=SC2086
-${CC:-cc} ${CFLAGS:--O2} $static \
+${CC:-cc} ${CFLAGS:--O2} -flto $static \
     -I"$sdk/runtime/include" -I"$sdk/runtime/src" \
     "$work/program.c" $runtime $natives -o "$output" \
     ${LDFLAGS:-} $links -lpthread -lm -ldl
