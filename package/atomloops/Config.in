@@ -1,6 +1,7 @@
 config BR2_PACKAGE_ATOMLOOPS
 	bool "atomloops"
 	depends on BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
+	select BR2_PACKAGE_TPM2_TOOLS
 	help
 	  The Atom Loops OTA daemons (atomd, updated) plus fw-verify, the
 	  firmware-bundle anchor verifier used by the initramfs and the

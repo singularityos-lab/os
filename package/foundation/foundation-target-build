@@ -2,21 +2,37 @@
 # Builds the Foundation package in the current directory for the target.
 #
 # usage: foundation-target-build [--static] [--link name]... -o output
+#        foundation-target-build --library shared|static [--export-map file]
+#            [--object file]... [--link name]... -o output
 #
 # The compiler turns the package into C on the build machine; the C is then
 # compiled with $CC together with the runtime sources of the SDK and the
 # native sources the package and the ones its lock file names declare, from
 # the registry or from a directory of the same tree. The lock file pins
 # every dependency by digest, so the build takes exactly what was reviewed.
+#
+# With --library the package is a library: the compiler builds a static
+# archive of position-independent objects with $CC and $AR, and a shared
+# library is linked from it exporting only the C functions the package
+# declares, or the symbols an --export-map version script lists. --object
+# adds objects to the library, such as C shims; a shared library also takes
+# archives there. The SONAME
+# is the name of the output file.
 set -eu
 
 static=""
 output=""
 links=""
+kind=""
+exports=""
+objects=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --static) static="-static" ;;
         --link) shift; links="$links -l$1" ;;
+        --library) shift; kind=$1 ;;
+        --export-map) shift; exports=$1 ;;
+        --object) shift; objects="$objects $1" ;;
         -o) shift; output=$1 ;;
         *) echo "foundation-target-build: unknown argument $1" >&2; exit 2 ;;
     esac
@@ -33,7 +49,35 @@ trap 'rm -rf "$work"' EXIT
 # Fetches the locked dependencies and checks the package against them.
 foundation check . --compiler "$sdk/bin/foundationc"
 
-"$sdk/bin/foundationc" emit-c . -o "$work/program.c"
+case "$kind" in
+    "") ;;
+    shared|static) ;;
+    *) echo "foundation-target-build: --library takes shared or static" >&2; exit 2 ;;
+esac
+
+if [ -n "$kind" ]; then
+    # The compiler runs the C compiler once per source; a wrapper carries
+    # the target flags it has no option for.
+    printf '#!/bin/sh\nexec %s %s "$@"\n' "${CC:-cc}" "${CFLAGS:--O2}" > "$work/cc"
+    chmod 0755 "$work/cc"
+    FOUNDATION_C_COMPILER="$work/cc" FOUNDATION_ARCHIVER="${AR:-ar}" \
+        "$sdk/bin/foundationc-selfhost" build-library . -o "$work/bundle" \
+        --kind static --pic --backend c
+    archive=$(ls "$work"/bundle/lib/*.a)
+    if [ "$kind" = static ]; then
+        cp "$archive" "$output"
+        # shellcheck disable=SC2086
+        [ -z "$objects" ] || ${AR:-ar} rs "$output" $objects
+        exit 0
+    fi
+    if [ -z "$exports" ]; then
+        exports="$work/exports.map"
+        symbols=$(sed 's/.*"exports":\[//; s/\],"foreign":.*//' "$work"/bundle/share/foundation/*.pii.json |
+            grep -o '"c_symbol":"[^"]*"' | sed 's/"c_symbol":"\([^"]*\)"/\1;/')
+        [ -n "$symbols" ] || { echo "foundation-target-build: the package exports no C functions" >&2; exit 1; }
+        printf '{\n  global:\n%s\n  local: *;\n};\n' "$symbols" > "$exports"
+    fi
+fi
 
 runtime=$(ls "$sdk"/runtime/src/*.c | grep -vE 'core_print|_windows|wamr')
 natives=""
@@ -54,6 +98,20 @@ done
 for local in $(sed -n 's/^package [^ ]* [^ ]* sha256:[0-9a-f]* path \(.*\)$/\1/p' foundation.lock); do
     add_natives "$local"
 done
+
+if [ -n "$kind" ]; then
+    # The archive already holds the runtime and every native source; the
+    # libraries they need come from the manifests read above.
+    # shellcheck disable=SC2086
+    ${CC:-cc} ${CFLAGS:--O2} -shared -Wl,-soname,"$(basename "$output")" \
+        -Wl,--version-script="$exports" -o "$output" \
+        -Wl,--whole-archive "$archive" -Wl,--no-whole-archive $objects \
+        ${LDFLAGS:-} $links -lpthread -lm -ldl
+    ${STRIP:-strip} --strip-unneeded "$output"
+    exit 0
+fi
+
+"$sdk/bin/foundationc" emit-c . -o "$work/program.c"
 
 # The program and the runtime are optimized as one: most of what the
 # generated C calls lives in the runtime sources.
