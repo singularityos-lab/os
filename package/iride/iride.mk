@@ -45,7 +45,7 @@ define HOST_IRIDE_BUILD_CMDS
 	mkdir -p $(@D)/.foundation-home
 	$(HOST_MAKE_ENV) env -u GIT_DIR HOME=$(@D)/.foundation-home FOUNDATION_BUILD_CACHE=$(@D)/.foundation-build \
 		$(MAKE) -C $(@D) $(IRIDE_FOUNDATION_OPTS) FOUNDATION_BUILD=$(HOST_DIR)/bin/foundation \
-		CC="$(HOSTCC)" AR="$(HOSTAR)" CFLAGS="$(HOST_CFLAGS)" LDFLAGS="$(HOST_LDFLAGS)" \
+		CC="$(HOSTCC_NOCCACHE)" AR="$(HOSTAR)" CFLAGS="$(HOST_CFLAGS)" LDFLAGS="$(HOST_LDFLAGS)" \
 		BUILD_DIR=$(@D)/build DESTDIR=$(@D)/out PREFIX= install-cli install-pixbuf
 endef
 
