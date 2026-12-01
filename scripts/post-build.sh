@@ -29,14 +29,23 @@ ln -sfn ../var/lib/singularity/timezone "$TARGET_DIR/etc/timezone"
 # Ensure the GSettings schema sources are present in the target (some packages
 # install them only into staging), then compile the cache. Without a valid
 # gschemas.compiled, GTK4/glib apps abort with SIGTRAP on first schema access.
-_STG="$(dirname "$TARGET_DIR")/staging/usr/share/glib-2.0/schemas"
+: "${STAGING_DIR:?post-build: STAGING_DIR is not set}" "${HOST_DIR:?post-build: HOST_DIR is not set}"
+_STG="$STAGING_DIR/usr/share/glib-2.0/schemas"
 _TGT="$TARGET_DIR/usr/share/glib-2.0/schemas"
 mkdir -p "$_TGT"
-if [ -d "$_STG" ]; then
-    cp -n "$_STG"/*.gschema.xml "$_TGT/" 2>/dev/null || true
-    cp -n "$_STG"/*.enums.xml "$_TGT/" 2>/dev/null || true
+if ! ls "$_STG"/*.gschema.xml >/dev/null 2>&1; then
+    echo "post-build: no GSettings schemas in $_STG" >&2
+    exit 1
 fi
-"$(dirname "$TARGET_DIR")/host/bin/glib-compile-schemas" "$_TGT" >/dev/null 2>&1 || true
+cp -n "$_STG"/*.gschema.xml "$_TGT/"
+for _e in "$_STG"/*.enums.xml; do
+    [ -f "$_e" ] && cp -n "$_e" "$_TGT/"
+done
+"$HOST_DIR/bin/glib-compile-schemas" "$_TGT" >/dev/null
+if [ ! -s "$_TGT/gschemas.compiled" ]; then
+    echo "post-build: gschemas.compiled was not written" >&2
+    exit 1
+fi
 
 _APPS="$TARGET_DIR/usr/share/applications"
 awk -F= '
@@ -50,7 +59,7 @@ awk -F= '
 # is read-only at runtime, so the cache must be baked here.
 _GIOMOD="$TARGET_DIR/usr/lib/gio/modules"
 if [ -d "$_GIOMOD" ]; then
-    "$(dirname "$TARGET_DIR")/host/bin/gio-querymodules" "$_GIOMOD" >/dev/null 2>&1 || true
+    "$HOST_DIR/bin/gio-querymodules" "$_GIOMOD" >/dev/null 2>&1 || true
 fi
 
 echo "[singularity] post-build: cleaning rootfs..."
@@ -364,7 +373,7 @@ if [ -x "$TARGET_DIR/usr/bin/sinty-locale" ]; then
 fi
 
 if [ -x "$TARGET_DIR/usr/libexec/sxid" ]; then
-    install -m 0755 "$(dirname "$TARGET_DIR")/staging/usr/bin/glib-compile-schemas" "$TARGET_DIR/usr/bin/glib-compile-schemas"
+    install -m 0755 "$STAGING_DIR/usr/bin/glib-compile-schemas" "$TARGET_DIR/usr/bin/glib-compile-schemas"
 fi
 
 FW="$TARGET_DIR/usr/lib/sinty-framework"
