@@ -1,41 +1,30 @@
 ################################################################################
 #
-# sinty-recovery-ui (Zig 0.16)
+# sinty-recovery-ui
 #
 ################################################################################
 
-SINTY_RECOVERY_UI_VERSION = 92e3a2fdc638debbbbca09a86e9a1a8425c45c79
+SINTY_RECOVERY_UI_VERSION = de5ad0eee206c3941649d47d3808c3641870e32c
 SINTY_RECOVERY_UI_SITE = https://github.com/singularityos-lab/sinty-recovery.git
 SINTY_RECOVERY_UI_SITE_METHOD = git
-SINTY_RECOVERY_UI_GIT_SUBMODULES = YES
 SINTY_RECOVERY_UI_LICENSE = GPL-3.0-only
+SINTY_RECOVERY_UI_LICENSE_FILES = LICENSE
 SINTY_RECOVERY_UI_DEPENDENCIES = \
+	host-foundation \
+	host-foundation-build \
 	host-pkgconf \
+	singularity-loginui \
 	cairo \
-	pango \
-	gdk-pixbuf \
-	wayland \
-	libdrm \
-	libinput \
-	libxkbcommon
-
-SINTY_RECOVERY_UI_ZIG = zig
-SINTY_RECOVERY_UI_GLIBC_VERSION = $(firstword $(subst -, ,$(GLIBC_VERSION)))
-SINTY_RECOVERY_UI_ZIG_TARGET = $(BR2_ARCH)-linux-gnu.$(SINTY_RECOVERY_UI_GLIBC_VERSION)
+	pango
 
 define SINTY_RECOVERY_UI_BUILD_CMDS
-	cd $(@D)/ui/cairo && $(TARGET_MAKE_ENV) \
-		PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" \
-		PKG_CONFIG_SYSROOT_DIR="$(STAGING_DIR)" \
-		PKG_CONFIG_LIBDIR="$(STAGING_DIR)/usr/lib/pkgconfig:$(STAGING_DIR)/usr/share/pkgconfig" \
-		$(SINTY_RECOVERY_UI_ZIG) build -Doptimize=ReleaseSafe \
-			-Dtarget=$(SINTY_RECOVERY_UI_ZIG_TARGET) \
-			-Dcpu=$(if $(BR2_x86_64),x86_64_v2,baseline) \
-			--search-prefix $(STAGING_DIR)/usr
+	cd $(@D)/ui/cairo && $(FOUNDATION_TARGET_ENV) \
+		CFLAGS="$(TARGET_CFLAGS) $$($(PKG_CONFIG_HOST_BINARY) --cflags pangocairo)" \
+		$(FOUNDATION_TARGET_BUILD) -o $(@D)/sinty-recovery-ui
 endef
 
 define SINTY_RECOVERY_UI_INSTALL_TARGET_CMDS
-	$(INSTALL) -D -m 0755 $(@D)/ui/cairo/zig-out/bin/sinty-recovery-ui $(TARGET_DIR)/usr/bin/sinty-recovery-ui
+	$(INSTALL) -D -m 0755 $(@D)/sinty-recovery-ui $(TARGET_DIR)/usr/bin/sinty-recovery-ui
 endef
 
 $(eval $(generic-package))
