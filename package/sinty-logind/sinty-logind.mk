@@ -4,23 +4,21 @@
 #
 ################################################################################
 
-SINTY_LOGIND_VERSION = e4ba656036cd4496813bb8714571c6efd16eee4b
+SINTY_LOGIND_VERSION = 1687fba16cfbf637eea2cdd200bb2334ba229e91
 SINTY_LOGIND_SITE = $(call github,singularityos-lab,sinty-logind,$(SINTY_LOGIND_VERSION))
 SINTY_LOGIND_LICENSE = GPL-3.0-only
 SINTY_LOGIND_LICENSE_FILES = LICENSE
-SINTY_LOGIND_GOMOD = github.com/singularityos-lab/sinty-logind
-SINTY_LOGIND_BUILD_TARGETS = cmd/sinty-logind
-SINTY_LOGIND_DEPENDENCIES = linux-pam
+SINTY_LOGIND_DEPENDENCIES = host-foundation host-foundation-build linux-pam
 
-define SINTY_LOGIND_GO_VENDOR
-	cd $(@D) && env -u GOFLAGS GOPROXY=https://proxy.golang.org,direct GOTOOLCHAIN=local $(HOST_DIR)/bin/go mod vendor
+define SINTY_LOGIND_BUILD_CMDS
+	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
+		-o $(@D)/sinty-logind
 endef
-SINTY_LOGIND_PRE_BUILD_HOOKS += SINTY_LOGIND_GO_VENDOR
 
 define SINTY_LOGIND_INSTALL_TARGET_CMDS
-	$(INSTALL) -D -m 0755 $(@D)/bin/sinty-logind $(TARGET_DIR)/usr/libexec/sinty-logind
+	$(INSTALL) -D -m 0755 $(@D)/sinty-logind $(TARGET_DIR)/usr/libexec/sinty-logind
 	$(INSTALL) -D -m 0644 $(@D)/packaging/sinty-logind.service $(TARGET_DIR)/usr/lib/systemd/system/sinty-logind.service
 	$(INSTALL) -D -m 0644 $(@D)/packaging/org.freedesktop.login1.conf $(TARGET_DIR)/usr/share/dbus-1/system.d/org.freedesktop.login1.conf
 endef
 
-$(eval $(golang-package))
+$(eval $(generic-package))
