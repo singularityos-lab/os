@@ -15,7 +15,7 @@ define SINTY_MATRIX_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) BUILD_DIR=$(@D)/out \
 		FOUNDATION=$(HOST_FOUNDATION_SDK)/bin/foundationc \
 		FOUNDATION_SELFHOST=$(HOST_FOUNDATION_SDK)/bin/foundationc-selfhost \
-		CLANG=$(HOST_DIR)/bin/clang OBJCOPY=$(HOST_DIR)/bin/llvm-objcopy \
+		CLANG=$(HOST_DIR)/bin/clang.br_real OBJCOPY=$(HOST_DIR)/bin/llvm-objcopy \
 		CC="$(TARGET_CC)" AR="$(TARGET_AR)" \
 		CFLAGS="$(SINTY_MATRIX_CFLAGS)" LDFLAGS="$(TARGET_LDFLAGS) -s"
 endef
