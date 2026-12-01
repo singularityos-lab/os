@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_KEYD_VERSION = e0c90cbf7ceb61d4febc3583e155d3bd773a7388
+SINTY_KEYD_VERSION = 18b9718a0f82da350a6999c0a82b67da996155e4
 SINTY_KEYD_SITE = $(call github,singularityos-lab,sinty-keyd,$(SINTY_KEYD_VERSION))
 SINTY_KEYD_LICENSE = GPL-3.0-only
 SINTY_KEYD_LICENSE_FILES = LICENSE
