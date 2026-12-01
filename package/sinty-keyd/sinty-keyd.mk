@@ -4,25 +4,23 @@
 #
 ################################################################################
 
-SINTY_KEYD_VERSION = 9bbaebc06e200153869c075cf47f4a3ed4d053b6
+SINTY_KEYD_VERSION = 55a771a1537b90cacd04f1328824eb89d21e2b1c
 SINTY_KEYD_SITE = $(call github,singularityos-lab,sinty-keyd,$(SINTY_KEYD_VERSION))
 SINTY_KEYD_LICENSE = GPL-3.0-only
 SINTY_KEYD_LICENSE_FILES = LICENSE
-SINTY_KEYD_GOMOD = github.com/singularityos-lab/sinty-keyd
-SINTY_KEYD_BUILD_TARGETS = cmd/sinty-keyd
-SINTY_KEYD_DEPENDENCIES = sinty-crypto
+SINTY_KEYD_DEPENDENCIES = host-foundation host-foundation-build openssl sinty-crypto
 
-define SINTY_KEYD_GO_VENDOR
-	cd $(@D) && env -u GOFLAGS GOPROXY=https://proxy.golang.org,direct GOTOOLCHAIN=local $(HOST_DIR)/bin/go mod vendor
+define SINTY_KEYD_BUILD_CMDS
+	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
+		-o $(@D)/sinty-keyd
 endef
-SINTY_KEYD_PRE_BUILD_HOOKS += SINTY_KEYD_GO_VENDOR
 
 define SINTY_KEYD_INSTALL_TARGET_CMDS
-	$(INSTALL) -D -m 0755 $(@D)/bin/sinty-keyd $(TARGET_DIR)/usr/libexec/sinty-keyd
+	$(INSTALL) -D -m 0755 $(@D)/sinty-keyd $(TARGET_DIR)/usr/libexec/sinty-keyd
 	$(INSTALL) -D -m 0644 $(@D)/packaging/sinty-keyd.service $(TARGET_DIR)/usr/lib/systemd/system/sinty-keyd.service
 	$(INSTALL) -D -m 0644 $(@D)/packaging/sinty-keyd.conf $(TARGET_DIR)/usr/share/dbus-1/system.d/sinty-keyd.conf
 	$(INSTALL) -D -m 0644 $(@D)/packaging/dev.sinty.Key1.service $(TARGET_DIR)/usr/share/dbus-1/system-services/dev.sinty.Key1.service
 	$(INSTALL) -D -m 0644 $(@D)/packaging/dev.sinty.key.policy $(TARGET_DIR)/usr/share/polkit-1/actions/dev.sinty.key.policy
 endef
 
-$(eval $(golang-package))
+$(eval $(generic-package))
