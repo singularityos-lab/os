@@ -4,20 +4,17 @@
 #
 ################################################################################
 
-SINTY_CAST_VERSION = 1d129043efebe71bdfabbc4798f82538d70fc6d0
+SINTY_CAST_VERSION = ab2901795dac97c4183dae5fdacbdff782cf0634
 SINTY_CAST_SITE = $(call github,singularityos-lab,sinty-media,$(SINTY_CAST_VERSION))
 SINTY_CAST_LICENSE = GPL-3.0
 SINTY_CAST_LICENSE_FILES = LICENSE
-SINTY_CAST_DEPENDENCIES = host-pkgconf host-wayland wayland pipewire gstreamer1 libva
-
-SINTY_CAST_GLIBC = $(firstword $(subst -, ,$(GLIBC_VERSION)))
+SINTY_CAST_DEPENDENCIES = host-foundation host-pkgconf host-wayland wayland pipewire libva
 
 define SINTY_CAST_BUILD_CMDS
-	cd $(@D) && $(TARGET_MAKE_ENV) PKG_CONFIG=$(PKG_CONFIG_HOST_BINARY) zig build cast cast-audio -Doptimize=ReleaseSafe \
-		-Dtarget=$(call qstrip,$(BR2_ARCH))-linux-gnu$(if $(SINTY_CAST_GLIBC),.$(SINTY_CAST_GLIBC)) \
-		-Dcpu=baseline \
-		--search-prefix $(STAGING_DIR)/usr \
-		--prefix $(@D)/out
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D)/cast \
+		FOUNDATION_SDK_ROOT="$(HOST_FOUNDATION_SDK)" PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" \
+		CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)" \
+		BUILD_DIR=$(@D)/out cast cast-audio
 endef
 
 define SINTY_CAST_INSTALL_TARGET_CMDS
