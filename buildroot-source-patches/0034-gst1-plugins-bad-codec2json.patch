@@ -1,0 +1,18 @@
+diff --git a/package/gstreamer1/gst1-plugins-bad/gst1-plugins-bad.mk b/package/gstreamer1/gst1-plugins-bad/gst1-plugins-bad.mk
+index c6fb669..6117eec 100644
+--- a/package/gstreamer1/gst1-plugins-bad/gst1-plugins-bad.mk
++++ b/package/gstreamer1/gst1-plugins-bad/gst1-plugins-bad.mk
+@@ -685,6 +685,13 @@ else
+ GST1_PLUGINS_BAD_CONF_OPTS += -Dopus=disabled
+ endif
+ 
++ifeq ($(BR2_PACKAGE_JSON_GLIB),y)
++GST1_PLUGINS_BAD_CONF_OPTS += -Dcodec2json=enabled
++GST1_PLUGINS_BAD_DEPENDENCIES += json-glib
++else
++GST1_PLUGINS_BAD_CONF_OPTS += -Dcodec2json=disabled
++endif
++
+ ifeq ($(BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_QROVERLAY),y)
+ GST1_PLUGINS_BAD_CONF_OPTS += -Dqroverlay=enabled
+ GST1_PLUGINS_BAD_DEPENDENCIES += json-glib libqrencode
