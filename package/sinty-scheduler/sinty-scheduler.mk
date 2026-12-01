@@ -13,7 +13,7 @@ SINTY_SCHEDULER_DEPENDENCIES = host-foundation host-foundation-build libglib2 ho
 SINTY_SCHEDULER_CFLAGS = $(TARGET_CFLAGS) $(if $(BR2_x86_64),-march=x86-64-v2)
 
 define SINTY_SCHEDULER_BUILD_CMDS
-	$(TARGET_MAKE_ENV) HOME=$(@D)/.foundation-home FOUNDATION_BUILD_CACHE=$(@D)/.foundation-build \
+	$(TARGET_MAKE_ENV) env -u GIT_DIR HOME=$(@D)/.foundation-home FOUNDATION_BUILD_CACHE=$(@D)/.foundation-build \
 		$(MAKE) -C $(@D) BUILD_DIR=$(@D)/out \
 		FOUNDATION=$(HOST_FOUNDATION_SDK)/bin/foundationc-selfhost \
 		FOUNDATION_STAGE0=$(HOST_FOUNDATION_SDK)/bin/foundationc \
