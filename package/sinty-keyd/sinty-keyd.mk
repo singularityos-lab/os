@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINTY_KEYD_VERSION = 18b9718a0f82da350a6999c0a82b67da996155e4
+SINTY_KEYD_VERSION = bb8c38a731b3075463330546828408156addf67f
 SINTY_KEYD_SITE = $(call github,singularityos-lab,sinty-keyd,$(SINTY_KEYD_VERSION))
 SINTY_KEYD_LICENSE = GPL-3.0-only
 SINTY_KEYD_LICENSE_FILES = LICENSE
-SINTY_KEYD_DEPENDENCIES = host-foundation host-foundation-build openssl sinty-crypto
+SINTY_KEYD_DEPENDENCIES = host-foundation host-foundation-build libsingularity openssl sinty-crypto
 
 define SINTY_KEYD_BUILD_CMDS
 	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
