@@ -51,7 +51,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/foundation-target.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 # Fetches the locked dependencies and checks the package against them.
-foundation check . --compiler "$sdk/bin/foundationc"
+foundation check . --compiler "$sdk/bin/foundationc-selfhost"
 
 case "$kind" in
     "") ;;
@@ -115,7 +115,7 @@ if [ -n "$kind" ]; then
     exit 0
 fi
 
-"$sdk/bin/foundationc" emit-c . -o "$work/program.c"
+"$sdk/bin/foundationc-selfhost" emit-c . -o "$work/program.c"
 
 # The program and the runtime are optimized as one: most of what the
 # generated C calls lives in the runtime sources.
