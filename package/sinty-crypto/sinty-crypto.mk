@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_CRYPTO_VERSION = 7f56c4065ce0b1f50380e2e5764227422b70c51c
+SINTY_CRYPTO_VERSION = 3822385a058d7afb9a7eb446687444b4f7b53bf7
 SINTY_CRYPTO_SITE = $(call github,singularityos-lab,sinty-crypto,$(SINTY_CRYPTO_VERSION))
 SINTY_CRYPTO_LICENSE = GPL-3.0-only
 SINTY_CRYPTO_LICENSE_FILES = LICENSE
@@ -12,10 +12,11 @@ SINTY_CRYPTO_INSTALL_STAGING = YES
 SINTY_CRYPTO_DEPENDENCIES = host-foundation host-foundation-build linux-pam openssl
 
 define SINTY_CRYPTO_BUILD_CMDS
-	cd $(@D)/cmd && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
-		-o $(@D)/sintykey
-	cd $(@D)/tpm && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
-		-o $(@D)/sintykey-tpm
+	mkdir -p $(@D)/out
+	cd $(@D)/sintykey && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
+		-o $(@D)/out/sintykey
+	cd $(@D)/sintykey-tpm && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
+		-o $(@D)/out/sintykey-tpm
 	cd $(@D)/pam_sinty && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
 		--library shared -o $(@D)/pam_sinty.so
 	cd $(@D)/libsintykey && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
@@ -25,8 +26,8 @@ define SINTY_CRYPTO_BUILD_CMDS
 endef
 
 define SINTY_CRYPTO_INSTALL_TARGET_CMDS
-	$(INSTALL) -D -m 0755 $(@D)/sintykey $(TARGET_DIR)/usr/bin/sintykey
-	$(INSTALL) -D -m 0755 $(@D)/sintykey-tpm $(TARGET_DIR)/usr/libexec/sintykey-tpm
+	$(INSTALL) -D -m 0755 $(@D)/out/sintykey $(TARGET_DIR)/usr/bin/sintykey
+	$(INSTALL) -D -m 0755 $(@D)/out/sintykey-tpm $(TARGET_DIR)/usr/libexec/sintykey-tpm
 	$(INSTALL) -D -m 0755 $(@D)/pam_sinty.so $(TARGET_DIR)/usr/lib/security/pam_sinty.so
 	$(INSTALL) -D -m 0755 $(@D)/libsintykey.so.1 $(TARGET_DIR)/usr/lib/libsintykey.so.1
 	ln -sf libsintykey.so.1 $(TARGET_DIR)/usr/lib/libsintykey.so
