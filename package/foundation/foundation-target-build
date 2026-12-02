@@ -18,6 +18,9 @@
 # adds objects to the library, such as C shims; a shared library also takes
 # archives there. The SONAME
 # is the name of the output file.
+#
+# $LIBS is linked after the package's own libraries, for what a static
+# archive among them needs in turn.
 set -eu
 
 static=""
@@ -106,7 +109,7 @@ if [ -n "$kind" ]; then
     ${CC:-cc} ${CFLAGS:--O2} -shared -Wl,-soname,"$(basename "$output")" \
         -Wl,--version-script="$exports" -o "$output" \
         -Wl,--whole-archive "$archive" -Wl,--no-whole-archive $objects \
-        ${LDFLAGS:-} $links -lpthread -lm -ldl
+        ${LDFLAGS:-} $links ${LIBS:-} -lpthread -lm -ldl
     ${STRIP:-strip} --strip-unneeded "$output"
     exit 0
 fi
@@ -119,5 +122,5 @@ fi
 ${CC:-cc} ${CFLAGS:--O2} -flto $static \
     -I"$sdk/runtime/include" -I"$sdk/runtime/src" \
     "$work/program.c" $runtime $natives -o "$output" \
-    ${LDFLAGS:-} $links -lpthread -lm -ldl
+    ${LDFLAGS:-} $links ${LIBS:-} -lpthread -lm -ldl
 ${STRIP:-strip} "$output"

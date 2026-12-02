@@ -27,8 +27,6 @@ define SINGULARITY_LOGINUI_STAGE_HEADER
 	mkdir -p $(STAGING_DIR)/usr/lib
 	rm -f $(STAGING_DIR)/usr/lib/libloginui.a
 	cd $(@D)/buildroot-build && $(TARGET_AR) crs $(STAGING_DIR)/usr/lib/libloginui.a libloginui.a.p/*.o
-	printf '%s\n' 'INPUT(libloginui.a AS_NEEDED(-lpangocairo-1.0 -lpango-1.0 -lgdk_pixbuf-2.0 -lgio-2.0 -lgobject-2.0 -lglib-2.0 -lwayland-client -lcairo -lm))' \
-		> $(STAGING_DIR)/usr/lib/libloginui.so
 endef
 SINGULARITY_LOGINUI_POST_INSTALL_STAGING_HOOKS += SINGULARITY_LOGINUI_STAGE_HEADER
 
