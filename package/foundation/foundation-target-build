@@ -42,6 +42,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 [ -n "$output" ] || { echo "foundation-target-build: -o output is required" >&2; exit 2; }
+mkdir -p "$(dirname "$output")"
 [ -f foundation.lock ] || { echo "foundation-target-build: no foundation.lock here" >&2; exit 1; }
 
 sdk=${FOUNDATION_SDK_ROOT:?set FOUNDATION_SDK_ROOT to the SDK}

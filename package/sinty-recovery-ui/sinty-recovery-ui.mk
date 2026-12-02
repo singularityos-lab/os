@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_RECOVERY_UI_VERSION = 344d94f73807e2edac6274400c94fc1552ad932e
+SINTY_RECOVERY_UI_VERSION = d1f1a3d0cb1365324b1a311e5d68c0959bce58d2
 SINTY_RECOVERY_UI_SITE = https://github.com/singularityos-lab/sinty-recovery.git
 SINTY_RECOVERY_UI_SITE_METHOD = git
 SINTY_RECOVERY_UI_LICENSE = GPL-3.0-only
@@ -26,14 +26,14 @@ SINTY_RECOVERY_UI_LOGINUI_LIBS = \
 	wayland-client cairo
 
 define SINTY_RECOVERY_UI_BUILD_CMDS
-	cd $(@D)/ui/cairo && $(FOUNDATION_TARGET_ENV) \
+	cd $(@D)/sinty-recovery-ui && $(FOUNDATION_TARGET_ENV) \
 		CFLAGS="$(TARGET_CFLAGS) $$($(PKG_CONFIG_HOST_BINARY) --cflags pangocairo)" \
 		LIBS="$$($(PKG_CONFIG_HOST_BINARY) --libs $(SINTY_RECOVERY_UI_LOGINUI_LIBS))" \
-		$(FOUNDATION_TARGET_BUILD) -o $(@D)/sinty-recovery-ui
+		$(FOUNDATION_TARGET_BUILD) -o $(@D)/build/sinty-recovery-ui
 endef
 
 define SINTY_RECOVERY_UI_INSTALL_TARGET_CMDS
-	$(INSTALL) -D -m 0755 $(@D)/sinty-recovery-ui $(TARGET_DIR)/usr/bin/sinty-recovery-ui
+	$(INSTALL) -D -m 0755 $(@D)/build/sinty-recovery-ui $(TARGET_DIR)/usr/bin/sinty-recovery-ui
 endef
 
 $(eval $(generic-package))
