@@ -31,9 +31,9 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/foundation-target.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 # Fetches the locked dependencies and checks the package against them.
-foundation check . --compiler "$sdk/bin/foundationc"
+foundation check . --compiler "$sdk/bin/foundationc-selfhost"
 
-"$sdk/bin/foundationc" emit-c . -o "$work/program.c"
+"$sdk/bin/foundationc-selfhost" emit-c . -o "$work/program.c"
 
 runtime=$(ls "$sdk"/runtime/src/*.c | grep -vE 'core_print|_windows|wamr')
 natives=""
