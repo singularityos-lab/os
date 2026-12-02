@@ -19,6 +19,7 @@ FOTONE_GLIBC = $(firstword $(subst -, ,$(GLIBC_VERSION)))
 FOTONE_ZIG_OPTS = \
 	-Doptimize=ReleaseSafe \
 	-Dfoundation=$(HOST_FOUNDATION_SDK)/bin/foundationc-selfhost \
+	-Dfoundation-clang=$(HOST_DIR)/bin/clang.br_real \
 	-Dtarget=$(call qstrip,$(BR2_ARCH))-linux-gnu$(if $(FOTONE_GLIBC),.$(FOTONE_GLIBC)) \
 	-Dcpu=baseline \
 	-Dsysroot=$(STAGING_DIR) \
