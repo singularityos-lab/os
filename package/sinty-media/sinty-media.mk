@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINTY_MEDIA_VERSION = f4dbd90a47086b6bafd4759b0ca30a70f29381ac
+SINTY_MEDIA_VERSION = 8b795e63a4dd0bdd37b982e42af94c6235d840ef
 SINTY_MEDIA_SITE = $(call github,singularityos-lab,sinty-media,$(SINTY_MEDIA_VERSION))
 SINTY_MEDIA_LICENSE = GPL-3.0
 SINTY_MEDIA_LICENSE_FILES = LICENSE
-SINTY_MEDIA_DEPENDENCIES = host-pkgconf gstreamer1 gst1-plugins-base gst1-plugins-good \
+SINTY_MEDIA_DEPENDENCIES = host-foundation host-pkgconf gstreamer1 gst1-plugins-base gst1-plugins-good \
 	libglib2 pipewire pango libgudev libdrm graphene libpng jpeg libogg zlib wayland \
 	$(if $(BR2_PACKAGE_HAS_LIBGBM),libgbm) \
 	$(if $(BR2_PACKAGE_HAS_LIBEGL),libegl) $(if $(BR2_PACKAGE_HAS_LIBGL),libgl) $(if $(BR2_PACKAGE_HAS_LIBGLES),libgles) \
@@ -22,7 +22,8 @@ SINTY_MEDIA_PLUGINS = adder,app,audioconvert,audiomixer,audiorate,audioresample,
 SINTY_MEDIA_LIBS = gstreamer gstbase gsttag gstaudio gstapp gstallocators gstcontroller gstnet gstriff gstrtp gstsdp gstrtsp gstfft gstgl gstvideo gstpbutils gstwebrtc
 
 define SINTY_MEDIA_BUILD_CMDS
-	cd $(@D) && $(TARGET_MAKE_ENV) PKG_CONFIG=$(PKG_CONFIG_HOST_BINARY) zig build -Doptimize=ReleaseSafe \
+	cd $(@D) && $(TARGET_MAKE_ENV) PKG_CONFIG=$(PKG_CONFIG_HOST_BINARY) env -u GIT_DIR zig build -j$(PARALLEL_JOBS) media -Doptimize=ReleaseSafe \
+		-Dfoundation=$(HOST_FOUNDATION_SDK)/bin/foundationc-selfhost \
 		-Dtarget=$(call qstrip,$(BR2_ARCH))-linux-gnu$(if $(SINTY_MEDIA_GLIBC),.$(SINTY_MEDIA_GLIBC)) \
 		-Dcpu=baseline \
 		-Dflat-libdir=true \
