@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_MEDIA_VERSION = 035cdf6e4e18e32461ba14e2b281b9265e620337
+SINTY_MEDIA_VERSION = ab2887f07af6431ce1fb6492166b9225db57c44b
 SINTY_MEDIA_SITE = $(call github,singularityos-lab,sinty-media,$(SINTY_MEDIA_VERSION))
 SINTY_MEDIA_LICENSE = GPL-3.0
 SINTY_MEDIA_LICENSE_FILES = LICENSE
