@@ -1,0 +1,263 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mirkobrombin <brombin94@gmail.com>
+Date: Thu, 3 Dec 2026 21:00:00 +0100
+Subject: [PATCH] Input: add the Sinty microVM input device
+
+A Sinty microVM has no PS/2 controller on ARM and no USB, so its
+touchscreen and keyboard are one PCI device that works the same on every
+architecture. The driver hands the device a ring of input events in
+guest memory; the device fills it, raises its interrupt, and each entry
+names the input device it belongs to and carries a Linux event as is.
+---
+diff --git a/drivers/input/misc/Kconfig b/drivers/input/misc/Kconfig
+--- a/drivers/input/misc/Kconfig
++++ b/drivers/input/misc/Kconfig
+@@ -1052,4 +1052,13 @@
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called stpmic1_onkey.
+ 
++config INPUT_SINTY
++	tristate "Sinty microVM input device"
++	depends on PCI
++	help
++	  Say Y here to use the touchscreen and keyboard of a Sinty microVM.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called sinty-input.
++
+ endif
+diff --git a/drivers/input/misc/Makefile b/drivers/input/misc/Makefile
+--- a/drivers/input/misc/Makefile
++++ b/drivers/input/misc/Makefile
+@@ -99,3 +99,4 @@
+ obj-$(CONFIG_INPUT_XEN_KBDDEV_FRONTEND)	+= xen-kbdfront.o
+ obj-$(CONFIG_INPUT_YEALINK)		+= yealink.o
+ obj-$(CONFIG_INPUT_IDEAPAD_SLIDEBAR)	+= ideapad_slidebar.o
++obj-$(CONFIG_INPUT_SINTY)		+= sinty-input.o
+diff --git a/drivers/input/misc/sinty-input.c b/drivers/input/misc/sinty-input.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/input/misc/sinty-input.c
+@@ -0,0 +1,222 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Sinty input device: the touchscreen and keyboard of a Sinty
++ * microVM. The device writes Linux input events into a ring in guest
++ * memory and raises its interrupt; each entry names the input device it
++ * belongs to.
++ */
++
++#include <linux/dma-mapping.h>
++#include <linux/input.h>
++#include <linux/input/mt.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/pci.h>
++
++#define SINTY_INPUT_FEATURES	0x04
++#define SINTY_INPUT_RING_LOW	0x08
++#define SINTY_INPUT_RING_HIGH	0x0c
++#define SINTY_INPUT_RING_SIZE	0x10
++#define SINTY_INPUT_CONTROL	0x14
++#define SINTY_INPUT_PRODUCER	0x18
++#define SINTY_INPUT_CONSUMER	0x1c
++#define SINTY_INPUT_STATUS	0x20
++#define SINTY_INPUT_SLOTS	0x24
++
++#define SINTY_INPUT_TOUCH	BIT(0)
++#define SINTY_INPUT_KEYBOARD	BIT(1)
++
++#define SINTY_INPUT_ENTRIES	1024
++#define SINTY_INPUT_MAX_SLOTS	16
++#define SINTY_INPUT_RANGE	65535
++
++enum {
++	SINTY_INPUT_DEVICE_TOUCH,
++	SINTY_INPUT_DEVICE_KEYBOARD,
++	SINTY_INPUT_DEVICES,
++};
++
++struct sinty_input_event {
++	u8 device;
++	u8 type;
++	__le16 code;
++	__le32 value;
++};
++
++struct sinty_input {
++	void __iomem *regs;
++	struct sinty_input_event *ring;
++	dma_addr_t ring_dma;
++	u32 consumer;
++	struct input_dev *devices[SINTY_INPUT_DEVICES];
++};
++
++static irqreturn_t sinty_input_interrupt(int irq, void *data)
++{
++	struct sinty_input *input = data;
++	u32 producer;
++
++	if (!(readl(input->regs + SINTY_INPUT_STATUS) & 1))
++		return IRQ_NONE;
++
++	producer = readl(input->regs + SINTY_INPUT_PRODUCER);
++	dma_rmb();
++	while (input->consumer != producer) {
++		struct sinty_input_event *event =
++			&input->ring[input->consumer % SINTY_INPUT_ENTRIES];
++		struct input_dev *dev = NULL;
++
++		if (event->device < SINTY_INPUT_DEVICES)
++			dev = input->devices[event->device];
++		if (dev)
++			input_event(dev, event->type, le16_to_cpu(event->code),
++				    (s32)le32_to_cpu(event->value));
++		input->consumer++;
++	}
++	writel(input->consumer, input->regs + SINTY_INPUT_CONSUMER);
++	return IRQ_HANDLED;
++}
++
++static struct input_dev *sinty_input_allocate(struct pci_dev *pdev,
++					      const char *name, u16 product)
++{
++	struct input_dev *dev = devm_input_allocate_device(&pdev->dev);
++
++	if (!dev)
++		return NULL;
++	dev->name = name;
++	dev->id.bustype = BUS_VIRTUAL;
++	dev->id.vendor = pdev->vendor;
++	dev->id.product = product;
++	dev->id.version = 1;
++	return dev;
++}
++
++static int sinty_input_add_touch(struct pci_dev *pdev,
++				 struct sinty_input *input)
++{
++	u32 slots = readl(input->regs + SINTY_INPUT_SLOTS);
++	struct input_dev *dev;
++	int err;
++
++	dev = sinty_input_allocate(pdev, "Sinty Touchscreen", 1);
++	if (!dev)
++		return -ENOMEM;
++
++	slots = clamp_val(slots, 1, SINTY_INPUT_MAX_SLOTS);
++	input_set_capability(dev, EV_KEY, BTN_TOUCH);
++	input_set_abs_params(dev, ABS_X, 0, SINTY_INPUT_RANGE, 0, 0);
++	input_set_abs_params(dev, ABS_Y, 0, SINTY_INPUT_RANGE, 0, 0);
++	input_set_abs_params(dev, ABS_MT_POSITION_X, 0, SINTY_INPUT_RANGE, 0, 0);
++	input_set_abs_params(dev, ABS_MT_POSITION_Y, 0, SINTY_INPUT_RANGE, 0, 0);
++	err = input_mt_init_slots(dev, slots, INPUT_MT_DIRECT);
++	if (err)
++		return err;
++
++	err = input_register_device(dev);
++	if (err)
++		return err;
++	input->devices[SINTY_INPUT_DEVICE_TOUCH] = dev;
++	return 0;
++}
++
++static int sinty_input_add_keyboard(struct pci_dev *pdev,
++				    struct sinty_input *input)
++{
++	struct input_dev *dev;
++	unsigned int key;
++	int err;
++
++	dev = sinty_input_allocate(pdev, "Sinty Keyboard", 2);
++	if (!dev)
++		return -ENOMEM;
++
++	__set_bit(EV_REP, dev->evbit);
++	for (key = KEY_ESC; key < BTN_MISC; key++)
++		input_set_capability(dev, EV_KEY, key);
++
++	err = input_register_device(dev);
++	if (err)
++		return err;
++	input->devices[SINTY_INPUT_DEVICE_KEYBOARD] = dev;
++	return 0;
++}
++
++static int sinty_input_probe(struct pci_dev *pdev,
++			     const struct pci_device_id *id)
++{
++	struct sinty_input *input;
++	u32 features;
++	int err;
++
++	err = pcim_enable_device(pdev);
++	if (err)
++		return err;
++	pci_set_master(pdev);
++
++	input = devm_kzalloc(&pdev->dev, sizeof(*input), GFP_KERNEL);
++	if (!input)
++		return -ENOMEM;
++
++	input->regs = pcim_iomap_region(pdev, 0, "sinty-input");
++	if (IS_ERR(input->regs))
++		return PTR_ERR(input->regs);
++
++	err = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(64));
++	if (err)
++		return err;
++	input->ring = dmam_alloc_coherent(&pdev->dev,
++					  SINTY_INPUT_ENTRIES * sizeof(*input->ring),
++					  &input->ring_dma, GFP_KERNEL);
++	if (!input->ring)
++		return -ENOMEM;
++
++	features = readl(input->regs + SINTY_INPUT_FEATURES);
++	if (features & SINTY_INPUT_TOUCH) {
++		err = sinty_input_add_touch(pdev, input);
++		if (err)
++			return err;
++	}
++	if (features & SINTY_INPUT_KEYBOARD) {
++		err = sinty_input_add_keyboard(pdev, input);
++		if (err)
++			return err;
++	}
++
++	writel(lower_32_bits(input->ring_dma), input->regs + SINTY_INPUT_RING_LOW);
++	writel(upper_32_bits(input->ring_dma), input->regs + SINTY_INPUT_RING_HIGH);
++	writel(SINTY_INPUT_ENTRIES, input->regs + SINTY_INPUT_RING_SIZE);
++
++	err = devm_request_irq(&pdev->dev, pdev->irq, sinty_input_interrupt,
++			       IRQF_SHARED, "sinty-input", input);
++	if (err)
++		return err;
++
++	pci_set_drvdata(pdev, input);
++	writel(1, input->regs + SINTY_INPUT_CONTROL);
++	return 0;
++}
++
++static void sinty_input_remove(struct pci_dev *pdev)
++{
++	struct sinty_input *input = pci_get_drvdata(pdev);
++
++	writel(0, input->regs + SINTY_INPUT_CONTROL);
++}
++
++static const struct pci_device_id sinty_input_ids[] = {
++	{ PCI_DEVICE(0x5349, 0x0001) },
++	{ }
++};
++MODULE_DEVICE_TABLE(pci, sinty_input_ids);
++
++static struct pci_driver sinty_input_driver = {
++	.name = "sinty-input",
++	.id_table = sinty_input_ids,
++	.probe = sinty_input_probe,
++	.remove = sinty_input_remove,
++};
++module_pci_driver(sinty_input_driver);
++
++MODULE_DESCRIPTION("Sinty microVM input device");
++MODULE_LICENSE("GPL");
