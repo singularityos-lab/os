@@ -1,0 +1,148 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mirkobrombin <brombin94@gmail.com>
+Date: Thu, 3 Dec 2026 20:10:00 +0100
+Subject: [PATCH] fs: keep the init fs state while other threads of PID 1 use it
+
+When PID 1 stops sharing userspace_init_fs, its root and pwd are moved to
+nullfs at once. Threads that PID 1 created with CLONE_FS still resolve
+paths through that state, and from then on every absolute lookup they
+make fails with ENOENT. Android's init does exactly this: its main
+thread calls unshare(CLONE_NEWNS) while the property service thread
+keeps running, and every property check against /sys/fs/selinux fails.
+
+Move the state to nullfs only once the global reference is the last one
+left, either when PID 1 leaves it unused or when its last other user
+exits or unshares.
+---
+ fs/fs_struct.c | 54 ++++++++++++++++++++++++++++++++++++++----------------
+ 1 file changed, 37 insertions(+), 17 deletions(-)
+
+diff --git a/fs/fs_struct.c b/fs/fs_struct.c
+--- a/fs/fs_struct.c
++++ b/fs/fs_struct.c
+@@ -91,21 +91,45 @@
+ 	kmem_cache_free(fs_cachep, fs);
+ }
+ 
++static bool pid1_left_init_fs;
++
++/*
++ * Revert userspace_init_fs to nullfs once only the global reference is
++ * left. PID 1 may have stopped using it while other threads of its
++ * thread-group, which it created with CLONE_FS, still resolve paths
++ * through it. That state is live, not stale, until the last of them
++ * lets go of it.
++ */
++static void release_init_fs(struct fs_struct *fs, int users)
++{
++	might_sleep();
++
++	if (fs != userspace_init_fs || users != 1)
++		return;
++	if (!READ_ONCE(pid1_left_init_fs))
++		return;
++	pr_warn("VFS: Pid 1 stopped sharing filesystem state\n");
++	set_fs_root(userspace_init_fs, &init_fs.root);
++	set_fs_pwd(userspace_init_fs, &init_fs.root);
++}
++
+ void exit_fs(struct task_struct *tsk)
+ {
+ 	struct fs_struct *fs = tsk->real_fs;
+ 
+ 	if (fs) {
+-		int kill;
++		int users;
+ 		task_lock(tsk);
+ 		read_seqlock_excl(&fs->seq);
+ 		tsk->real_fs = NULL;
+ 		tsk->fs = NULL;
+-		kill = !--fs->users;
++		users = --fs->users;
+ 		read_sequnlock_excl(&fs->seq);
+ 		task_unlock(tsk);
+-		if (kill)
++		if (!users)
+ 			free_fs_struct(fs);
++		else
++			release_init_fs(fs, users);
+ 	}
+ }
+ 
+@@ -133,7 +157,7 @@
+ {
+ 	struct fs_struct *fs = current->real_fs;
+ 	struct fs_struct *new_fs = copy_fs_struct(fs);
+-	int kill;
++	int users;
+ 
+ 	if (!new_fs)
+ 		return -ENOMEM;
+@@ -141,14 +165,16 @@
+ 	task_lock(current);
+ 	read_seqlock_excl(&fs->seq);
+ 	VFS_WARN_ON_ONCE(fs != current->fs);
+-	kill = !--fs->users;
++	users = --fs->users;
+ 	current->fs = new_fs;
+ 	current->real_fs = new_fs;
+ 	read_sequnlock_excl(&fs->seq);
+ 	task_unlock(current);
+ 
+-	if (kill)
++	if (!users)
+ 		free_fs_struct(fs);
++	else
++		release_init_fs(fs, users);
+ 
+ 	return 0;
+ }
+@@ -183,23 +209,18 @@
+  * lookups after this point will fail. Every usermodehelper call will
+  * fail. Tough luck but let's be kind and emit a warning to userspace.
+  */
+-static inline void validate_fs_switch(struct fs_struct *old_fs)
++static inline void validate_fs_switch(struct fs_struct *old_fs, int users)
+ {
+-	might_sleep();
+-
+-	if (likely(current->pid != 1))
+-		return;
+ 	/* @old_fs may be dangling but for comparison it's fine */
+-	if (old_fs != userspace_init_fs)
+-		return;
+-	pr_warn("VFS: Pid 1 stopped sharing filesystem state\n");
+-	set_fs_root(userspace_init_fs, &init_fs.root);
+-	set_fs_pwd(userspace_init_fs, &init_fs.root);
++	if (current->pid == 1 && old_fs == userspace_init_fs)
++		WRITE_ONCE(pid1_left_init_fs, true);
++	release_init_fs(old_fs, users);
+ }
+ 
+ struct fs_struct *switch_fs_struct(struct fs_struct *new_fs)
+ {
+ 	struct fs_struct *fs;
++	int users;
+ 
+ 	scoped_guard(task_lock, current) {
+ 		fs = current->fs;
+@@ -207,14 +228,15 @@
+ 		read_seqlock_excl(&fs->seq);
+ 		current->fs = new_fs;
+ 		current->real_fs = new_fs;
+-		if (--fs->users)
++		users = --fs->users;
++		if (users)
+ 			new_fs = NULL;
+ 		else
+ 			new_fs = fs;
+ 		read_sequnlock_excl(&fs->seq);
+ 	}
+ 
+-	validate_fs_switch(fs);
++	validate_fs_switch(fs, users);
+ 	return new_fs;
+ }
+ 
+-- 
+2.47.0
