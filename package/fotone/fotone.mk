@@ -11,7 +11,7 @@ FOTONE_EXTRA_DOWNLOADS = https://wpewebkit.org/releases/wpewebkit-$(FOTONE_ENGIN
 FOTONE_DEPENDENCIES = webkitgtk host-foundation host-patchelf dav1d host-gperf host-python3 host-ruby host-unifdef host-pkgconf \
 	at-spi2-core enchant expat fontconfig freetype gnutls gstreamer1 gst1-plugins-base gst1-plugins-bad \
 	harfbuzz icu jpeg lcms2 libavif libdrm libepoxy libgbm libgcrypt libglib2 libgtk4 libinput libjxl \
-	libpng libsecret libsoup3 libtasn1 libxkbcommon libxml2 libxslt sqlite wayland wayland-protocols \
+	libpng libsecret libsoup3 libtasn1 libxkbcommon libxml2 libxslt nettle sqlite wayland wayland-protocols \
 	webp woff2 $(if $(BR2_PACKAGE_SINTY_MEDIA),sinty-media)
 
 FOTONE_GLIBC = $(firstword $(subst -, ,$(GLIBC_VERSION)))
