@@ -1,11 +1,12 @@
 format foundation.lock/v1
 root atom.firstboot 1.0.0
 target linux
-package linux 0.1.12 sha256:7cf68a43d3420f395cc8b75ef977120b8f0a7ad8c90d97b59da01dd7b095991f registry foundation
-package sysfiles 0.1.0 sha256:2fc120645dc00e619e3397aa3845b853df0b91c47b7c522192127dcd09cb5619 registry foundation
-package texts 0.1.1 sha256:3cebc1d69493743c1d19fa1a140ce146b0eb5de0b97a8310ad63d89e6e8eaf5c registry foundation
+package linux 0.1.48 sha256:846a42f63bad7f616ca014f0ae6982b6533c4b643cebb2b289f2f0b27afbd05f registry foundation
+package sysfiles 0.1.4 sha256:42a8ae093b0347f722a16675e0971a493ee6a2648b5ace4b9e16516883fa171a registry foundation
+package texts 0.1.12 sha256:710e8f7967aab038677ca0b43d8e9c177cdc8e8055352593f8875a2b720a1ee4 registry foundation
 edge atom.firstboot linux
 edge atom.firstboot sysfiles
 edge atom.firstboot texts
+edge linux texts
 edge sysfiles linux
 edge sysfiles texts

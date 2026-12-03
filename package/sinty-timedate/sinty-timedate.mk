@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_TIMEDATE_VERSION = 974e693260555a760d8b4997af0d05ef9115e4ee
+SINTY_TIMEDATE_VERSION = fd7694e0f3467db27a3fc8eeb4fb4b4ebe448d82
 SINTY_TIMEDATE_SITE = $(call github,singularityos-lab,sinty-timedate,$(SINTY_TIMEDATE_VERSION))
 SINTY_TIMEDATE_LICENSE = MIT
 SINTY_TIMEDATE_LICENSE_FILES = LICENSE

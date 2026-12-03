@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_DEVD_VERSION = fd369c890bf2b8cf1f3ca0ad045fec2026f8dacc
+SINTY_DEVD_VERSION = 4c3d271a4582a958341d86d4290a713a8a64d968
 SINTY_DEVD_SITE = $(call github,singularityos-lab,sinty-devd,$(SINTY_DEVD_VERSION))
 SINTY_DEVD_LICENSE = GPL-3.0-only
 SINTY_DEVD_LICENSE_FILES = LICENSE

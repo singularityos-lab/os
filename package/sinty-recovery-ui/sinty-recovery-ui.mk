@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_RECOVERY_UI_VERSION = d1f1a3d0cb1365324b1a311e5d68c0959bce58d2
+SINTY_RECOVERY_UI_VERSION = c8bbdcb61743fbca1147fc4f20e0bda401ea7755
 SINTY_RECOVERY_UI_SITE = https://github.com/singularityos-lab/sinty-recovery.git
 SINTY_RECOVERY_UI_SITE_METHOD = git
 SINTY_RECOVERY_UI_LICENSE = GPL-3.0-only
