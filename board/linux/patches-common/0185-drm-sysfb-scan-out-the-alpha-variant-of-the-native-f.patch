@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mirkobrombin <brombin94@gmail.com>
+Date: Thu, 3 Dec 2026 18:00:00 +0100
+Subject: [PATCH] drm/sysfb: scan out the alpha variant of the native format
+
+The primary plane of a system framebuffer is opaque, yet userspace that
+renders with an alpha channel, such as Android, cannot attach its
+buffers: AddFB2 fails with EINVAL because only the non-alpha formats are
+listed. List the alpha variant after each native and emulated format and
+blit it like its non-alpha twin.
+---
+ drivers/gpu/drm/sysfb/drm_sysfb_helper.h  |  2 +-
+ drivers/gpu/drm/sysfb/drm_sysfb_modeset.c | 70 ++++++++++++++++++++++-
+ 2 files changed, 70 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/sysfb/drm_sysfb_helper.h b/drivers/gpu/drm/sysfb/drm_sysfb_helper.h
+index 547f232..4a6712a 100644
+--- a/drivers/gpu/drm/sysfb/drm_sysfb_helper.h
++++ b/drivers/gpu/drm/sysfb/drm_sysfb_helper.h
+@@ -120,7 +120,7 @@ int drm_sysfb_plane_helper_get_scanout_buffer(struct drm_plane *plane,
+ 					      struct drm_scanout_buffer *sb);
+ 
+ #define DRM_SYSFB_PLANE_NFORMATS(_num_native) \
+-	((_num_native) + 1)
++	(2 * ((_num_native) + 1))
+ 
+ #define DRM_SYSFB_PLANE_FORMAT_MODIFIERS \
+ 	DRM_FORMAT_MOD_LINEAR, \
+diff --git a/drivers/gpu/drm/sysfb/drm_sysfb_modeset.c b/drivers/gpu/drm/sysfb/drm_sysfb_modeset.c
+index d2de29c..6443e48 100644
+--- a/drivers/gpu/drm/sysfb/drm_sysfb_modeset.c
++++ b/drivers/gpu/drm/sysfb/drm_sysfb_modeset.c
+@@ -79,6 +79,38 @@ static u32 to_nonalpha_fourcc(u32 fourcc)
+ 	return fourcc;
+ }
+ 
++static u32 to_alpha_fourcc(u32 fourcc)
++{
++	switch (fourcc) {
++	case DRM_FORMAT_XRGB1555:
++		return DRM_FORMAT_ARGB1555;
++	case DRM_FORMAT_XBGR1555:
++		return DRM_FORMAT_ABGR1555;
++	case DRM_FORMAT_RGBX5551:
++		return DRM_FORMAT_RGBA5551;
++	case DRM_FORMAT_BGRX5551:
++		return DRM_FORMAT_BGRA5551;
++	case DRM_FORMAT_XRGB8888:
++		return DRM_FORMAT_ARGB8888;
++	case DRM_FORMAT_XBGR8888:
++		return DRM_FORMAT_ABGR8888;
++	case DRM_FORMAT_RGBX8888:
++		return DRM_FORMAT_RGBA8888;
++	case DRM_FORMAT_BGRX8888:
++		return DRM_FORMAT_BGRA8888;
++	case DRM_FORMAT_XRGB2101010:
++		return DRM_FORMAT_ARGB2101010;
++	case DRM_FORMAT_XBGR2101010:
++		return DRM_FORMAT_ABGR2101010;
++	case DRM_FORMAT_RGBX1010102:
++		return DRM_FORMAT_RGBA1010102;
++	case DRM_FORMAT_BGRX1010102:
++		return DRM_FORMAT_BGRA1010102;
++	}
++
++	return fourcc;
++}
++
+ static bool is_listed_fourcc(const u32 *fourccs, size_t nfourccs, u32 fourcc)
+ {
+ 	const u32 *fourccs_end = fourccs + nfourccs;
+@@ -109,7 +141,8 @@ static bool is_listed_fourcc(const u32 *fourccs, size_t nfourccs, u32 fourcc)
+  * drm_universal_plane_init() et al. Native formats will go before
+  * emulated formats. Native formats with alpha channel will be replaced
+  * by equal formats without alpha channel, as primary planes usually
+- * don't support alpha. Other heuristics might be applied to optimize
++ * don't support alpha. Each format is followed by its alpha variant, which
++ * scans out with the alpha channel ignored. Other heuristics might be applied to optimize
+  * the sorting order. Formats near the beginning of the list are usually
+  * preferred over formats near the end of the list.
+  *
+@@ -160,6 +193,29 @@ size_t drm_sysfb_build_fourcc_list(struct drm_device *dev,
+ 		++fourccs;
+ 	}
+ 
++	/*
++	 * The primary plane is opaque, so a format with an alpha channel
++	 * scans out like its non-alpha twin. Offer the alpha variants of
++	 * the native formats next; userspace that renders with alpha, such
++	 * as Android, can then hand over its buffers without a conversion.
++	 */
++
++	for (i = 0; i < native_nfourccs; ++i) {
++		u32 fourcc = to_alpha_fourcc(to_nonalpha_fourcc(native_fourccs[i]));
++
++		if (is_listed_fourcc(fourccs_out, fourccs - fourccs_out, fourcc))
++			continue;
++		if (fourccs == fourccs_end) {
++			drm_warn(dev, "Ignoring native alpha format %p4cc\n", &fourcc);
++			continue;
++		}
++
++		drm_dbg_kms(dev, "adding native alpha format %p4cc\n", &fourcc);
++
++		*fourccs = fourcc;
++		++fourccs;
++	}
++
+ 	/*
+ 	 * The extra formats, emulated by the driver, go second.
+ 	 */
+@@ -178,6 +234,16 @@ size_t drm_sysfb_build_fourcc_list(struct drm_device *dev,
+ 
+ 		*fourccs = fourcc;
+ 		++fourccs;
++
++		fourcc = to_alpha_fourcc(fourcc);
++		if (is_listed_fourcc(fourccs_out, fourccs - fourccs_out, fourcc) ||
++		    fourccs == fourccs_end)
++			continue;
++
++		drm_dbg_kms(dev, "adding emulated alpha format %p4cc\n", &fourcc);
++
++		*fourccs = fourcc;
++		++fourccs;
+ 	}
+ 
+ 	return fourccs - fourccs_out;
+@@ -200,6 +266,8 @@ static void drm_sysfb_memcpy(struct iosys_map *dst, const unsigned int *dst_pitc
+ 
+ static drm_sysfb_blit_func drm_sysfb_get_blit_func(u32 dst_format, u32 src_format)
+ {
++	src_format = to_nonalpha_fourcc(src_format);
++
+ 	if (src_format == dst_format) {
+ 		return drm_sysfb_memcpy;
+ 	} else if (src_format == DRM_FORMAT_XRGB8888) {
+-- 
+2.53.0
+
