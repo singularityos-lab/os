@@ -172,7 +172,7 @@ if [ -z "${SINTY_INIT_BIN:-}" ] || [ ! -x "${SINTY_INIT_BIN}" ]; then
             FOUNDATION_BUILD_CACHE="${REPO_DIR}/${BUILD_DIR}/foundation-initramfs" \
             CC="${FOUNDATION_HOST}/bin/${CROSS_PREFIX}gcc" \
             STRIP="${FOUNDATION_HOST}/bin/${CROSS_PREFIX}strip" \
-            "${FOUNDATION_HOST}/bin/foundation-target-build" --static \
+            sh "${REPO_DIR}/package/foundation/foundation-target-build" --static \
             -o "${REPO_DIR}/artifacts/sinty-initramfs" )
     SINTY_INIT_BIN="${REPO_DIR}/artifacts/sinty-initramfs"
 fi
