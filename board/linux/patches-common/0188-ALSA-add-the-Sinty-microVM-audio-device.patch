@@ -1,0 +1,284 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mirkobrombin <brombin94@gmail.com>
+Date: Thu, 3 Dec 2026 23:00:00 +0100
+Subject: [PATCH] ALSA: add the Sinty microVM audio device
+
+A Sinty microVM plays and records sound through one PCI device that
+works the same on every architecture. It has a playback and a capture
+stream of 16-bit stereo samples at 48 kHz; each walks a ring the driver
+places in guest memory a period at a time and raises the interrupt at
+the end of every period.
+---
+diff --git a/sound/pci/Kconfig b/sound/pci/Kconfig
+--- a/sound/pci/Kconfig
++++ b/sound/pci/Kconfig
+@@ -933,4 +933,14 @@
+ 	  To compile this driver as a module, choose M here: the module
+ 	  will be called snd-ymfpci.
+ 
++config SND_SINTY_AUDIO
++	tristate "Sinty microVM audio device"
++	select SND_PCM
++	help
++	  Say Y here to play and record sound through the audio device of a
++	  Sinty microVM.
++
++	  To compile this driver as a module, choose M here: the module
++	  will be called snd-sinty-audio.
++
+ endif	# SND_PCI
+diff --git a/sound/pci/Makefile b/sound/pci/Makefile
+--- a/sound/pci/Makefile
++++ b/sound/pci/Makefile
+@@ -80,3 +80,5 @@
+ 	trident/ \
+ 	ymfpci/ \
+ 	vx222/
++snd-sinty-audio-y := sinty-audio.o
++obj-$(CONFIG_SND_SINTY_AUDIO) += snd-sinty-audio.o
+diff --git a/sound/pci/sinty-audio.c b/sound/pci/sinty-audio.c
+new file mode 100644
+--- /dev/null
++++ b/sound/pci/sinty-audio.c
+@@ -0,0 +1,241 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Sinty microVM audio device
++ *
++ * One PCI function with a playback and a capture stream of 16-bit stereo
++ * samples at 48 kHz. Each stream works on a ring the driver places in
++ * guest memory: the device reads or fills it a period at a time, reports
++ * how far it got and raises its interrupt at the end of each period.
++ */
++
++#include <linux/module.h>
++#include <linux/pci.h>
++#include <linux/interrupt.h>
++#include <linux/io.h>
++#include <sound/core.h>
++#include <sound/initval.h>
++#include <sound/pcm.h>
++
++#define SINTY_AUDIO_VERSION	0x00
++#define SINTY_AUDIO_FEATURES	0x04
++#define SINTY_AUDIO_STATUS	0x08
++#define SINTY_AUDIO_STREAM(n)	(0x40 + (n) * 0x40)
++
++#define SINTY_STREAM_RING_LOW	0x00
++#define SINTY_STREAM_RING_HIGH	0x04
++#define SINTY_STREAM_RING_BYTES	0x08
++#define SINTY_STREAM_PERIOD	0x0c
++#define SINTY_STREAM_CONTROL	0x10
++#define SINTY_STREAM_POSITION	0x14
++
++#define SINTY_AUDIO_PLAYBACK	BIT(0)
++#define SINTY_AUDIO_CAPTURE	BIT(1)
++
++struct sinty_audio {
++	struct pci_dev *pdev;
++	void __iomem *regs;
++	struct snd_card *card;
++	struct snd_pcm *pcm;
++	struct snd_pcm_substream *substreams[2];
++	spinlock_t lock;
++};
++
++static const struct snd_pcm_hardware sinty_audio_hardware = {
++	.info = SNDRV_PCM_INFO_MMAP | SNDRV_PCM_INFO_MMAP_VALID |
++		SNDRV_PCM_INFO_INTERLEAVED | SNDRV_PCM_INFO_BLOCK_TRANSFER,
++	.formats = SNDRV_PCM_FMTBIT_S16_LE,
++	.rates = SNDRV_PCM_RATE_48000,
++	.rate_min = 48000,
++	.rate_max = 48000,
++	.channels_min = 2,
++	.channels_max = 2,
++	.buffer_bytes_max = 256 * 1024,
++	.period_bytes_min = 256,
++	.period_bytes_max = 64 * 1024,
++	.periods_min = 2,
++	.periods_max = 64,
++};
++
++static void __iomem *sinty_stream(struct sinty_audio *audio, int stream)
++{
++	return audio->regs + SINTY_AUDIO_STREAM(stream);
++}
++
++static int sinty_audio_open(struct snd_pcm_substream *substream)
++{
++	struct sinty_audio *audio = snd_pcm_substream_chip(substream);
++	unsigned long flags;
++
++	substream->runtime->hw = sinty_audio_hardware;
++	spin_lock_irqsave(&audio->lock, flags);
++	audio->substreams[substream->stream] = substream;
++	spin_unlock_irqrestore(&audio->lock, flags);
++	return snd_pcm_hw_constraint_integer(substream->runtime,
++					     SNDRV_PCM_HW_PARAM_PERIODS);
++}
++
++static int sinty_audio_close(struct snd_pcm_substream *substream)
++{
++	struct sinty_audio *audio = snd_pcm_substream_chip(substream);
++	unsigned long flags;
++
++	spin_lock_irqsave(&audio->lock, flags);
++	audio->substreams[substream->stream] = NULL;
++	spin_unlock_irqrestore(&audio->lock, flags);
++	return 0;
++}
++
++static int sinty_audio_prepare(struct snd_pcm_substream *substream)
++{
++	struct sinty_audio *audio = snd_pcm_substream_chip(substream);
++	struct snd_pcm_runtime *runtime = substream->runtime;
++	void __iomem *stream = sinty_stream(audio, substream->stream);
++
++	iowrite32(0, stream + SINTY_STREAM_CONTROL);
++	iowrite32(lower_32_bits(runtime->dma_addr), stream + SINTY_STREAM_RING_LOW);
++	iowrite32(upper_32_bits(runtime->dma_addr), stream + SINTY_STREAM_RING_HIGH);
++	iowrite32(snd_pcm_lib_buffer_bytes(substream), stream + SINTY_STREAM_RING_BYTES);
++	iowrite32(snd_pcm_lib_period_bytes(substream), stream + SINTY_STREAM_PERIOD);
++	return 0;
++}
++
++static int sinty_audio_trigger(struct snd_pcm_substream *substream, int command)
++{
++	struct sinty_audio *audio = snd_pcm_substream_chip(substream);
++	void __iomem *stream = sinty_stream(audio, substream->stream);
++
++	switch (command) {
++	case SNDRV_PCM_TRIGGER_START:
++	case SNDRV_PCM_TRIGGER_RESUME:
++	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
++		iowrite32(1, stream + SINTY_STREAM_CONTROL);
++		return 0;
++	case SNDRV_PCM_TRIGGER_STOP:
++	case SNDRV_PCM_TRIGGER_SUSPEND:
++	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
++		iowrite32(0, stream + SINTY_STREAM_CONTROL);
++		return 0;
++	}
++	return -EINVAL;
++}
++
++static snd_pcm_uframes_t sinty_audio_pointer(struct snd_pcm_substream *substream)
++{
++	struct sinty_audio *audio = snd_pcm_substream_chip(substream);
++	u32 position = ioread32(sinty_stream(audio, substream->stream) +
++				SINTY_STREAM_POSITION);
++
++	return bytes_to_frames(substream->runtime, position) %
++	       substream->runtime->buffer_size;
++}
++
++static const struct snd_pcm_ops sinty_audio_ops = {
++	.open = sinty_audio_open,
++	.close = sinty_audio_close,
++	.prepare = sinty_audio_prepare,
++	.trigger = sinty_audio_trigger,
++	.pointer = sinty_audio_pointer,
++};
++
++static irqreturn_t sinty_audio_interrupt(int irq, void *data)
++{
++	struct sinty_audio *audio = data;
++	struct snd_pcm_substream *elapsed[2] = { NULL, NULL };
++	u32 status = ioread32(audio->regs + SINTY_AUDIO_STATUS);
++	int stream;
++
++	if (!status)
++		return IRQ_NONE;
++	spin_lock(&audio->lock);
++	for (stream = 0; stream < 2; stream++)
++		if (status & BIT(stream))
++			elapsed[stream] = audio->substreams[stream];
++	spin_unlock(&audio->lock);
++	for (stream = 0; stream < 2; stream++)
++		if (elapsed[stream])
++			snd_pcm_period_elapsed(elapsed[stream]);
++	return IRQ_HANDLED;
++}
++
++static int sinty_audio_probe(struct pci_dev *pdev, const struct pci_device_id *id)
++{
++	struct sinty_audio *audio;
++	struct snd_card *card;
++	u32 features;
++	int ret;
++
++	ret = pcim_enable_device(pdev);
++	if (ret)
++		return ret;
++	pci_set_master(pdev);
++	ret = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(64));
++	if (ret)
++		return ret;
++
++	ret = snd_devm_card_new(&pdev->dev, SNDRV_DEFAULT_IDX1, SNDRV_DEFAULT_STR1,
++				THIS_MODULE, sizeof(*audio), &card);
++	if (ret)
++		return ret;
++	audio = card->private_data;
++	audio->pdev = pdev;
++	audio->card = card;
++	spin_lock_init(&audio->lock);
++	audio->regs = pcim_iomap_region(pdev, 0, "sinty-audio");
++	if (IS_ERR(audio->regs))
++		return PTR_ERR(audio->regs);
++
++	features = ioread32(audio->regs + SINTY_AUDIO_FEATURES);
++	ret = snd_pcm_new(card, "Sinty Audio", 0,
++			  features & SINTY_AUDIO_PLAYBACK ? 1 : 0,
++			  features & SINTY_AUDIO_CAPTURE ? 1 : 0, &audio->pcm);
++	if (ret)
++		return ret;
++	audio->pcm->private_data = audio;
++	strscpy(audio->pcm->name, "Sinty Audio");
++	if (features & SINTY_AUDIO_PLAYBACK)
++		snd_pcm_set_ops(audio->pcm, SNDRV_PCM_STREAM_PLAYBACK, &sinty_audio_ops);
++	if (features & SINTY_AUDIO_CAPTURE)
++		snd_pcm_set_ops(audio->pcm, SNDRV_PCM_STREAM_CAPTURE, &sinty_audio_ops);
++	snd_pcm_set_managed_buffer_all(audio->pcm, SNDRV_DMA_TYPE_DEV, &pdev->dev,
++				       64 * 1024, sinty_audio_hardware.buffer_bytes_max);
++
++	ret = devm_request_irq(&pdev->dev, pdev->irq, sinty_audio_interrupt,
++			       IRQF_SHARED, "sinty-audio", audio);
++	if (ret)
++		return ret;
++
++	strscpy(card->driver, "SintyAudio");
++	strscpy(card->shortname, "Sinty Audio");
++	snprintf(card->longname, sizeof(card->longname), "Sinty Audio at %s irq %d",
++		 pci_name(pdev), pdev->irq);
++	ret = snd_card_register(card);
++	if (ret)
++		return ret;
++	pci_set_drvdata(pdev, audio);
++	return 0;
++}
++
++static void sinty_audio_remove(struct pci_dev *pdev)
++{
++	struct sinty_audio *audio = pci_get_drvdata(pdev);
++
++	iowrite32(0, sinty_stream(audio, 0) + SINTY_STREAM_CONTROL);
++	iowrite32(0, sinty_stream(audio, 1) + SINTY_STREAM_CONTROL);
++}
++
++static const struct pci_device_id sinty_audio_ids[] = {
++	{ PCI_DEVICE(0x5349, 0x0002) },
++	{ }
++};
++MODULE_DEVICE_TABLE(pci, sinty_audio_ids);
++
++static struct pci_driver sinty_audio_driver = {
++	.name = "sinty-audio",
++	.id_table = sinty_audio_ids,
++	.probe = sinty_audio_probe,
++	.remove = sinty_audio_remove,
++};
++module_pci_driver(sinty_audio_driver);
++
++MODULE_DESCRIPTION("Sinty microVM audio device");
++MODULE_LICENSE("GPL");
