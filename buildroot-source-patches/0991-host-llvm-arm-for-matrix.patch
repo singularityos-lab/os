@@ -1,0 +1,9 @@
+--- a/package/llvm-project/llvm/llvm.mk
++++ b/package/llvm-project/llvm/llvm.mk
+@@ -66,3 +66,5 @@
+ endif
+-HOST_LLVM_CONF_OPTS += -DLLVM_TARGETS_TO_BUILD="$(subst $(space),;,$(LLVM_TARGETS_TO_BUILD))"
++# The UNO Q firmware is Thumb even when the OS target is not ARM.
++HOST_LLVM_TARGETS_TO_BUILD = $(sort $(LLVM_TARGETS_TO_BUILD) $(if $(BR2_PACKAGE_SINTY_MATRIX),ARM))
++HOST_LLVM_CONF_OPTS += -DLLVM_TARGETS_TO_BUILD="$(subst $(space),;,$(HOST_LLVM_TARGETS_TO_BUILD))"
+ LLVM_CONF_OPTS += -DLLVM_TARGETS_TO_BUILD="$(subst $(space),;,$(LLVM_TARGETS_TO_BUILD))"
