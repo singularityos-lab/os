@@ -4,24 +4,26 @@
 #
 ################################################################################
 
-SINTY_MATRIX_VERSION = 6efe7acdbfe62f484d78b14c0c4b2f92b4655e3c
+SINTY_MATRIX_VERSION = 8b8ebb4f8ccc86b41be6b64f7c8271e18c8e5a72
 SINTY_MATRIX_SITE = $(call github,singularityos-lab,sinty-matrix,$(SINTY_MATRIX_VERSION))
 SINTY_MATRIX_LICENSE = GPL-3.0-only
 SINTY_MATRIX_LICENSE_FILES = LICENSE
-SINTY_MATRIX_CPU = $(if $(BR2_x86_64),x86_64_v2,baseline)
+SINTY_MATRIX_DEPENDENCIES = host-foundation host-clang host-llvm host-lld
+SINTY_MATRIX_CFLAGS = $(TARGET_CFLAGS) $(if $(BR2_x86_64),-march=x86-64-v2)
 
 define SINTY_MATRIX_BUILD_CMDS
-	cd $(@D) && $(TARGET_MAKE_ENV) zig build -Doptimize=ReleaseSafe \
-		-Dtarget=$(BR2_ARCH)-linux-musl \
-		-Dcpu=$(SINTY_MATRIX_CPU) \
-		-Dstrip=true \
-		--prefix $(@D)/out
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) BUILD_DIR=$(@D)/out \
+		FOUNDATION=$(HOST_FOUNDATION_SDK)/bin/foundationc \
+		FOUNDATION_SELFHOST=$(HOST_FOUNDATION_SDK)/bin/foundationc-selfhost \
+		CLANG=$(HOST_DIR)/bin/clang.br_real OBJCOPY=$(HOST_DIR)/bin/llvm-objcopy \
+		CC="$(TARGET_CC)" AR="$(TARGET_AR)" \
+		CFLAGS="$(SINTY_MATRIX_CFLAGS)" LDFLAGS="$(TARGET_LDFLAGS) -s"
 endef
 
 define SINTY_MATRIX_INSTALL_TARGET_CMDS
-	$(INSTALL) -D -m 0755 $(@D)/out/libexec/sinty-matrixd $(TARGET_DIR)/usr/libexec/sinty-matrixd
-	$(INSTALL) -D -m 0755 $(@D)/out/bin/sinty-matrixctl $(TARGET_DIR)/usr/bin/sinty-matrixctl
-	$(INSTALL) -D -m 0644 $(@D)/out/share/sinty-matrix/uno-q.bin $(TARGET_DIR)/usr/share/sinty-matrix/uno-q.bin
+	$(INSTALL) -D -m 0755 $(@D)/out/sinty-matrixd $(TARGET_DIR)/usr/libexec/sinty-matrixd
+	$(INSTALL) -D -m 0755 $(@D)/out/sinty-matrixctl $(TARGET_DIR)/usr/bin/sinty-matrixctl
+	$(INSTALL) -D -m 0644 $(@D)/out/uno-q.bin $(TARGET_DIR)/usr/share/sinty-matrix/uno-q.bin
 	$(INSTALL) -D -m 0644 $(@D)/data/devices/arduino,imola.conf $(TARGET_DIR)/usr/share/sinty-matrix/devices/arduino,imola.conf
 	$(INSTALL) -D -m 0644 $(@D)/data/sinty-matrixd.service $(TARGET_DIR)/usr/lib/systemd/system/sinty-matrixd.service
 	mkdir -p $(TARGET_DIR)/usr/lib/systemd/system/graphical.target.wants

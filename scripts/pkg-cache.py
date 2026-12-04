@@ -28,7 +28,7 @@ def make_vars(build_dir, names):
     for n in names:
         u = n.upper().replace("-", "_")
         wanted += [u + "_DIR", u + "_PKGDIR", u + "_VERSION"]
-    wanted += list(LISTS.values()) + ["BR2_VERSION"]
+    wanted += list(LISTS.values()) + ["BR2_VERSION", "HOST_LLVM_TARGETS_TO_BUILD"]
     out = subprocess.run(["make", "-s", "-C", os.path.join(REPO_DIR, "buildroot-src"), "O=" + build_dir,
                           "BR2_EXTERNAL=" + REPO_DIR, "printvars", "VARS=" + " ".join(wanted), "QUOTED_VARS=YES"],
                          capture_output=True, text=True, check=True).stdout
@@ -44,6 +44,8 @@ def package_key(name, vals, config_lines, arch):
     u = name.upper().replace("-", "_")
     h = hashlib.sha256()
     h.update(("%s\n%s\n%s\n" % (vals.get("BR2_VERSION", ""), arch, os.path.basename(vals[u + "_DIR"]))).encode())
+    if name in ("host-llvm", "host-clang", "host-lld"):
+        h.update(vals.get("HOST_LLVM_TARGETS_TO_BUILD", "").encode())
     pkgdir = vals.get(u + "_PKGDIR", "")
     if pkgdir and os.path.isdir(pkgdir):
         for root, dirs, files in sorted(os.walk(pkgdir)):

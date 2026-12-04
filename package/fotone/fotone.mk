@@ -8,16 +8,18 @@ FOTONE_SITE = $(call github,singularityos-lab,fotone,$(FOTONE_VERSION))
 FOTONE_LICENSE = LGPL-2.1+, BSD-2-Clause
 FOTONE_LICENSE_FILES = LICENSE
 FOTONE_EXTRA_DOWNLOADS = https://wpewebkit.org/releases/wpewebkit-$(FOTONE_ENGINE_VERSION).tar.xz
-FOTONE_DEPENDENCIES = webkitgtk host-patchelf dav1d host-gperf host-python3 host-ruby host-unifdef host-pkgconf \
+FOTONE_DEPENDENCIES = webkitgtk host-foundation host-patchelf dav1d host-gperf host-python3 host-ruby host-unifdef host-pkgconf \
 	at-spi2-core enchant expat fontconfig freetype gnutls gstreamer1 gst1-plugins-base gst1-plugins-bad \
 	harfbuzz icu jpeg lcms2 libavif libdrm libepoxy libgbm libgcrypt libglib2 libgtk4 libinput libjxl \
-	libpng libsecret libsoup3 libtasn1 libxkbcommon libxml2 libxslt sqlite wayland wayland-protocols \
+	libpng libsecret libsoup3 libtasn1 libxkbcommon libxml2 libxslt nettle sqlite wayland wayland-protocols \
 	webp woff2 $(if $(BR2_PACKAGE_SINTY_MEDIA),sinty-media)
 
 FOTONE_GLIBC = $(firstword $(subst -, ,$(GLIBC_VERSION)))
 
 FOTONE_ZIG_OPTS = \
 	-Doptimize=ReleaseSafe \
+	-Dfoundation=$(HOST_FOUNDATION_SDK)/bin/foundationc-selfhost \
+	'-Dfoundation-clang=$(FOTONE_PKGDIR)/fotone-clang $(HOST_DIR)/bin/clang.br_real $(HOST_DIR)/bin/$(GNU_TARGET_NAME)-ld' \
 	-Dtarget=$(call qstrip,$(BR2_ARCH))-linux-gnu$(if $(FOTONE_GLIBC),.$(FOTONE_GLIBC)) \
 	-Dcpu=baseline \
 	-Dsysroot=$(STAGING_DIR) \

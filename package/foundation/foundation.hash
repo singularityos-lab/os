@@ -1,3 +1,3 @@
 # From the .sha256 files published with the release
-sha256  d10cda9f6abc21fd6a06b3a8f677cc6dc1d9207803ac73c5efdad0227cc63b74  foundation-1.1.0-linux-x86_64.tar.gz
-sha256  b8497f345dd1b06a44027e188f2e19f0f4eba3964269afe88c8afec868c62e7e  foundation-1.1.0-linux-aarch64.tar.gz
+sha256  fe0574873ec5bdb0bb353bf86580696413a6c7428cddec0b008d187b8c452f52  foundation-1.2.0-linux-x86_64.tar.gz
+sha256  32a4521c453ae0f7e42e7e543518a48ffeeef63c1a35e0cfcaa62ed11b0dc8f5  foundation-1.2.0-linux-aarch64.tar.gz
