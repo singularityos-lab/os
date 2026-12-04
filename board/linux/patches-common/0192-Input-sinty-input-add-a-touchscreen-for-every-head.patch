@@ -1,0 +1,117 @@
+From: mirkobrombin <brombin94@gmail.com>
+Subject: [PATCH] Input: sinty-input: add a touchscreen for every display head
+
+---
+diff -ruN a/drivers/input/misc/sinty-input.c b/drivers/input/misc/sinty-input.c
+--- a/drivers/input/misc/sinty-input.c	2026-12-04 18:38:12.116008767 +0000
++++ b/drivers/input/misc/sinty-input.c	2026-12-04 18:38:12.424017289 +0000
+@@ -1,9 +1,11 @@
+ // SPDX-License-Identifier: GPL-2.0
+ /*
+- * Sinty input device: the touchscreen and keyboard of a Sinty
++ * Sinty input device: the touchscreens and keyboard of a Sinty
+  * microVM. The device writes Linux input events into a ring in guest
+  * memory and raises its interrupt; each entry names the input device it
+- * belongs to.
++ * belongs to. Every head of the Sinty display has a touchscreen of its
++ * own, located at sinty-input/head<n> so userspace can bind it to the
++ * display of that head.
+  */
+ 
+ #include <linux/dma-mapping.h>
+@@ -22,18 +24,25 @@
+ #define SINTY_INPUT_CONSUMER	0x1c
+ #define SINTY_INPUT_STATUS	0x20
+ #define SINTY_INPUT_SLOTS	0x24
++#define SINTY_INPUT_HEADS	0x28
+ 
+ #define SINTY_INPUT_TOUCH	BIT(0)
+ #define SINTY_INPUT_KEYBOARD	BIT(1)
++#define SINTY_INPUT_HEAD_TOUCH	BIT(2)
+ 
+ #define SINTY_INPUT_ENTRIES	1024
+ #define SINTY_INPUT_MAX_SLOTS	16
+ #define SINTY_INPUT_RANGE	65535
++#define SINTY_INPUT_MAX_HEADS	8
+ 
++/*
++ * Device 0 is the touchscreen of head 0, 1 the keyboard and 1 + n the
++ * touchscreen of head n.
++ */
+ enum {
+ 	SINTY_INPUT_DEVICE_TOUCH,
+ 	SINTY_INPUT_DEVICE_KEYBOARD,
+-	SINTY_INPUT_DEVICES,
++	SINTY_INPUT_DEVICES = SINTY_INPUT_MAX_HEADS + 1,
+ };
+ 
+ struct sinty_input_event {
+@@ -49,6 +58,7 @@
+ 	dma_addr_t ring_dma;
+ 	u32 consumer;
+ 	struct input_dev *devices[SINTY_INPUT_DEVICES];
++	char phys[SINTY_INPUT_MAX_HEADS][32];
+ };
+ 
+ static irqreturn_t sinty_input_interrupt(int irq, void *data)
+@@ -93,15 +103,26 @@
+ }
+ 
+ static int sinty_input_add_touch(struct pci_dev *pdev,
+-				 struct sinty_input *input)
++				 struct sinty_input *input, unsigned int head)
+ {
+ 	u32 slots = readl(input->regs + SINTY_INPUT_SLOTS);
++	unsigned int index = head ? SINTY_INPUT_DEVICE_KEYBOARD + head :
++				    SINTY_INPUT_DEVICE_TOUCH;
++	const char *name = "Sinty Touchscreen";
+ 	struct input_dev *dev;
+ 	int err;
+ 
+-	dev = sinty_input_allocate(pdev, "Sinty Touchscreen", 1);
++	if (head)
++		name = devm_kasprintf(&pdev->dev, GFP_KERNEL,
++				      "Sinty Touchscreen %u", head);
++	if (!name)
++		return -ENOMEM;
++	dev = sinty_input_allocate(pdev, name, 1);
+ 	if (!dev)
+ 		return -ENOMEM;
++	snprintf(input->phys[head], sizeof(input->phys[head]),
++		 "sinty-input/head%u", head);
++	dev->phys = input->phys[head];
+ 
+ 	slots = clamp_val(slots, 1, SINTY_INPUT_MAX_SLOTS);
+ 	input_set_capability(dev, EV_KEY, BTN_TOUCH);
+@@ -116,7 +137,7 @@
+ 	err = input_register_device(dev);
+ 	if (err)
+ 		return err;
+-	input->devices[SINTY_INPUT_DEVICE_TOUCH] = dev;
++	input->devices[index] = dev;
+ 	return 0;
+ }
+ 
+@@ -146,6 +167,8 @@
+ 			     const struct pci_device_id *id)
+ {
+ 	struct sinty_input *input;
++	unsigned int heads = 1;
++	unsigned int head;
+ 	u32 features;
+ 	int err;
+ 
+@@ -172,8 +195,11 @@
+ 		return -ENOMEM;
+ 
+ 	features = readl(input->regs + SINTY_INPUT_FEATURES);
+-	if (features & SINTY_INPUT_TOUCH) {
+-		err = sinty_input_add_touch(pdev, input);
++	if (features & SINTY_INPUT_HEAD_TOUCH)
++		heads = clamp_val(readl(input->regs + SINTY_INPUT_HEADS), 1,
++				  SINTY_INPUT_MAX_HEADS);
++	for (head = 0; head < heads && (features & SINTY_INPUT_TOUCH); head++) {
++		err = sinty_input_add_touch(pdev, input, head);
+ 		if (err)
+ 			return err;
+ 	}

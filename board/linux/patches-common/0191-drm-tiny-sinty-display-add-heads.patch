@@ -1,0 +1,388 @@
+From: mirkobrombin <brombin94@gmail.com>
+Subject: [PATCH] drm/tiny: sinty-display: add heads plugged in by the monitor
+
+---
+diff -ruN a/drivers/gpu/drm/tiny/sinty-display.c b/drivers/gpu/drm/tiny/sinty-display.c
+--- a/drivers/gpu/drm/tiny/sinty-display.c	2026-12-04 16:30:58.608305866 +0000
++++ b/drivers/gpu/drm/tiny/sinty-display.c	2026-12-04 18:24:51.356502819 +0000
+@@ -65,20 +65,31 @@
+ #define REG_IN_ENTRIES 100
+ #define REG_IN_HEAD 104
+ #define REG_IN_TAIL 108
++#define REG_HEADS 112
++#define REG_HEAD_PICK 116
++#define REG_HEAD_WIDTH 120
++#define REG_HEAD_HEIGHT 124
++#define REG_HEAD_STATE 128
+ 
+ #define FEATURE_TASKS BIT(1)
++#define FEATURE_HEADS BIT(2)
+ 
+ #define STATUS_SHOWN BIT(0)
+ #define STATUS_RESIZED BIT(1)
+ #define STATUS_BLANK BIT(2)
+ #define STATUS_TASKS BIT(3)
++#define STATUS_HEADS BIT(4)
++
++#define HEAD_PLUGGED BIT(0)
+ 
+ #define CMD_SET 1
+ #define CMD_CLEAR 2
+ #define CMD_COMMIT 3
+ 
+ #define RING_ENTRIES 256
+-#define MAX_PLANES 16
++#define MAX_PLANES 32
++#define PLANES_PER_HEAD 4
++#define MAX_HEADS 8
+ #define TASK_ENTRIES 64
+ 
+ struct sinty_command {
+@@ -95,7 +106,8 @@
+ 	__le64 list;
+ 	__le32 offset;
+ 	__le32 sequence;
+-	__le64 reserved;
++	__le32 head;
++	__le32 reserved;
+ };
+ 
+ static_assert(sizeof(struct sinty_command) == 64);
+@@ -127,6 +139,20 @@
+ 	u32 pages;
+ };
+ 
++/*
++ * One output of the display: head 0 is the screen, the others are
++ * displays the monitor plugs in and out, each shown in a window of its
++ * own on the host.
++ */
++struct sinty_head {
++	struct drm_crtc crtc;
++	struct drm_encoder encoder;
++	struct drm_connector connector;
++	u32 width;
++	u32 height;
++	bool plugged;
++};
++
+ struct sinty_display {
+ 	struct drm_device drm;
+ 	struct pci_dev *pdev;
+@@ -148,9 +174,10 @@
+ 	dma_addr_t inbox_address;
+ 	u32 in_tail;
+ 	struct drm_file *listener;
+-	struct drm_crtc crtc;
+-	struct drm_encoder encoder;
+-	struct drm_connector connector;
++	struct mutex commit_lock;
++	u32 head_count;
++	unsigned long blank_users;
++	struct sinty_head heads[MAX_HEADS];
+ };
+ 
+ static const u32 sinty_formats[] = {
+@@ -165,6 +192,11 @@
+ 	return container_of(drm, struct sinty_display, drm);
+ }
+ 
++static struct sinty_head *connector_to_head(struct drm_connector *connector)
++{
++	return container_of(connector, struct sinty_head, connector);
++}
++
+ static struct sinty_plane_state *to_sinty_state(struct drm_plane_state *state)
+ {
+ 	return container_of(to_drm_shadow_plane_state(state),
+@@ -282,6 +314,7 @@
+ 	command = sinty_next(sd);
+ 	command->kind = cpu_to_le32(CMD_SET);
+ 	command->plane = cpu_to_le32(drm_plane_index(plane));
++	command->head = cpu_to_le32(drm_crtc_index(new->crtc));
+ 	command->format = cpu_to_le32(fb->format->format);
+ 	command->stride = cpu_to_le32(fb->pitches[0]);
+ 	command->width = cpu_to_le32(drm_rect_width(&new->dst));
+@@ -368,6 +401,7 @@
+ 
+ 	command->kind = cpu_to_le32(CMD_COMMIT);
+ 	command->sequence = cpu_to_le32(++sd->sequence);
++	command->head = cpu_to_le32(drm_crtc_index(crtc));
+ 	sinty_ring(sd);
+ 	if (!event)
+ 		return;
+@@ -399,10 +433,15 @@
+ 	.atomic_disable = sinty_crtc_atomic_disable,
+ };
+ 
++/*
++ * Every head blanks at the same pace, so the monitor raises one blank for
++ * all of them while any head wants it.
++ */
+ static int sinty_enable_vblank(struct drm_crtc *crtc)
+ {
+ 	struct sinty_display *sd = to_sinty(crtc->dev);
+ 
++	set_bit(drm_crtc_index(crtc), &sd->blank_users);
+ 	sinty_write(sd, REG_MASK, sinty_read(sd, REG_MASK) | STATUS_BLANK);
+ 	return 0;
+ }
+@@ -411,7 +450,10 @@
+ {
+ 	struct sinty_display *sd = to_sinty(crtc->dev);
+ 
+-	sinty_write(sd, REG_MASK, sinty_read(sd, REG_MASK) & ~STATUS_BLANK);
++	clear_bit(drm_crtc_index(crtc), &sd->blank_users);
++	if (!sd->blank_users)
++		sinty_write(sd, REG_MASK,
++			    sinty_read(sd, REG_MASK) & ~STATUS_BLANK);
+ }
+ 
+ static const struct drm_crtc_funcs sinty_crtc_funcs = {
+@@ -427,15 +469,17 @@
+ 
+ static int sinty_connector_get_modes(struct drm_connector *connector)
+ {
+-	struct sinty_display *sd = to_sinty(connector->dev);
++	struct sinty_head *head = connector_to_head(connector);
+ 	struct drm_display_mode *mode;
+ 
+-	mode = drm_cvt_mode(connector->dev, sd->width, sd->height, 60,
++	if (!head->plugged || !head->width || !head->height)
++		return 0;
++	mode = drm_cvt_mode(connector->dev, head->width, head->height, 60,
+ 			    false, false, false);
+ 	if (!mode)
+ 		return 0;
+-	mode->hdisplay = sd->width;
+-	mode->vdisplay = sd->height;
++	mode->hdisplay = head->width;
++	mode->vdisplay = head->height;
+ 	mode->type |= DRM_MODE_TYPE_PREFERRED;
+ 	drm_mode_set_name(mode);
+ 	drm_mode_probed_add(connector, mode);
+@@ -446,7 +490,15 @@
+ 	.get_modes = sinty_connector_get_modes,
+ };
+ 
++static enum drm_connector_status
++sinty_connector_detect(struct drm_connector *connector, bool force)
++{
++	return connector_to_head(connector)->plugged ?
++		connector_status_connected : connector_status_disconnected;
++}
++
+ static const struct drm_connector_funcs sinty_connector_funcs = {
++	.detect = sinty_connector_detect,
+ 	.reset = drm_atomic_helper_connector_reset,
+ 	.fill_modes = drm_helper_probe_single_connector_modes,
+ 	.destroy = drm_connector_cleanup,
+@@ -454,6 +506,23 @@
+ 	.atomic_destroy_state = drm_atomic_helper_connector_destroy_state,
+ };
+ 
++/*
++ * Commits to different heads may run at once; each takes the ring for its
++ * whole length, so the monitor never reads a slot still being filled.
++ */
++static void sinty_commit_tail(struct drm_atomic_commit *state)
++{
++	struct sinty_display *sd = to_sinty(state->dev);
++
++	mutex_lock(&sd->commit_lock);
++	drm_atomic_helper_commit_tail(state);
++	mutex_unlock(&sd->commit_lock);
++}
++
++static const struct drm_mode_config_helper_funcs sinty_mode_config_helpers = {
++	.atomic_commit_tail = sinty_commit_tail,
++};
++
+ static const struct drm_mode_config_funcs sinty_mode_config_funcs = {
+ 	.fb_create = drm_gem_fb_create,
+ 	.atomic_check = drm_atomic_helper_check,
+@@ -509,6 +578,21 @@
+ 	sinty_write(sd, REG_IN_TAIL, sd->in_tail);
+ }
+ 
++/* Reads which heads besides the screen are plugged in and how big. */
++static void sinty_read_heads(struct sinty_display *sd)
++{
++	unsigned int index;
++
++	for (index = 1; index < sd->head_count; index++) {
++		struct sinty_head *head = &sd->heads[index];
++
++		sinty_write(sd, REG_HEAD_PICK, index);
++		head->width = sinty_read(sd, REG_HEAD_WIDTH);
++		head->height = sinty_read(sd, REG_HEAD_HEIGHT);
++		head->plugged = sinty_read(sd, REG_HEAD_STATE) & HEAD_PLUGGED;
++	}
++}
++
+ static irqreturn_t sinty_interrupt(int irq, void *data)
+ {
+ 	struct sinty_display *sd = data;
+@@ -516,13 +600,23 @@
+ 
+ 	if (!status)
+ 		return IRQ_NONE;
+-	if (status & STATUS_BLANK)
+-		drm_crtc_handle_vblank(&sd->crtc);
++	if (status & STATUS_BLANK) {
++		unsigned int index;
++
++		for (index = 0; index < sd->head_count; index++)
++			if (test_bit(index, &sd->blank_users))
++				drm_crtc_handle_vblank(&sd->heads[index].crtc);
++	}
+ 	if (status & STATUS_RESIZED) {
+ 		sd->width = sinty_read(sd, REG_WIDTH);
+ 		sd->height = sinty_read(sd, REG_HEIGHT);
+-		drm_kms_helper_hotplug_event(&sd->drm);
++		sd->heads[0].width = sd->width;
++		sd->heads[0].height = sd->height;
+ 	}
++	if (status & STATUS_HEADS)
++		sinty_read_heads(sd);
++	if (status & (STATUS_RESIZED | STATUS_HEADS))
++		drm_kms_helper_hotplug_event(&sd->drm);
+ 	if ((status & STATUS_TASKS) && sd->tasks)
+ 		sinty_receive(sd);
+ 	return IRQ_HANDLED;
+@@ -532,46 +626,72 @@
+ 	.destroy = drm_encoder_cleanup,
+ };
+ 
++/*
++ * Each head owns PLANES_PER_HEAD planes of its own, the first one its
++ * primary, so displays on different heads never take each other's
++ * planes. With a single head every plane is the screen's.
++ */
+ static int sinty_pipe_init(struct sinty_display *sd)
+ {
+ 	struct drm_device *drm = &sd->drm;
++	unsigned int stack = sd->head_count > 1 ? PLANES_PER_HEAD :
++						  sd->plane_count;
+ 	unsigned int index;
+ 	int ret;
+ 
+ 	for (index = 0; index < sd->plane_count; index++) {
+-		enum drm_plane_type type = index ? DRM_PLANE_TYPE_OVERLAY :
+-						   DRM_PLANE_TYPE_PRIMARY;
++		unsigned int owner = sd->head_count > 1 ?
++				     index / PLANES_PER_HEAD : 0;
++		bool primary = sd->head_count > 1 ?
++			       index % PLANES_PER_HEAD == 0 : index == 0;
++		enum drm_plane_type type = primary ? DRM_PLANE_TYPE_PRIMARY :
++						     DRM_PLANE_TYPE_OVERLAY;
++		u32 crtcs = BIT(owner);
+ 
+-		ret = drm_universal_plane_init(drm, &sd->planes[index], 1,
++		ret = drm_universal_plane_init(drm, &sd->planes[index], crtcs,
+ 					       &sinty_plane_funcs, sinty_formats,
+ 					       ARRAY_SIZE(sinty_formats), NULL,
+ 					       type, NULL);
+ 		if (ret)
+ 			return ret;
+ 		drm_plane_helper_add(&sd->planes[index], &sinty_plane_helpers);
+-		drm_plane_create_zpos_property(&sd->planes[index], index, 0,
+-					       sd->plane_count - 1);
++		drm_plane_create_zpos_property(&sd->planes[index],
++					       index % stack, 0, stack - 1);
+ 		ret = drm_plane_create_blend_mode_property(&sd->planes[index],
+ 				BIT(DRM_MODE_BLEND_PREMULTI));
+ 		if (ret)
+ 			return ret;
+ 	}
+-	ret = drm_crtc_init_with_planes(drm, &sd->crtc, &sd->planes[0], NULL,
+-					&sinty_crtc_funcs, NULL);
+-	if (ret)
+-		return ret;
+-	drm_crtc_helper_add(&sd->crtc, &sinty_crtc_helpers);
+-	ret = drm_encoder_init(drm, &sd->encoder, &sinty_encoder_funcs,
+-			       DRM_MODE_ENCODER_VIRTUAL, NULL);
+-	if (ret)
+-		return ret;
+-	sd->encoder.possible_crtcs = drm_crtc_mask(&sd->crtc);
+-	ret = drm_connector_init(drm, &sd->connector, &sinty_connector_funcs,
+-				 DRM_MODE_CONNECTOR_VIRTUAL);
+-	if (ret)
+-		return ret;
+-	drm_connector_helper_add(&sd->connector, &sinty_connector_helpers);
+-	return drm_connector_attach_encoder(&sd->connector, &sd->encoder);
++	for (index = 0; index < sd->head_count; index++) {
++		struct sinty_head *head = &sd->heads[index];
++
++		ret = drm_crtc_init_with_planes(drm, &head->crtc,
++						&sd->planes[index * PLANES_PER_HEAD],
++						NULL,
++						&sinty_crtc_funcs, NULL);
++		if (ret)
++			return ret;
++		drm_crtc_helper_add(&head->crtc, &sinty_crtc_helpers);
++		ret = drm_encoder_init(drm, &head->encoder,
++				       &sinty_encoder_funcs,
++				       DRM_MODE_ENCODER_VIRTUAL, NULL);
++		if (ret)
++			return ret;
++		head->encoder.possible_crtcs = drm_crtc_mask(&head->crtc);
++		ret = drm_connector_init(drm, &head->connector,
++					 &sinty_connector_funcs,
++					 DRM_MODE_CONNECTOR_VIRTUAL);
++		if (ret)
++			return ret;
++		head->connector.polled = DRM_CONNECTOR_POLL_HPD;
++		drm_connector_helper_add(&head->connector,
++					 &sinty_connector_helpers);
++		ret = drm_connector_attach_encoder(&head->connector,
++						   &head->encoder);
++		if (ret)
++			return ret;
++	}
++	return 0;
+ }
+ 
+ static int sinty_task_send(struct drm_device *drm, void *data,
+@@ -711,6 +831,18 @@
+ 	sd->plane_count = min_t(u32, sinty_read(sd, REG_PLANES), MAX_PLANES);
+ 	if (!sd->width || !sd->height || !sd->plane_count)
+ 		return -ENODEV;
++	sd->head_count = 1;
++	if (sinty_read(sd, REG_FEATURES) & FEATURE_HEADS)
++		sd->head_count = clamp_t(u32, sinty_read(sd, REG_HEADS), 1,
++					 min_t(u32, MAX_HEADS,
++					       sd->plane_count / PLANES_PER_HEAD));
++	sd->heads[0].width = sd->width;
++	sd->heads[0].height = sd->height;
++	sd->heads[0].plugged = true;
++	sinty_read_heads(sd);
++	ret = drmm_mutex_init(drm, &sd->commit_lock);
++	if (ret)
++		return ret;
+ 	sd->ring = dmam_alloc_coherent(&pdev->dev,
+ 				       RING_ENTRIES * sizeof(*sd->ring),
+ 				       &sd->ring_address, GFP_KERNEL);
+@@ -750,10 +882,11 @@
+ 	drm->mode_config.max_height = 8192;
+ 	drm->mode_config.preferred_depth = 24;
+ 	drm->mode_config.funcs = &sinty_mode_config_funcs;
++	drm->mode_config.helper_private = &sinty_mode_config_helpers;
+ 	ret = sinty_pipe_init(sd);
+ 	if (ret)
+ 		return ret;
+-	ret = drm_vblank_init(drm, 1);
++	ret = drm_vblank_init(drm, sd->head_count);
+ 	if (ret)
+ 		return ret;
+ 	ret = devm_request_irq(&pdev->dev, pdev->irq, sinty_interrupt,
+@@ -762,7 +895,8 @@
+ 		return ret;
+ 	sinty_read(sd, REG_STATUS);
+ 	sinty_write(sd, REG_MASK,
+-		    STATUS_RESIZED | (sd->tasks ? STATUS_TASKS : 0));
++		    STATUS_RESIZED | STATUS_HEADS |
++		    (sd->tasks ? STATUS_TASKS : 0));
+ 	drm_mode_config_reset(drm);
+ 	pci_set_drvdata(pdev, drm);
+ 	ret = drm_dev_register(drm, 0);
