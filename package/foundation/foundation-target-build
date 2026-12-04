@@ -53,6 +53,11 @@ trap 'rm -rf "$work"' EXIT
 # Fetches the locked dependencies and checks the package against them.
 foundation check . --compiler "$sdk/bin/foundationc-selfhost"
 
+cflags=${CFLAGS:--O2}
+if echo 'int x;' | ${CC:-cc} -fno-optimize-crc -x c -c -o /dev/null - 2>/dev/null; then
+    cflags="$cflags -fno-optimize-crc"
+fi
+
 case "$kind" in
     "") ;;
     shared|static) ;;
@@ -62,7 +67,7 @@ esac
 if [ -n "$kind" ]; then
     # The compiler runs the C compiler once per source; a wrapper carries
     # the target flags it has no option for.
-    printf '#!/bin/sh\nexec %s %s "$@"\n' "${CC:-cc}" "${CFLAGS:--O2}" > "$work/cc"
+    printf '#!/bin/sh\nexec %s %s "$@"\n' "${CC:-cc}" "$cflags" > "$work/cc"
     chmod 0755 "$work/cc"
     FOUNDATION_C_COMPILER="$work/cc" FOUNDATION_ARCHIVER="${AR:-ar}" \
         "$sdk/bin/foundationc-selfhost" build-library . -o "$work/bundle" \
@@ -107,7 +112,7 @@ if [ -n "$kind" ]; then
     # The archive already holds the runtime and every native source; the
     # libraries they need come from the manifests read above.
     # shellcheck disable=SC2086
-    ${CC:-cc} ${CFLAGS:--O2} -shared -Wl,-soname,"$(basename "$output")" \
+    ${CC:-cc} $cflags -shared -Wl,-soname,"$(basename "$output")" \
         -Wl,--version-script="$exports" -o "$output" \
         -Wl,--whole-archive "$archive" -Wl,--no-whole-archive $objects \
         ${LDFLAGS:-} $links ${LIBS:-} -lpthread -lm -ldl
@@ -120,7 +125,7 @@ fi
 # The program and the runtime are optimized as one: most of what the
 # generated C calls lives in the runtime sources.
 # shellcheck disable=SC2086
-${CC:-cc} ${CFLAGS:--O2} -flto $static \
+${CC:-cc} $cflags -flto $static \
     -I"$sdk/runtime/include" -I"$sdk/runtime/src" \
     "$work/program.c" $runtime $natives -o "$output" \
     ${LDFLAGS:-} $links ${LIBS:-} -lpthread -lm -ldl
