@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_MATRIX_VERSION = 1e189f90568a98a58ffe9ed6d2fe2abe5d988ed2
+SINTY_MATRIX_VERSION = 8b8ebb4f8ccc86b41be6b64f7c8271e18c8e5a72
 SINTY_MATRIX_SITE = $(call github,singularityos-lab,sinty-matrix,$(SINTY_MATRIX_VERSION))
 SINTY_MATRIX_LICENSE = GPL-3.0-only
 SINTY_MATRIX_LICENSE_FILES = LICENSE
