@@ -1,0 +1,371 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mirkobrombin <brombin94@gmail.com>
+Date: Fri, 4 Dec 2026 12:30:00 +0100
+Subject: [PATCH] drm/tiny: sinty-display: add the task channel
+
+The monitor can show each task of an Android guest as a window of its
+own. The guest's task bridge and the monitor talk through two rings the
+driver allocates when the device offers the task channel: the bridge
+writes a message with DRM_IOCTL_SINTY_TASK_SEND, and the messages the
+monitor queues arrive as DRM_SINTY_EVENT_TASK events on the file that
+called DRM_IOCTL_SINTY_TASK_LISTEN. The driver only carries the
+messages; their meaning belongs to the bridge and the monitor.
+---
+diff --git a/drivers/gpu/drm/tiny/sinty-display.c b/drivers/gpu/drm/tiny/sinty-display.c
+--- a/drivers/gpu/drm/tiny/sinty-display.c
++++ b/drivers/gpu/drm/tiny/sinty-display.c
+@@ -30,6 +30,7 @@
+ #include <drm/drm_module.h>
+ #include <drm/drm_probe_helper.h>
+ #include <drm/drm_vblank.h>
++#include <drm/sinty_drm.h>
+ 
+ #define DRIVER_NAME "sinty-display"
+ #define DRIVER_DESC "Sinty microVM display"
+@@ -40,6 +41,7 @@
+ #define SINTY_DISPLAY 0x0003
+ 
+ #define REG_VERSION 0
++#define REG_FEATURES 4
+ #define REG_STATUS 8
+ #define REG_MASK 12
+ #define REG_WIDTH 16
+@@ -53,10 +55,23 @@
+ #define REG_BOOT_LOW 56
+ #define REG_BOOT_HIGH 60
+ #define REG_BOOT_SIZE 64
++#define REG_OUT_LOW 72
++#define REG_OUT_HIGH 76
++#define REG_OUT_ENTRIES 80
++#define REG_OUT_HEAD 84
++#define REG_OUT_TAIL 88
++#define REG_IN_LOW 92
++#define REG_IN_HIGH 96
++#define REG_IN_ENTRIES 100
++#define REG_IN_HEAD 104
++#define REG_IN_TAIL 108
++
++#define FEATURE_TASKS BIT(1)
+ 
+ #define STATUS_SHOWN BIT(0)
+ #define STATUS_RESIZED BIT(1)
+ #define STATUS_BLANK BIT(2)
++#define STATUS_TASKS BIT(3)
+ 
+ #define CMD_SET 1
+ #define CMD_CLEAR 2
+@@ -64,6 +79,7 @@
+ 
+ #define RING_ENTRIES 256
+ #define MAX_PLANES 16
++#define TASK_ENTRIES 64
+ 
+ struct sinty_command {
+ 	__le32 kind;
+@@ -84,6 +100,25 @@
+ 
+ static_assert(sizeof(struct sinty_command) == 64);
+ 
++struct sinty_task_entry {
++	__le32 kind;
++	__le32 task;
++	__le32 x;
++	__le32 y;
++	__le32 width;
++	__le32 height;
++	__le32 flags;
++	__le32 length;
++	u8 text[SINTY_TASK_TEXT];
++};
++
++static_assert(sizeof(struct sinty_task_entry) == 128);
++
++struct sinty_task_event {
++	struct drm_pending_event base;
++	struct drm_sinty_event_task event;
++};
++
+ struct sinty_plane_state {
+ 	struct drm_shadow_plane_state base;
+ 	__le64 *list;
+@@ -104,6 +139,15 @@
+ 	u32 height;
+ 	u32 plane_count;
+ 	struct drm_plane planes[MAX_PLANES];
++	bool tasks;
++	struct sinty_task_entry *outbox;
++	dma_addr_t outbox_address;
++	u32 out_head;
++	struct mutex out_lock;
++	struct sinty_task_entry *inbox;
++	dma_addr_t inbox_address;
++	u32 in_tail;
++	struct drm_file *listener;
+ 	struct drm_crtc crtc;
+ 	struct drm_encoder encoder;
+ 	struct drm_connector connector;
+@@ -416,6 +460,55 @@
+ 	.atomic_commit = drm_atomic_helper_commit,
+ };
+ 
++static void sinty_deliver(struct sinty_display *sd,
++			  const struct sinty_task_entry *entry)
++{
++	struct drm_device *drm = &sd->drm;
++	struct sinty_task_event *pending;
++	struct drm_sinty_task *task;
++
++	if (!sd->listener)
++		return;
++	pending = kzalloc(sizeof(*pending), GFP_ATOMIC);
++	if (!pending)
++		return;
++	pending->event.base.type = DRM_SINTY_EVENT_TASK;
++	pending->event.base.length = sizeof(pending->event);
++	task = &pending->event.task;
++	task->kind = le32_to_cpu(entry->kind);
++	task->task = le32_to_cpu(entry->task);
++	task->x = (s32)le32_to_cpu(entry->x);
++	task->y = (s32)le32_to_cpu(entry->y);
++	task->width = (s32)le32_to_cpu(entry->width);
++	task->height = (s32)le32_to_cpu(entry->height);
++	task->flags = le32_to_cpu(entry->flags);
++	task->length = min_t(u32, le32_to_cpu(entry->length), SINTY_TASK_TEXT);
++	memcpy(task->text, entry->text, SINTY_TASK_TEXT);
++	if (drm_event_reserve_init_locked(drm, sd->listener, &pending->base,
++					  &pending->event.base)) {
++		kfree(pending);
++		return;
++	}
++	drm_send_event_locked(drm, &pending->base);
++}
++
++/* Hands the messages the monitor queued to the listening file. */
++static void sinty_receive(struct sinty_display *sd)
++{
++	struct drm_device *drm = &sd->drm;
++	unsigned long flags;
++	u32 head = sinty_read(sd, REG_IN_HEAD) % TASK_ENTRIES;
++
++	rmb();
++	spin_lock_irqsave(&drm->event_lock, flags);
++	while (sd->in_tail != head) {
++		sinty_deliver(sd, &sd->inbox[sd->in_tail]);
++		sd->in_tail = (sd->in_tail + 1) % TASK_ENTRIES;
++	}
++	spin_unlock_irqrestore(&drm->event_lock, flags);
++	sinty_write(sd, REG_IN_TAIL, sd->in_tail);
++}
++
+ static irqreturn_t sinty_interrupt(int irq, void *data)
+ {
+ 	struct sinty_display *sd = data;
+@@ -430,6 +523,8 @@
+ 		sd->height = sinty_read(sd, REG_HEIGHT);
+ 		drm_kms_helper_hotplug_event(&sd->drm);
+ 	}
++	if ((status & STATUS_TASKS) && sd->tasks)
++		sinty_receive(sd);
+ 	return IRQ_HANDLED;
+ }
+ 
+@@ -479,10 +574,98 @@
+ 	return drm_connector_attach_encoder(&sd->connector, &sd->encoder);
+ }
+ 
+-DEFINE_DRM_GEM_FOPS(sinty_fops);
++static int sinty_task_send(struct drm_device *drm, void *data,
++			   struct drm_file *file)
++{
++	struct sinty_display *sd = to_sinty(drm);
++	struct drm_sinty_task *task = data;
++	struct sinty_task_entry *entry;
++	int ret = 0;
++
++	if (!sd->tasks)
++		return -ENODEV;
++	if (task->length > SINTY_TASK_TEXT)
++		return -EINVAL;
++	mutex_lock(&sd->out_lock);
++	if ((sd->out_head + 1) % TASK_ENTRIES ==
++	    sinty_read(sd, REG_OUT_TAIL) % TASK_ENTRIES) {
++		ret = -EAGAIN;
++		goto out;
++	}
++	entry = &sd->outbox[sd->out_head];
++	entry->kind = cpu_to_le32(task->kind);
++	entry->task = cpu_to_le32(task->task);
++	entry->x = cpu_to_le32((u32)task->x);
++	entry->y = cpu_to_le32((u32)task->y);
++	entry->width = cpu_to_le32((u32)task->width);
++	entry->height = cpu_to_le32((u32)task->height);
++	entry->flags = cpu_to_le32(task->flags);
++	entry->length = cpu_to_le32(task->length);
++	memcpy(entry->text, task->text, SINTY_TASK_TEXT);
++	sd->out_head = (sd->out_head + 1) % TASK_ENTRIES;
++	wmb();
++	sinty_write(sd, REG_OUT_HEAD, sd->out_head);
++out:
++	mutex_unlock(&sd->out_lock);
++	return ret;
++}
++
++static int sinty_task_listen(struct drm_device *drm, void *data,
++			     struct drm_file *file)
++{
++	struct sinty_display *sd = to_sinty(drm);
++	unsigned long flags;
++
++	if (!sd->tasks)
++		return -ENODEV;
++	spin_lock_irqsave(&drm->event_lock, flags);
++	sd->listener = file;
++	spin_unlock_irqrestore(&drm->event_lock, flags);
++	sinty_receive(sd);
++	return 0;
++}
++
++static const struct drm_ioctl_desc sinty_ioctls[] = {
++	DRM_IOCTL_DEF_DRV(SINTY_TASK_SEND, sinty_task_send, 0),
++	DRM_IOCTL_DEF_DRV(SINTY_TASK_LISTEN, sinty_task_listen, 0),
++};
++
++/*
++ * Stops delivering to a listening file before the DRM core takes its
++ * events away, so no message lands on a file being freed.
++ */
++static int sinty_release(struct inode *inode, struct file *filp)
++{
++	struct drm_file *file = filp->private_data;
++	struct drm_device *drm = file->minor->dev;
++	struct sinty_display *sd = to_sinty(drm);
++	unsigned long flags;
++
++	spin_lock_irqsave(&drm->event_lock, flags);
++	if (sd->listener == file)
++		sd->listener = NULL;
++	spin_unlock_irqrestore(&drm->event_lock, flags);
++	return drm_release(inode, filp);
++}
++
++static const struct file_operations sinty_fops = {
++	.owner = THIS_MODULE,
++	.open = drm_open,
++	.release = sinty_release,
++	.unlocked_ioctl = drm_ioctl,
++	.compat_ioctl = drm_compat_ioctl,
++	.poll = drm_poll,
++	.read = drm_read,
++	.llseek = noop_llseek,
++	.get_unmapped_area = drm_gem_get_unmapped_area,
++	.mmap = drm_gem_mmap,
++	.fop_flags = FOP_UNSIGNED_OFFSET,
++};
+ 
+ static const struct drm_driver sinty_driver = {
+ 	.driver_features = DRIVER_MODESET | DRIVER_GEM | DRIVER_ATOMIC,
++	.ioctls = sinty_ioctls,
++	.num_ioctls = ARRAY_SIZE(sinty_ioctls),
+ 	.name = DRIVER_NAME,
+ 	.desc = DRIVER_DESC,
+ 	.major = DRIVER_MAJOR,
+@@ -537,6 +720,26 @@
+ 	sinty_write(sd, REG_RING_HIGH, upper_32_bits(sd->ring_address));
+ 	sinty_write(sd, REG_ENTRIES, RING_ENTRIES);
+ 	sd->head = 0;
++	sd->tasks = sinty_read(sd, REG_FEATURES) & FEATURE_TASKS;
++	if (sd->tasks) {
++		ret = drmm_mutex_init(drm, &sd->out_lock);
++		if (ret)
++			return ret;
++		sd->outbox = dmam_alloc_coherent(&pdev->dev,
++				TASK_ENTRIES * sizeof(*sd->outbox),
++				&sd->outbox_address, GFP_KERNEL);
++		sd->inbox = dmam_alloc_coherent(&pdev->dev,
++				TASK_ENTRIES * sizeof(*sd->inbox),
++				&sd->inbox_address, GFP_KERNEL);
++		if (!sd->outbox || !sd->inbox)
++			return -ENOMEM;
++		sinty_write(sd, REG_OUT_LOW, lower_32_bits(sd->outbox_address));
++		sinty_write(sd, REG_OUT_HIGH, upper_32_bits(sd->outbox_address));
++		sinty_write(sd, REG_OUT_ENTRIES, TASK_ENTRIES);
++		sinty_write(sd, REG_IN_LOW, lower_32_bits(sd->inbox_address));
++		sinty_write(sd, REG_IN_HIGH, upper_32_bits(sd->inbox_address));
++		sinty_write(sd, REG_IN_ENTRIES, TASK_ENTRIES);
++	}
+ 
+ 	ret = drmm_mode_config_init(drm);
+ 	if (ret)
+@@ -558,7 +761,8 @@
+ 	if (ret)
+ 		return ret;
+ 	sinty_read(sd, REG_STATUS);
+-	sinty_write(sd, REG_MASK, STATUS_RESIZED);
++	sinty_write(sd, REG_MASK,
++		    STATUS_RESIZED | (sd->tasks ? STATUS_TASKS : 0));
+ 	drm_mode_config_reset(drm);
+ 	pci_set_drvdata(pdev, drm);
+ 	ret = drm_dev_register(drm, 0);
+diff --git a/include/uapi/drm/sinty_drm.h b/include/uapi/drm/sinty_drm.h
+new file mode 100644
+--- /dev/null
++++ b/include/uapi/drm/sinty_drm.h
+@@ -0,0 +1,58 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++/*
++ * Sinty microVM display: the task channel between the guest and the
++ * monitor that shows each guest task as a window of its own.
++ */
++#ifndef _UAPI_SINTY_DRM_H_
++#define _UAPI_SINTY_DRM_H_
++
++#include "drm.h"
++
++#if defined(__cplusplus)
++extern "C" {
++#endif
++
++#define SINTY_TASK_TEXT 96
++
++/*
++ * One message about a guest task. Its kinds and the meaning of the
++ * other fields belong to the guest and the monitor; the driver only
++ * carries them. length counts the bytes of text in use.
++ */
++struct drm_sinty_task {
++	__u32 kind;
++	__u32 task;
++	__s32 x;
++	__s32 y;
++	__s32 width;
++	__s32 height;
++	__u32 flags;
++	__u32 length;
++	__u8 text[SINTY_TASK_TEXT];
++};
++
++#define DRM_SINTY_TASK_SEND 0x00
++#define DRM_SINTY_TASK_LISTEN 0x01
++
++/* Sends one message to the monitor; EAGAIN while its ring is full. */
++#define DRM_IOCTL_SINTY_TASK_SEND \
++	DRM_IOW(DRM_COMMAND_BASE + DRM_SINTY_TASK_SEND, struct drm_sinty_task)
++/*
++ * Makes this file the one that reads the monitor's messages, as
++ * DRM_SINTY_EVENT_TASK events, until it is closed.
++ */
++#define DRM_IOCTL_SINTY_TASK_LISTEN \
++	DRM_IO(DRM_COMMAND_BASE + DRM_SINTY_TASK_LISTEN)
++
++#define DRM_SINTY_EVENT_TASK 0x80000000
++
++struct drm_sinty_event_task {
++	struct drm_event base;
++	struct drm_sinty_task task;
++};
++
++#if defined(__cplusplus)
++}
++#endif
++
++#endif
