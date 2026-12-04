@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+clang=$1
+linker=$2
+shift 2
+
+for arg do
+	case "$arg" in
+		-c|-S|-E) exec "$clang" "$@" ;;
+	esac
+done
+
+exec "$clang" --ld-path="$linker" "$@"
