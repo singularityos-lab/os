@@ -1,1 +1,2 @@
 KERNEL=="kvm", MODE="0666"
+KERNEL=="udmabuf", MODE="0666"

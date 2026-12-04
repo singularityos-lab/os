@@ -1,0 +1,12 @@
+config BR2_PACKAGE_SINTY_WINDOWS
+	bool "sinty-windows"
+	depends on BR2_x86_64
+	depends on BR2_PACKAGE_LIBGTK4
+	select BR2_PACKAGE_SINTY_VIRTUALIZATION
+	select BR2_PACKAGE_LIBSINGULARITY
+	select BR2_PACKAGE_LIBGEE
+	help
+	  Shows every app of a Sinty Virtualization guest in a
+	  Singularity window of its own, from the app's own buffers.
+
+	  https://github.com/singularityos-lab/sinty-virtualization

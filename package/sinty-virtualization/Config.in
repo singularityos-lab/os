@@ -1,0 +1,10 @@
+config BR2_PACKAGE_SINTY_VIRTUALIZATION
+	bool "sinty-virtualization"
+	depends on BR2_x86_64
+	help
+	  The Sinty Virtualization monitor: runs a guest in a KVM
+	  microVM with its display, input, audio and disks, and
+	  shows its apps in windows of their own through
+	  sinty-windows.
+
+	  https://github.com/singularityos-lab/sinty-virtualization
