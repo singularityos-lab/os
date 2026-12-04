@@ -4,23 +4,24 @@
 #
 ################################################################################
 
-IRIDE_VERSION = a56eea6709c724b7db32ade658eb7f32913a98a5
+IRIDE_VERSION = f0d9b82c4787c14c3e65a763609b193eee851f7e
 IRIDE_SITE = $(call github,singularityos-lab,iride,$(IRIDE_VERSION))
 IRIDE_LICENSE = GPL-3.0-only
 IRIDE_LICENSE_FILES = LICENSE
 IRIDE_INSTALL_STAGING = YES
-IRIDE_DEPENDENCIES = gdk-pixbuf host-iride host-pkgconf host-zig libglib2
+IRIDE_DEPENDENCIES = gdk-pixbuf host-foundation host-iride host-pkgconf libglib2
 IRIDE_LOADERS_DIR = lib/gdk-pixbuf-2.0/2.10.0/loaders
 
-IRIDE_GLIBC = $(firstword $(subst -, ,$(GLIBC_VERSION)))
+IRIDE_FOUNDATION_OPTS = \
+	FOUNDATION=$(HOST_FOUNDATION_SDK)/bin/foundationc-selfhost \
+	FOUNDATION_STAGE0=$(HOST_FOUNDATION_SDK)/bin/foundationc \
+	PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)"
 
 define IRIDE_BUILD_CMDS
-	cd $(@D) && $(TARGET_MAKE_ENV) PKG_CONFIG=$(PKG_CONFIG_HOST_BINARY) $(HOST_DIR)/bin/zig build \
-		-Dtool=false -Dpixbuf=true -Doptimize=ReleaseSafe \
-		-Dtarget=$(call qstrip,$(BR2_ARCH))-linux-gnu$(if $(IRIDE_GLIBC),.$(IRIDE_GLIBC)) \
-		-Dcpu=baseline \
-		--search-prefix $(STAGING_DIR)/usr \
-		--prefix $(@D)/out
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) $(IRIDE_FOUNDATION_OPTS) \
+		CC="$(TARGET_CC)" AR="$(TARGET_AR)" CFLAGS="$(TARGET_CFLAGS)" \
+		LDFLAGS="$(TARGET_LDFLAGS)" BUILD_DIR=$(@D)/build DESTDIR=$(@D)/out PREFIX= \
+		install-lib install-pixbuf
 endef
 
 define IRIDE_INSTALL_STAGING_CMDS
@@ -37,14 +38,15 @@ define IRIDE_INSTALL_TARGET_CMDS
 		$(TARGET_DIR)/usr/share/mime/packages/dev.sinty.iride.xml
 endef
 
-HOST_IRIDE_DEPENDENCIES = host-cairo host-gdk-pixbuf host-libglib2 host-pkgconf host-sit host-zig
+HOST_IRIDE_DEPENDENCIES = host-cairo host-foundation host-foundation-build \
+	host-gdk-pixbuf host-libglib2 host-pkgconf host-sit host-zlib
 
 define HOST_IRIDE_BUILD_CMDS
-	cd $(@D) && $(HOST_MAKE_ENV) PKG_CONFIG=$(PKG_CONFIG_HOST_BINARY) $(HOST_DIR)/bin/zig build \
-		-Dpixbuf=true -Doptimize=ReleaseSafe \
-		-Dcpu=baseline \
-		--search-prefix $(HOST_DIR) \
-		--prefix $(@D)/out
+	mkdir -p $(@D)/.foundation-home
+	$(HOST_MAKE_ENV) env -u GIT_DIR HOME=$(@D)/.foundation-home FOUNDATION_BUILD_CACHE=$(@D)/.foundation-build \
+		$(MAKE) -C $(@D) $(IRIDE_FOUNDATION_OPTS) FOUNDATION_BUILD=$(HOST_DIR)/bin/foundation \
+		CC="$(HOSTCC_NOCCACHE)" AR="$(HOSTAR)" CFLAGS="$(HOST_CFLAGS)" LDFLAGS="$(HOST_LDFLAGS)" \
+		BUILD_DIR=$(@D)/build DESTDIR=$(@D)/out PREFIX= install-cli install-pixbuf
 endef
 
 define HOST_IRIDE_INSTALL_CMDS
