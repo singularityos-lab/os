@@ -76,7 +76,7 @@ if [ -n "$kind" ]; then
     fi
     if [ -z "$exports" ]; then
         exports="$work/exports.map"
-        symbols=$(sed 's/.*"exports":\[//; s/\],"foreign":.*//' "$work"/bundle/share/foundation/*.pii.json |
+        symbols=$(sed 's/\],"foreign":.*//; s/.*"exports":\[//' "$work"/bundle/share/foundation/*.pii.json |
             grep -o '"c_symbol":"[^"]*"' | sed 's/"c_symbol":"\([^"]*\)"/\1;/')
         [ -n "$symbols" ] || { echo "foundation-target-build: the package exports no C functions" >&2; exit 1; }
         printf '{\n  global:\n%s\n  local: *;\n};\n' "$symbols" > "$exports"
