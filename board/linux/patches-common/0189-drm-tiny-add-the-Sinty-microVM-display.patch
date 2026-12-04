@@ -1,0 +1,653 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mirkobrombin <brombin94@gmail.com>
+Date: Fri, 4 Dec 2026 04:00:00 +0100
+Subject: [PATCH] drm/tiny: add the Sinty microVM display
+
+A Sinty microVM shows its screen through one PCI device that works the
+same on every architecture. The guest draws up to sixteen planes in its
+own memory and describes them in a ring of commands: the buffer pages,
+format, stride, position and stacking order of each plane, then a
+commit. The monitor puts the planes together on the screen when the
+commit arrives, so no pixel is copied inside the guest, and can show
+each plane as a window of its own. The device raises a vertical blank
+sixty times a second while one is asked for and tells the guest when
+the screen size changes.
+---
+diff --git a/drivers/gpu/drm/tiny/Kconfig b/drivers/gpu/drm/tiny/Kconfig
+--- a/drivers/gpu/drm/tiny/Kconfig
++++ b/drivers/gpu/drm/tiny/Kconfig
+@@ -98,6 +98,19 @@ config DRM_PIXPAPER
+ 
+ 	  If M is selected, the module will be built as pixpaper.ko.
+ 
++config DRM_SINTY_DISPLAY
++	tristate "Sinty microVM display"
++	depends on DRM && PCI
++	select DRM_CLIENT_SELECTION
++	select DRM_KMS_HELPER
++	select DRM_GEM_SHMEM_HELPER
++	help
++	  KMS driver for the display of a Sinty microVM. The guest draws
++	  planes in its own memory and the monitor puts them together on
++	  the screen, so each plane can also become a window of its own.
++
++	  If M is selected the module will be called sinty-display.
++
+ config TINYDRM_HX8357D
+ 	tristate "DRM support for HX8357D display panels"
+ 	depends on DRM && SPI
+diff --git a/drivers/gpu/drm/tiny/Makefile b/drivers/gpu/drm/tiny/Makefile
+--- a/drivers/gpu/drm/tiny/Makefile
++++ b/drivers/gpu/drm/tiny/Makefile
+@@ -7,6 +7,7 @@ obj-$(CONFIG_DRM_CIRRUS_QEMU)		+= cirrus-qemu.o
+ obj-$(CONFIG_DRM_GM12U320)		+= gm12u320.o
+ obj-$(CONFIG_DRM_PANEL_MIPI_DBI)	+= panel-mipi-dbi.o
+ obj-$(CONFIG_DRM_PIXPAPER)              += pixpaper.o
++obj-$(CONFIG_DRM_SINTY_DISPLAY)		+= sinty-display.o
+ obj-$(CONFIG_TINYDRM_HX8357D)		+= hx8357d.o
+ obj-$(CONFIG_TINYDRM_ILI9163)		+= ili9163.o
+ obj-$(CONFIG_TINYDRM_ILI9225)		+= ili9225.o
+diff --git a/drivers/gpu/drm/tiny/sinty-display.c b/drivers/gpu/drm/tiny/sinty-display.c
+--- /dev/null
++++ b/drivers/gpu/drm/tiny/sinty-display.c
+@@ -0,0 +1,600 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Sinty display: planes the guest draws in its own memory, put together
++ * on the screen by the Sinty microVM monitor.
++ */
++
++#include <linux/aperture.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/pci.h>
++#include <linux/scatterlist.h>
++#include <linux/slab.h>
++
++#include <drm/clients/drm_client_setup.h>
++#include <drm/drm_atomic.h>
++#include <drm/drm_atomic_helper.h>
++#include <drm/drm_blend.h>
++#include <drm/drm_crtc_helper.h>
++#include <drm/drm_drv.h>
++#include <drm/drm_edid.h>
++#include <drm/drm_fbdev_shmem.h>
++#include <drm/drm_fourcc.h>
++#include <drm/drm_framebuffer.h>
++#include <drm/drm_gem_atomic_helper.h>
++#include <drm/drm_gem_framebuffer_helper.h>
++#include <drm/drm_gem_shmem_helper.h>
++#include <drm/drm_managed.h>
++#include <drm/drm_modeset_helper_vtables.h>
++#include <drm/drm_module.h>
++#include <drm/drm_probe_helper.h>
++#include <drm/drm_vblank.h>
++
++#define DRIVER_NAME "sinty-display"
++#define DRIVER_DESC "Sinty microVM display"
++#define DRIVER_MAJOR 1
++#define DRIVER_MINOR 0
++
++#define SINTY_VENDOR 0x5349
++#define SINTY_DISPLAY 0x0003
++
++#define REG_VERSION 0
++#define REG_STATUS 8
++#define REG_MASK 12
++#define REG_WIDTH 16
++#define REG_HEIGHT 20
++#define REG_PLANES 24
++#define REG_RING_LOW 32
++#define REG_RING_HIGH 36
++#define REG_ENTRIES 40
++#define REG_HEAD 44
++#define REG_TAIL 48
++#define REG_BOOT_LOW 56
++#define REG_BOOT_HIGH 60
++#define REG_BOOT_SIZE 64
++
++#define STATUS_SHOWN BIT(0)
++#define STATUS_RESIZED BIT(1)
++#define STATUS_BLANK BIT(2)
++
++#define CMD_SET 1
++#define CMD_CLEAR 2
++#define CMD_COMMIT 3
++
++#define RING_ENTRIES 256
++#define MAX_PLANES 16
++
++struct sinty_command {
++	__le32 kind;
++	__le32 plane;
++	__le32 format;
++	__le32 stride;
++	__le32 width;
++	__le32 height;
++	__le32 x;
++	__le32 y;
++	__le32 z;
++	__le32 pages;
++	__le64 list;
++	__le32 offset;
++	__le32 sequence;
++	__le64 reserved;
++};
++
++static_assert(sizeof(struct sinty_command) == 64);
++
++struct sinty_plane_state {
++	struct drm_shadow_plane_state base;
++	__le64 *list;
++	dma_addr_t list_address;
++	size_t list_bytes;
++	u32 pages;
++};
++
++struct sinty_display {
++	struct drm_device drm;
++	struct pci_dev *pdev;
++	void __iomem *mmio;
++	struct sinty_command *ring;
++	dma_addr_t ring_address;
++	u32 head;
++	u32 sequence;
++	u32 width;
++	u32 height;
++	u32 plane_count;
++	struct drm_plane planes[MAX_PLANES];
++	struct drm_crtc crtc;
++	struct drm_encoder encoder;
++	struct drm_connector connector;
++};
++
++static const u32 sinty_formats[] = {
++	DRM_FORMAT_XBGR8888,
++	DRM_FORMAT_ABGR8888,
++	DRM_FORMAT_XRGB8888,
++	DRM_FORMAT_ARGB8888,
++};
++
++static struct sinty_display *to_sinty(struct drm_device *drm)
++{
++	return container_of(drm, struct sinty_display, drm);
++}
++
++static struct sinty_plane_state *to_sinty_state(struct drm_plane_state *state)
++{
++	return container_of(to_drm_shadow_plane_state(state),
++			    struct sinty_plane_state, base);
++}
++
++static u32 sinty_read(struct sinty_display *sd, u32 reg)
++{
++	return readl(sd->mmio + reg);
++}
++
++static void sinty_write(struct sinty_display *sd, u32 reg, u32 value)
++{
++	writel(value, sd->mmio + reg);
++}
++
++static struct sinty_command *sinty_next(struct sinty_display *sd)
++{
++	struct sinty_command *command;
++
++	while (((sd->head + 1) % RING_ENTRIES) == sinty_read(sd, REG_TAIL))
++		cpu_relax();
++	command = &sd->ring[sd->head];
++	memset(command, 0, sizeof(*command));
++	sd->head = (sd->head + 1) % RING_ENTRIES;
++	return command;
++}
++
++static void sinty_ring(struct sinty_display *sd)
++{
++	wmb();
++	sinty_write(sd, REG_HEAD, sd->head);
++}
++
++static int sinty_plane_prepare_fb(struct drm_plane *plane,
++				  struct drm_plane_state *state)
++{
++	struct sinty_display *sd = to_sinty(plane->dev);
++	struct sinty_plane_state *ss = to_sinty_state(state);
++	struct drm_gem_shmem_object *shmem;
++	struct sg_table *sgt;
++	struct sg_page_iter iter;
++	u32 count = 0;
++	int ret;
++
++	if (!state->fb)
++		return 0;
++	ret = drm_gem_plane_helper_prepare_fb(plane, state);
++	if (ret)
++		return ret;
++	shmem = to_drm_gem_shmem_obj(drm_gem_fb_get_obj(state->fb, 0));
++	sgt = drm_gem_shmem_get_pages_sgt(shmem);
++	if (IS_ERR(sgt))
++		return PTR_ERR(sgt);
++	ss->pages = shmem->base.size >> PAGE_SHIFT;
++	ss->list_bytes = PAGE_ALIGN(ss->pages * sizeof(__le64));
++	ss->list = dma_alloc_coherent(&sd->pdev->dev, ss->list_bytes,
++				      &ss->list_address, GFP_KERNEL);
++	if (!ss->list)
++		return -ENOMEM;
++	for_each_sgtable_page(sgt, &iter, 0) {
++		if (count == ss->pages)
++			break;
++		ss->list[count++] =
++			cpu_to_le64(page_to_phys(sg_page_iter_page(&iter)));
++	}
++	ss->pages = count;
++	return 0;
++}
++
++static void sinty_plane_cleanup_fb(struct drm_plane *plane,
++				   struct drm_plane_state *state)
++{
++	struct sinty_display *sd = to_sinty(plane->dev);
++	struct sinty_plane_state *ss = to_sinty_state(state);
++
++	if (ss->list)
++		dma_free_coherent(&sd->pdev->dev, ss->list_bytes, ss->list,
++				  ss->list_address);
++	ss->list = NULL;
++	ss->pages = 0;
++}
++
++static int sinty_plane_atomic_check(struct drm_plane *plane,
++				    struct drm_atomic_commit *state)
++{
++	struct drm_plane_state *new = drm_atomic_get_new_plane_state(state, plane);
++	struct drm_crtc_state *crtc_state = NULL;
++
++	if (new->crtc)
++		crtc_state = drm_atomic_get_new_crtc_state(state, new->crtc);
++	return drm_atomic_helper_check_plane_state(new, crtc_state,
++						   DRM_PLANE_NO_SCALING,
++						   DRM_PLANE_NO_SCALING,
++						   true, false);
++}
++
++static void sinty_plane_atomic_update(struct drm_plane *plane,
++				      struct drm_atomic_commit *state)
++{
++	struct sinty_display *sd = to_sinty(plane->dev);
++	struct drm_plane_state *new = drm_atomic_get_new_plane_state(state, plane);
++	struct sinty_plane_state *ss = to_sinty_state(new);
++	struct drm_framebuffer *fb = new->fb;
++	struct sinty_command *command;
++	u32 left = new->src.x1 >> 16;
++	u32 top = new->src.y1 >> 16;
++
++	if (!fb || !new->visible || !ss->list) {
++		command = sinty_next(sd);
++		command->kind = cpu_to_le32(CMD_CLEAR);
++		command->plane = cpu_to_le32(drm_plane_index(plane));
++		return;
++	}
++	command = sinty_next(sd);
++	command->kind = cpu_to_le32(CMD_SET);
++	command->plane = cpu_to_le32(drm_plane_index(plane));
++	command->format = cpu_to_le32(fb->format->format);
++	command->stride = cpu_to_le32(fb->pitches[0]);
++	command->width = cpu_to_le32(drm_rect_width(&new->dst));
++	command->height = cpu_to_le32(drm_rect_height(&new->dst));
++	command->x = cpu_to_le32((u32)new->dst.x1);
++	command->y = cpu_to_le32((u32)new->dst.y1);
++	command->z = cpu_to_le32(new->normalized_zpos);
++	command->pages = cpu_to_le32(ss->pages);
++	command->list = cpu_to_le64(ss->list_address);
++	command->offset = cpu_to_le32(fb->offsets[0] + top * fb->pitches[0] +
++				      left * fb->format->cpp[0]);
++}
++
++static void sinty_plane_atomic_disable(struct drm_plane *plane,
++				       struct drm_atomic_commit *state)
++{
++	struct sinty_display *sd = to_sinty(plane->dev);
++	struct sinty_command *command = sinty_next(sd);
++
++	command->kind = cpu_to_le32(CMD_CLEAR);
++	command->plane = cpu_to_le32(drm_plane_index(plane));
++}
++
++static const struct drm_plane_helper_funcs sinty_plane_helpers = {
++	.prepare_fb = sinty_plane_prepare_fb,
++	.cleanup_fb = sinty_plane_cleanup_fb,
++	.atomic_check = sinty_plane_atomic_check,
++	.atomic_update = sinty_plane_atomic_update,
++	.atomic_disable = sinty_plane_atomic_disable,
++};
++
++static struct drm_plane_state *
++sinty_plane_duplicate_state(struct drm_plane *plane)
++{
++	struct sinty_plane_state *ss;
++
++	if (WARN_ON(!plane->state))
++		return NULL;
++	ss = kzalloc(sizeof(*ss), GFP_KERNEL);
++	if (!ss)
++		return NULL;
++	__drm_gem_duplicate_shadow_plane_state(plane, &ss->base);
++	return &ss->base.base;
++}
++
++static void sinty_plane_destroy_state(struct drm_plane *plane,
++				      struct drm_plane_state *state)
++{
++	struct sinty_plane_state *ss = to_sinty_state(state);
++
++	__drm_gem_destroy_shadow_plane_state(&ss->base);
++	kfree(ss);
++}
++
++static void sinty_plane_reset(struct drm_plane *plane)
++{
++	struct sinty_plane_state *ss;
++
++	if (plane->state) {
++		sinty_plane_destroy_state(plane, plane->state);
++		plane->state = NULL;
++	}
++	ss = kzalloc(sizeof(*ss), GFP_KERNEL);
++	if (!ss)
++		return;
++	__drm_gem_reset_shadow_plane(plane, &ss->base);
++}
++
++static const struct drm_plane_funcs sinty_plane_funcs = {
++	.update_plane = drm_atomic_helper_update_plane,
++	.disable_plane = drm_atomic_helper_disable_plane,
++	.destroy = drm_plane_cleanup,
++	.reset = sinty_plane_reset,
++	.atomic_duplicate_state = sinty_plane_duplicate_state,
++	.atomic_destroy_state = sinty_plane_destroy_state,
++};
++
++static void sinty_crtc_atomic_flush(struct drm_crtc *crtc,
++				    struct drm_atomic_commit *state)
++{
++	struct sinty_display *sd = to_sinty(crtc->dev);
++	struct drm_pending_vblank_event *event = crtc->state->event;
++	struct sinty_command *command = sinty_next(sd);
++
++	command->kind = cpu_to_le32(CMD_COMMIT);
++	command->sequence = cpu_to_le32(++sd->sequence);
++	sinty_ring(sd);
++	if (!event)
++		return;
++	crtc->state->event = NULL;
++	spin_lock_irq(&crtc->dev->event_lock);
++	if (drm_crtc_vblank_get(crtc) == 0)
++		drm_crtc_arm_vblank_event(crtc, event);
++	else
++		drm_crtc_send_vblank_event(crtc, event);
++	spin_unlock_irq(&crtc->dev->event_lock);
++}
++
++static void sinty_crtc_atomic_enable(struct drm_crtc *crtc,
++				     struct drm_atomic_commit *state)
++{
++	drm_crtc_vblank_on(crtc);
++}
++
++static void sinty_crtc_atomic_disable(struct drm_crtc *crtc,
++				      struct drm_atomic_commit *state)
++{
++	drm_crtc_vblank_off(crtc);
++}
++
++static const struct drm_crtc_helper_funcs sinty_crtc_helpers = {
++	.atomic_check = drm_crtc_helper_atomic_check,
++	.atomic_flush = sinty_crtc_atomic_flush,
++	.atomic_enable = sinty_crtc_atomic_enable,
++	.atomic_disable = sinty_crtc_atomic_disable,
++};
++
++static int sinty_enable_vblank(struct drm_crtc *crtc)
++{
++	struct sinty_display *sd = to_sinty(crtc->dev);
++
++	sinty_write(sd, REG_MASK, sinty_read(sd, REG_MASK) | STATUS_BLANK);
++	return 0;
++}
++
++static void sinty_disable_vblank(struct drm_crtc *crtc)
++{
++	struct sinty_display *sd = to_sinty(crtc->dev);
++
++	sinty_write(sd, REG_MASK, sinty_read(sd, REG_MASK) & ~STATUS_BLANK);
++}
++
++static const struct drm_crtc_funcs sinty_crtc_funcs = {
++	.reset = drm_atomic_helper_crtc_reset,
++	.destroy = drm_crtc_cleanup,
++	.set_config = drm_atomic_helper_set_config,
++	.page_flip = drm_atomic_helper_page_flip,
++	.atomic_duplicate_state = drm_atomic_helper_crtc_duplicate_state,
++	.atomic_destroy_state = drm_atomic_helper_crtc_destroy_state,
++	.enable_vblank = sinty_enable_vblank,
++	.disable_vblank = sinty_disable_vblank,
++};
++
++static int sinty_connector_get_modes(struct drm_connector *connector)
++{
++	struct sinty_display *sd = to_sinty(connector->dev);
++	struct drm_display_mode *mode;
++
++	mode = drm_cvt_mode(connector->dev, sd->width, sd->height, 60,
++			    false, false, false);
++	if (!mode)
++		return 0;
++	mode->hdisplay = sd->width;
++	mode->vdisplay = sd->height;
++	mode->type |= DRM_MODE_TYPE_PREFERRED;
++	drm_mode_set_name(mode);
++	drm_mode_probed_add(connector, mode);
++	return 1;
++}
++
++static const struct drm_connector_helper_funcs sinty_connector_helpers = {
++	.get_modes = sinty_connector_get_modes,
++};
++
++static const struct drm_connector_funcs sinty_connector_funcs = {
++	.reset = drm_atomic_helper_connector_reset,
++	.fill_modes = drm_helper_probe_single_connector_modes,
++	.destroy = drm_connector_cleanup,
++	.atomic_duplicate_state = drm_atomic_helper_connector_duplicate_state,
++	.atomic_destroy_state = drm_atomic_helper_connector_destroy_state,
++};
++
++static const struct drm_mode_config_funcs sinty_mode_config_funcs = {
++	.fb_create = drm_gem_fb_create,
++	.atomic_check = drm_atomic_helper_check,
++	.atomic_commit = drm_atomic_helper_commit,
++};
++
++static irqreturn_t sinty_interrupt(int irq, void *data)
++{
++	struct sinty_display *sd = data;
++	u32 status = sinty_read(sd, REG_STATUS);
++
++	if (!status)
++		return IRQ_NONE;
++	if (status & STATUS_BLANK)
++		drm_crtc_handle_vblank(&sd->crtc);
++	if (status & STATUS_RESIZED) {
++		sd->width = sinty_read(sd, REG_WIDTH);
++		sd->height = sinty_read(sd, REG_HEIGHT);
++		drm_kms_helper_hotplug_event(&sd->drm);
++	}
++	return IRQ_HANDLED;
++}
++
++static const struct drm_encoder_funcs sinty_encoder_funcs = {
++	.destroy = drm_encoder_cleanup,
++};
++
++static int sinty_pipe_init(struct sinty_display *sd)
++{
++	struct drm_device *drm = &sd->drm;
++	unsigned int index;
++	int ret;
++
++	for (index = 0; index < sd->plane_count; index++) {
++		enum drm_plane_type type = index ? DRM_PLANE_TYPE_OVERLAY :
++						   DRM_PLANE_TYPE_PRIMARY;
++
++		ret = drm_universal_plane_init(drm, &sd->planes[index], 1,
++					       &sinty_plane_funcs, sinty_formats,
++					       ARRAY_SIZE(sinty_formats), NULL,
++					       type, NULL);
++		if (ret)
++			return ret;
++		drm_plane_helper_add(&sd->planes[index], &sinty_plane_helpers);
++		drm_plane_create_zpos_property(&sd->planes[index], index, 0,
++					       sd->plane_count - 1);
++		ret = drm_plane_create_blend_mode_property(&sd->planes[index],
++				BIT(DRM_MODE_BLEND_PREMULTI));
++		if (ret)
++			return ret;
++	}
++	ret = drm_crtc_init_with_planes(drm, &sd->crtc, &sd->planes[0], NULL,
++					&sinty_crtc_funcs, NULL);
++	if (ret)
++		return ret;
++	drm_crtc_helper_add(&sd->crtc, &sinty_crtc_helpers);
++	ret = drm_encoder_init(drm, &sd->encoder, &sinty_encoder_funcs,
++			       DRM_MODE_ENCODER_VIRTUAL, NULL);
++	if (ret)
++		return ret;
++	sd->encoder.possible_crtcs = drm_crtc_mask(&sd->crtc);
++	ret = drm_connector_init(drm, &sd->connector, &sinty_connector_funcs,
++				 DRM_MODE_CONNECTOR_VIRTUAL);
++	if (ret)
++		return ret;
++	drm_connector_helper_add(&sd->connector, &sinty_connector_helpers);
++	return drm_connector_attach_encoder(&sd->connector, &sd->encoder);
++}
++
++DEFINE_DRM_GEM_FOPS(sinty_fops);
++
++static const struct drm_driver sinty_driver = {
++	.driver_features = DRIVER_MODESET | DRIVER_GEM | DRIVER_ATOMIC,
++	.name = DRIVER_NAME,
++	.desc = DRIVER_DESC,
++	.major = DRIVER_MAJOR,
++	.minor = DRIVER_MINOR,
++	.fops = &sinty_fops,
++	DRM_GEM_SHMEM_DRIVER_OPS,
++	DRM_FBDEV_SHMEM_DRIVER_OPS,
++};
++
++static int sinty_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
++{
++	struct sinty_display *sd;
++	struct drm_device *drm;
++	resource_size_t boot;
++	int ret;
++
++	ret = pcim_enable_device(pdev);
++	if (ret)
++		return ret;
++	ret = pcim_request_all_regions(pdev, DRIVER_NAME);
++	if (ret)
++		return ret;
++	pci_set_master(pdev);
++	sd = devm_drm_dev_alloc(&pdev->dev, &sinty_driver,
++				struct sinty_display, drm);
++	if (IS_ERR(sd))
++		return PTR_ERR(sd);
++	drm = &sd->drm;
++	sd->pdev = pdev;
++	sd->mmio = pcim_iomap(pdev, 0, 0);
++	if (!sd->mmio)
++		return -ENOMEM;
++	boot = ((resource_size_t)sinty_read(sd, REG_BOOT_HIGH) << 32) |
++	       sinty_read(sd, REG_BOOT_LOW);
++	if (sinty_read(sd, REG_BOOT_SIZE)) {
++		ret = aperture_remove_conflicting_devices(boot,
++				sinty_read(sd, REG_BOOT_SIZE), DRIVER_NAME);
++		if (ret)
++			return ret;
++	}
++	sd->width = sinty_read(sd, REG_WIDTH);
++	sd->height = sinty_read(sd, REG_HEIGHT);
++	sd->plane_count = min_t(u32, sinty_read(sd, REG_PLANES), MAX_PLANES);
++	if (!sd->width || !sd->height || !sd->plane_count)
++		return -ENODEV;
++	sd->ring = dmam_alloc_coherent(&pdev->dev,
++				       RING_ENTRIES * sizeof(*sd->ring),
++				       &sd->ring_address, GFP_KERNEL);
++	if (!sd->ring)
++		return -ENOMEM;
++	sinty_write(sd, REG_RING_LOW, lower_32_bits(sd->ring_address));
++	sinty_write(sd, REG_RING_HIGH, upper_32_bits(sd->ring_address));
++	sinty_write(sd, REG_ENTRIES, RING_ENTRIES);
++	sd->head = 0;
++
++	ret = drmm_mode_config_init(drm);
++	if (ret)
++		return ret;
++	drm->mode_config.min_width = 1;
++	drm->mode_config.min_height = 1;
++	drm->mode_config.max_width = 8192;
++	drm->mode_config.max_height = 8192;
++	drm->mode_config.preferred_depth = 24;
++	drm->mode_config.funcs = &sinty_mode_config_funcs;
++	ret = sinty_pipe_init(sd);
++	if (ret)
++		return ret;
++	ret = drm_vblank_init(drm, 1);
++	if (ret)
++		return ret;
++	ret = devm_request_irq(&pdev->dev, pdev->irq, sinty_interrupt,
++			       IRQF_SHARED, DRIVER_NAME, sd);
++	if (ret)
++		return ret;
++	sinty_read(sd, REG_STATUS);
++	sinty_write(sd, REG_MASK, STATUS_RESIZED);
++	drm_mode_config_reset(drm);
++	pci_set_drvdata(pdev, drm);
++	ret = drm_dev_register(drm, 0);
++	if (ret)
++		return ret;
++	drm_client_setup(drm, NULL);
++	return 0;
++}
++
++static void sinty_remove(struct pci_dev *pdev)
++{
++	struct drm_device *drm = pci_get_drvdata(pdev);
++
++	drm_dev_unplug(drm);
++	drm_atomic_helper_shutdown(drm);
++}
++
++static void sinty_shutdown(struct pci_dev *pdev)
++{
++	drm_atomic_helper_shutdown(pci_get_drvdata(pdev));
++}
++
++static const struct pci_device_id sinty_ids[] = {
++	{ PCI_DEVICE(SINTY_VENDOR, SINTY_DISPLAY) },
++	{ }
++};
++MODULE_DEVICE_TABLE(pci, sinty_ids);
++
++static struct pci_driver sinty_pci_driver = {
++	.name = DRIVER_NAME,
++	.id_table = sinty_ids,
++	.probe = sinty_probe,
++	.remove = sinty_remove,
++	.shutdown = sinty_shutdown,
++};
++
++drm_module_pci_driver(sinty_pci_driver);
++
++MODULE_DESCRIPTION(DRIVER_DESC);
++MODULE_LICENSE("GPL");
