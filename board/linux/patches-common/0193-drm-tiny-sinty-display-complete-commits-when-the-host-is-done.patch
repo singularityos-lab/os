@@ -1,0 +1,161 @@
+From: mirkobrombin <brombin94@gmail.com>
+Subject: [PATCH] drm/tiny: sinty-display: complete commits when the host is done
+
+With FEATURE_RELEASE the monitor shows the guest's buffers as they are
+and reads them after the commit returns. A commit's event is sent when
+the monitor raises the head's done sequence to it, so the planes of the
+commit before are cleaned up only once the host stopped reading them.
+
+---
+--- a/drivers/gpu/drm/tiny/sinty-display.c
++++ b/drivers/gpu/drm/tiny/sinty-display.c
+@@ -70,9 +70,12 @@
+ #define REG_HEAD_WIDTH 120
+ #define REG_HEAD_HEIGHT 124
+ #define REG_HEAD_STATE 128
++#define REG_DONE_HEADS 132
++#define REG_HEAD_DONE(head) (136 + 4 * (head))
+ 
+ #define FEATURE_TASKS BIT(1)
+ #define FEATURE_HEADS BIT(2)
++#define FEATURE_RELEASE BIT(3)
+ 
+ #define STATUS_SHOWN BIT(0)
+ #define STATUS_RESIZED BIT(1)
+@@ -151,6 +154,8 @@
+ 	u32 width;
+ 	u32 height;
+ 	bool plugged;
++	struct drm_pending_vblank_event *pending;
++	u32 pending_sequence;
+ };
+ 
+ struct sinty_display {
+@@ -166,6 +171,7 @@
+ 	u32 plane_count;
+ 	struct drm_plane planes[MAX_PLANES];
+ 	bool tasks;
++	bool release;
+ 	struct sinty_task_entry *outbox;
+ 	dma_addr_t outbox_address;
+ 	u32 out_head;
+@@ -402,6 +408,19 @@
+ 	command->kind = cpu_to_le32(CMD_COMMIT);
+ 	command->sequence = cpu_to_le32(++sd->sequence);
+ 	command->head = cpu_to_le32(drm_crtc_index(crtc));
++	if (sd->release) {
++		struct sinty_head *head = &sd->heads[drm_crtc_index(crtc)];
++
++		crtc->state->event = NULL;
++		spin_lock_irq(&crtc->dev->event_lock);
++		if (head->pending)
++			drm_crtc_send_vblank_event(crtc, head->pending);
++		head->pending = event;
++		head->pending_sequence = sd->sequence;
++		spin_unlock_irq(&crtc->dev->event_lock);
++		sinty_ring(sd);
++		return;
++	}
+ 	sinty_ring(sd);
+ 	if (!event)
+ 		return;
+@@ -423,7 +442,15 @@
+ static void sinty_crtc_atomic_disable(struct drm_crtc *crtc,
+ 				      struct drm_atomic_commit *state)
+ {
++	struct sinty_display *sd = to_sinty(crtc->dev);
++	struct sinty_head *head = &sd->heads[drm_crtc_index(crtc)];
++
+ 	drm_crtc_vblank_off(crtc);
++	spin_lock_irq(&crtc->dev->event_lock);
++	if (head->pending)
++		drm_crtc_send_vblank_event(crtc, head->pending);
++	head->pending = NULL;
++	spin_unlock_irq(&crtc->dev->event_lock);
+ }
+ 
+ static const struct drm_crtc_helper_funcs sinty_crtc_helpers = {
+@@ -513,10 +540,23 @@
+ static void sinty_commit_tail(struct drm_atomic_commit *state)
+ {
+ 	struct sinty_display *sd = to_sinty(state->dev);
++	struct drm_device *drm = state->dev;
+ 
++	if (!sd->release) {
++		mutex_lock(&sd->commit_lock);
++		drm_atomic_helper_commit_tail(state);
++		mutex_unlock(&sd->commit_lock);
++		return;
++	}
+ 	mutex_lock(&sd->commit_lock);
+-	drm_atomic_helper_commit_tail(state);
++	drm_atomic_helper_commit_modeset_disables(drm, state);
++	drm_atomic_helper_commit_planes(drm, state, 0);
++	drm_atomic_helper_commit_modeset_enables(drm, state);
++	drm_atomic_helper_fake_vblank(state);
+ 	mutex_unlock(&sd->commit_lock);
++	drm_atomic_helper_commit_hw_done(state);
++	drm_atomic_helper_wait_for_flip_done(drm, state);
++	drm_atomic_helper_cleanup_planes(drm, state);
+ }
+ 
+ static const struct drm_mode_config_helper_funcs sinty_mode_config_helpers = {
+@@ -593,6 +633,31 @@
+ 	}
+ }
+ 
++/*
++ * Completes the commits the monitor is done with: it shows a commit and
++ * stops reading every buffer of the one before, then raises the head's
++ * done sequence to it.
++ */
++static void sinty_complete(struct sinty_display *sd)
++{
++	unsigned long done = sinty_read(sd, REG_DONE_HEADS);
++	unsigned int index;
++
++	spin_lock(&sd->drm.event_lock);
++	for_each_set_bit(index, &done, sd->head_count) {
++		struct sinty_head *head = &sd->heads[index];
++		u32 sequence = sinty_read(sd, REG_HEAD_DONE(index));
++
++		if (!head->pending)
++			continue;
++		if ((s32)(sequence - head->pending_sequence) < 0)
++			continue;
++		drm_crtc_send_vblank_event(&head->crtc, head->pending);
++		head->pending = NULL;
++	}
++	spin_unlock(&sd->drm.event_lock);
++}
++
+ static irqreturn_t sinty_interrupt(int irq, void *data)
+ {
+ 	struct sinty_display *sd = data;
+@@ -619,6 +684,8 @@
+ 		drm_kms_helper_hotplug_event(&sd->drm);
+ 	if ((status & STATUS_TASKS) && sd->tasks)
+ 		sinty_receive(sd);
++	if ((status & STATUS_SHOWN) && sd->release)
++		sinty_complete(sd);
+ 	return IRQ_HANDLED;
+ }
+ 
+@@ -853,6 +920,7 @@
+ 	sinty_write(sd, REG_ENTRIES, RING_ENTRIES);
+ 	sd->head = 0;
+ 	sd->tasks = sinty_read(sd, REG_FEATURES) & FEATURE_TASKS;
++	sd->release = sinty_read(sd, REG_FEATURES) & FEATURE_RELEASE;
+ 	if (sd->tasks) {
+ 		ret = drmm_mutex_init(drm, &sd->out_lock);
+ 		if (ret)
+@@ -896,7 +964,8 @@
+ 	sinty_read(sd, REG_STATUS);
+ 	sinty_write(sd, REG_MASK,
+ 		    STATUS_RESIZED | STATUS_HEADS |
+-		    (sd->tasks ? STATUS_TASKS : 0));
++		    (sd->tasks ? STATUS_TASKS : 0) |
++		    (sd->release ? STATUS_SHOWN : 0));
+ 	drm_mode_config_reset(drm);
+ 	pci_set_drvdata(pdev, drm);
+ 	ret = drm_dev_register(drm, 0);
