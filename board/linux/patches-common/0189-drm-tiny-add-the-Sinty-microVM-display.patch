@@ -50,7 +50,7 @@ diff --git a/drivers/gpu/drm/tiny/Makefile b/drivers/gpu/drm/tiny/Makefile
 diff --git a/drivers/gpu/drm/tiny/sinty-display.c b/drivers/gpu/drm/tiny/sinty-display.c
 --- /dev/null
 +++ b/drivers/gpu/drm/tiny/sinty-display.c
-@@ -0,0 +1,600 @@
+@@ -0,0 +1,604 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Sinty display: planes the guest draws in its own memory, put together
@@ -65,6 +65,7 @@ diff --git a/drivers/gpu/drm/tiny/sinty-display.c b/drivers/gpu/drm/tiny/sinty-d
 +#include <linux/slab.h>
 +
 +#include <drm/clients/drm_client_setup.h>
++#include <drm/drm_client_event.h>
 +#include <drm/drm_atomic.h>
 +#include <drm/drm_atomic_helper.h>
 +#include <drm/drm_blend.h>
@@ -267,7 +268,7 @@ diff --git a/drivers/gpu/drm/tiny/sinty-display.c b/drivers/gpu/drm/tiny/sinty-d
 +	return drm_atomic_helper_check_plane_state(new, crtc_state,
 +						   DRM_PLANE_NO_SCALING,
 +						   DRM_PLANE_NO_SCALING,
-+						   true, false);
++						   true, true);
 +}
 +
 +static void sinty_plane_atomic_update(struct drm_plane *plane,
@@ -630,7 +631,10 @@ diff --git a/drivers/gpu/drm/tiny/sinty-display.c b/drivers/gpu/drm/tiny/sinty-d
 +
 +static void sinty_shutdown(struct pci_dev *pdev)
 +{
-+	drm_atomic_helper_shutdown(pci_get_drvdata(pdev));
++	struct drm_device *drm = pci_get_drvdata(pdev);
++
++	drm_client_dev_suspend(drm);
++	drm_atomic_helper_shutdown(drm);
 +}
 +
 +static const struct pci_device_id sinty_ids[] = {
