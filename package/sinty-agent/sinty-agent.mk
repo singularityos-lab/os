@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_AGENT_VERSION = f2a72320ace537f55ac85454bc7395b81a92bafb
+SINTY_AGENT_VERSION = 31a60e97c84f23df0cdb51414815dbdb7c8b0dad
 SINTY_AGENT_SITE = $(call github,singularityos-lab,sinty-agent,$(SINTY_AGENT_VERSION))
 SINTY_AGENT_LICENSE = GPL-3.0
 SINTY_AGENT_LICENSE_FILES = LICENSE
