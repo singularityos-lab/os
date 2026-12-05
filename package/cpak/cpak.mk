@@ -4,14 +4,14 @@
 #
 ################################################################################
 
-CPAK_VERSION = edf7fe07f67d45d2dacc20cea21f4c34fe1437ab
+CPAK_VERSION = 6a570749d1f649709728362eb6956594cf64da08
 CPAK_SITE = $(call github,containerpak,cpak,$(CPAK_VERSION))
 CPAK_LICENSE = LGPL-2.1
 CPAK_LICENSE_FILES = LICENSE
 CPAK_GOMOD = github.com/mirkobrombin/cpak
 CPAK_BUILD_TARGETS = cmd/cpak-storaged
 CPAK_DEPENDENCIES = libgtk4 host-pkgconf
-CPAK_RELEASE = 2.14.20
+CPAK_RELEASE = 2.14.22
 CPAK_TAGS = cpak_ui_gtk
 CPAK_LDFLAGS = \
 	-X main.version=$(CPAK_RELEASE) \
