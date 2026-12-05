@@ -10,4 +10,4 @@ config BR2_PACKAGE_SINTY_WINDOWS
 	  Shows every app of a Sinty Virtualization guest in a
 	  Singularity window of its own, from the app's own buffers.
 
-	  https://github.com/singularityos-lab/sinty-virtualization
+	  https://github.com/singularityos-lab/sinty-android
