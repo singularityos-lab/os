@@ -7,7 +7,7 @@
 # Foundation Build resolves the packages a project depends on from the
 # registry, by the digests its lock file pins. Built from source with the
 # compiler of the SDK.
-FOUNDATION_BUILD_VERSION = bccea987354b75b7fd29a14f258755be57ef6676
+FOUNDATION_BUILD_VERSION = ee67004c81394a2da46616a199ea145635c2deac
 FOUNDATION_BUILD_SITE = $(call github,mirkobrombin,foundation-build,$(FOUNDATION_BUILD_VERSION))
 FOUNDATION_BUILD_LICENSE = MIT or Apache-2.0
 FOUNDATION_BUILD_LICENSE_FILES = LICENSE-MIT LICENSE-APACHE
