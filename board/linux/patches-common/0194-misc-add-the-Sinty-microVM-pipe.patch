@@ -1,0 +1,606 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mirkobrombin <brombin94@gmail.com>
+Date: Sat, 5 Dec 2026 03:30:00 +0100
+Subject: [PATCH] misc: add the Sinty microVM pipe
+
+A Sinty microVM reaches services of the host, such as its Vulkan
+renderer, through one PCI device with sixteen channels. Each open of
+/dev/sinty-pipe is a channel with an outgoing and an incoming ring in
+guest memory. Host memory a service hands out appears in the second BAR
+and is exported to user space as a dma-buf, so it is shared without
+copies.
+---
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index ae1b8b4..bfe8bae 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -581,6 +581,17 @@ config MCHP_LAN966X_PCI
+ 	    - lan966x-miim (MDIO_MSCC_MIIM)
+ 	    - lan966x-switch (LAN966X_SWITCH)
+ 
++config SINTY_PIPE
++	tristate "Sinty microVM pipe"
++	depends on PCI
++	select DMA_SHARED_BUFFER
++	help
++	  Say Y here to reach services of the host, such as its graphics,
++	  through the pipe device of a Sinty microVM.
++
++	  To compile this driver as a module, choose M here: the module
++	  will be called sinty-pipe.
++
+ source "drivers/misc/c2port/Kconfig"
+ source "drivers/misc/eeprom/Kconfig"
+ source "drivers/misc/cb710/Kconfig"
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index a8a6386..cb93fa3 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -73,3 +73,4 @@ obj-y				+= amd-sbi/
+ obj-$(CONFIG_MISC_RP1)		+= rp1/
+ obj-$(CONFIG_INTEL_SSEI)	+= issei/
+ obj-$(CONFIG_BCM4775X_GNSS)	+= bcm4775x/
++obj-$(CONFIG_SINTY_PIPE)	+= sinty-pipe.o
+diff --git a/drivers/misc/sinty-pipe.c b/drivers/misc/sinty-pipe.c
+new file mode 100644
+index 0000000..f233f2e
+--- /dev/null
++++ b/drivers/misc/sinty-pipe.c
+@@ -0,0 +1,516 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Sinty microVM pipe
++ *
++ * One PCI function with sixteen channels to services of the host. Each
++ * open file is a channel with two rings in guest memory: the driver fills
++ * the outgoing one and rings the doorbell, the device fills the incoming
++ * one with records and raises the channel's bit in the interrupt status.
++ * Host memory the services hand out appears in the device's second BAR
++ * and is exported to user space as dma-bufs.
++ */
++
++#include <linux/bitmap.h>
++#include <linux/dma-buf.h>
++#include <linux/dma-mapping.h>
++#include <linux/file.h>
++#include <linux/fs.h>
++#include <linux/interrupt.h>
++#include <linux/io.h>
++#include <linux/miscdevice.h>
++#include <linux/mm.h>
++#include <linux/module.h>
++#include <linux/pci.h>
++#include <linux/poll.h>
++#include <linux/slab.h>
++#include <linux/uaccess.h>
++#include <linux/wait.h>
++#include <uapi/linux/sinty-pipe.h>
++
++#define SINTY_PIPE_CHANNELS	0x04
++#define SINTY_PIPE_STATUS	0x08
++#define SINTY_PIPE_SELECT	0x0c
++#define SINTY_PIPE_OUT_LOW	0x10
++#define SINTY_PIPE_OUT_HIGH	0x14
++#define SINTY_PIPE_OUT_SIZE	0x18
++#define SINTY_PIPE_OUT_HEAD	0x1c
++#define SINTY_PIPE_IN_LOW	0x24
++#define SINTY_PIPE_IN_HIGH	0x28
++#define SINTY_PIPE_IN_SIZE	0x2c
++#define SINTY_PIPE_IN_HEAD	0x30
++#define SINTY_PIPE_IN_TAIL	0x34
++#define SINTY_PIPE_COMMAND	0x38
++#define SINTY_PIPE_SERVICE	0x3c
++#define SINTY_PIPE_STATE	0x40
++#define SINTY_PIPE_BLOB_LOW	0x44
++#define SINTY_PIPE_BLOB_HIGH	0x48
++
++#define SINTY_PIPE_OPEN		1
++#define SINTY_PIPE_CLOSE	2
++#define SINTY_PIPE_DOORBELL	3
++#define SINTY_PIPE_FREE		4
++#define SINTY_PIPE_CLAIM	5
++
++#define SINTY_PIPE_STATE_OPEN	BIT(0)
++#define SINTY_PIPE_STATE_HUNG_UP	BIT(1)
++
++#define SINTY_PIPE_MAX		16
++#define SINTY_PIPE_OUT_BYTES	SZ_64K
++#define SINTY_PIPE_IN_BYTES	SZ_256K
++
++struct sinty_pipe;
++
++struct sinty_pipe_channel {
++	struct sinty_pipe *pipe;
++	unsigned int index;
++	bool connected;
++	void *out;
++	dma_addr_t out_dma;
++	void *in;
++	dma_addr_t in_dma;
++	u32 out_head;
++	u32 in_tail;
++	struct mutex io;
++	wait_queue_head_t wait;
++};
++
++struct sinty_pipe {
++	struct pci_dev *pdev;
++	void __iomem *regs;
++	resource_size_t window;
++	resource_size_t window_size;
++	unsigned int count;
++	spinlock_t lock;
++	DECLARE_BITMAP(busy, SINTY_PIPE_MAX);
++	struct sinty_pipe_channel channels[SINTY_PIPE_MAX];
++	struct miscdevice misc;
++};
++
++struct sinty_pipe_mapping {
++	struct sinty_pipe *pipe;
++	u64 offset;
++	u64 size;
++};
++
++static u32 sinty_pipe_read(struct sinty_pipe_channel *channel, unsigned int reg)
++{
++	struct sinty_pipe *pipe = channel->pipe;
++	unsigned long flags;
++	u32 value;
++
++	spin_lock_irqsave(&pipe->lock, flags);
++	iowrite32(channel->index, pipe->regs + SINTY_PIPE_SELECT);
++	value = ioread32(pipe->regs + reg);
++	spin_unlock_irqrestore(&pipe->lock, flags);
++	return value;
++}
++
++static void sinty_pipe_write(struct sinty_pipe_channel *channel, unsigned int reg, u32 value)
++{
++	struct sinty_pipe *pipe = channel->pipe;
++	unsigned long flags;
++
++	spin_lock_irqsave(&pipe->lock, flags);
++	iowrite32(channel->index, pipe->regs + SINTY_PIPE_SELECT);
++	iowrite32(value, pipe->regs + reg);
++	spin_unlock_irqrestore(&pipe->lock, flags);
++}
++
++static void sinty_pipe_blob_command(struct sinty_pipe *pipe, u64 offset, u32 command)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&pipe->lock, flags);
++	iowrite32(lower_32_bits(offset), pipe->regs + SINTY_PIPE_BLOB_LOW);
++	iowrite32(upper_32_bits(offset), pipe->regs + SINTY_PIPE_BLOB_HIGH);
++	iowrite32(command, pipe->regs + SINTY_PIPE_COMMAND);
++	spin_unlock_irqrestore(&pipe->lock, flags);
++}
++
++static bool sinty_pipe_readable(struct sinty_pipe_channel *channel)
++{
++	return sinty_pipe_read(channel, SINTY_PIPE_IN_HEAD) != channel->in_tail;
++}
++
++static int sinty_pipe_connect(struct sinty_pipe_channel *channel, u32 service)
++{
++	struct sinty_pipe *pipe = channel->pipe;
++	unsigned long flags;
++	u32 state;
++
++	if (channel->connected)
++		return -EISCONN;
++	spin_lock_irqsave(&pipe->lock, flags);
++	iowrite32(channel->index, pipe->regs + SINTY_PIPE_SELECT);
++	iowrite32(lower_32_bits(channel->out_dma), pipe->regs + SINTY_PIPE_OUT_LOW);
++	iowrite32(upper_32_bits(channel->out_dma), pipe->regs + SINTY_PIPE_OUT_HIGH);
++	iowrite32(SINTY_PIPE_OUT_BYTES, pipe->regs + SINTY_PIPE_OUT_SIZE);
++	iowrite32(lower_32_bits(channel->in_dma), pipe->regs + SINTY_PIPE_IN_LOW);
++	iowrite32(upper_32_bits(channel->in_dma), pipe->regs + SINTY_PIPE_IN_HIGH);
++	iowrite32(SINTY_PIPE_IN_BYTES, pipe->regs + SINTY_PIPE_IN_SIZE);
++	iowrite32(service, pipe->regs + SINTY_PIPE_SERVICE);
++	iowrite32(SINTY_PIPE_OPEN, pipe->regs + SINTY_PIPE_COMMAND);
++	state = ioread32(pipe->regs + SINTY_PIPE_STATE);
++	spin_unlock_irqrestore(&pipe->lock, flags);
++	if (!(state & SINTY_PIPE_STATE_OPEN))
++		return -ECONNREFUSED;
++	channel->out_head = 0;
++	channel->in_tail = 0;
++	channel->connected = true;
++	return 0;
++}
++
++static void sinty_pipe_mapping_release(struct dma_buf *buf)
++{
++	struct sinty_pipe_mapping *mapping = buf->priv;
++
++	sinty_pipe_blob_command(mapping->pipe, mapping->offset, SINTY_PIPE_FREE);
++	kfree(mapping);
++}
++
++static int sinty_pipe_mapping_attach(struct dma_buf *buf, struct dma_buf_attachment *attachment)
++{
++	return -EOPNOTSUPP;
++}
++
++static struct sg_table *sinty_pipe_mapping_map(struct dma_buf_attachment *attachment,
++					       enum dma_data_direction direction)
++{
++	return ERR_PTR(-EOPNOTSUPP);
++}
++
++static void sinty_pipe_mapping_unmap(struct dma_buf_attachment *attachment,
++				     struct sg_table *table, enum dma_data_direction direction)
++{
++}
++
++static int sinty_pipe_mapping_mmap(struct dma_buf *buf, struct vm_area_struct *vma)
++{
++	struct sinty_pipe_mapping *mapping = buf->priv;
++	unsigned long start = PHYS_PFN(mapping->pipe->window + mapping->offset);
++
++	vm_flags_set(vma, VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP);
++	return remap_pfn_range(vma, vma->vm_start, start + vma->vm_pgoff,
++			       vma->vm_end - vma->vm_start, vma->vm_page_prot);
++}
++
++static const struct dma_buf_ops sinty_pipe_mapping_ops = {
++	.attach = sinty_pipe_mapping_attach,
++	.map_dma_buf = sinty_pipe_mapping_map,
++	.unmap_dma_buf = sinty_pipe_mapping_unmap,
++	.release = sinty_pipe_mapping_release,
++	.mmap = sinty_pipe_mapping_mmap,
++};
++
++static int sinty_pipe_map(struct sinty_pipe_channel *channel,
++			  struct sinty_pipe_blob __user *place)
++{
++	struct sinty_pipe *pipe = channel->pipe;
++	DEFINE_DMA_BUF_EXPORT_INFO(info);
++	struct sinty_pipe_mapping *mapping;
++	struct sinty_pipe_blob blob;
++	struct dma_buf *buf;
++	int fd;
++
++	if (copy_from_user(&blob, place, sizeof(blob)))
++		return -EFAULT;
++	if (!blob.size || !PAGE_ALIGNED(blob.offset) || !PAGE_ALIGNED(blob.size))
++		return -EINVAL;
++	if (blob.offset >= pipe->window_size || blob.size > pipe->window_size - blob.offset)
++		return -EINVAL;
++	mapping = kzalloc(sizeof(*mapping), GFP_KERNEL);
++	if (!mapping)
++		return -ENOMEM;
++	mapping->pipe = pipe;
++	mapping->offset = blob.offset;
++	mapping->size = blob.size;
++	info.ops = &sinty_pipe_mapping_ops;
++	info.size = blob.size;
++	info.flags = O_RDWR;
++	info.priv = mapping;
++	buf = dma_buf_export(&info);
++	if (IS_ERR(buf)) {
++		kfree(mapping);
++		return PTR_ERR(buf);
++	}
++	fd = get_unused_fd_flags(O_CLOEXEC);
++	if (fd < 0) {
++		dma_buf_put(buf);
++		return fd;
++	}
++	if (put_user(fd, &place->fd)) {
++		put_unused_fd(fd);
++		dma_buf_put(buf);
++		return -EFAULT;
++	}
++	sinty_pipe_blob_command(pipe, blob.offset, SINTY_PIPE_CLAIM);
++	fd_install(fd, buf->file);
++	return 0;
++}
++
++static ssize_t sinty_pipe_file_write(struct file *file, const char __user *data,
++				     size_t count, loff_t *position)
++{
++	struct sinty_pipe_channel *channel = file->private_data;
++	size_t done = 0;
++	ssize_t ret;
++
++	if (!channel->connected)
++		return -ENOTCONN;
++	mutex_lock(&channel->io);
++	while (done < count) {
++		size_t length = min_t(size_t, count - done, SINTY_PIPE_OUT_BYTES);
++		u32 start = channel->out_head & (SINTY_PIPE_OUT_BYTES - 1);
++		size_t first = min_t(size_t, length, SINTY_PIPE_OUT_BYTES - start);
++
++		if (sinty_pipe_read(channel, SINTY_PIPE_STATE) & SINTY_PIPE_STATE_HUNG_UP) {
++			ret = -EPIPE;
++			goto out;
++		}
++		if (copy_from_user(channel->out + start, data + done, first) ||
++		    copy_from_user(channel->out, data + done + first, length - first)) {
++			ret = -EFAULT;
++			goto out;
++		}
++		channel->out_head += length;
++		sinty_pipe_write(channel, SINTY_PIPE_OUT_HEAD, channel->out_head);
++		sinty_pipe_write(channel, SINTY_PIPE_COMMAND, SINTY_PIPE_DOORBELL);
++		done += length;
++	}
++	ret = done;
++out:
++	mutex_unlock(&channel->io);
++	if (ret < 0 && done)
++		return done;
++	return ret;
++}
++
++static ssize_t sinty_pipe_file_read(struct file *file, char __user *data,
++				    size_t count, loff_t *position)
++{
++	struct sinty_pipe_channel *channel = file->private_data;
++	u32 head, start;
++	size_t length, first;
++	ssize_t ret;
++
++	if (!channel->connected)
++		return -ENOTCONN;
++	if (!count)
++		return 0;
++	mutex_lock(&channel->io);
++	for (;;) {
++		head = sinty_pipe_read(channel, SINTY_PIPE_IN_HEAD);
++		if (head != channel->in_tail)
++			break;
++		if (file->f_flags & O_NONBLOCK) {
++			ret = -EAGAIN;
++			goto out;
++		}
++		mutex_unlock(&channel->io);
++		ret = wait_event_interruptible(channel->wait, sinty_pipe_readable(channel));
++		if (ret)
++			return ret;
++		mutex_lock(&channel->io);
++	}
++	length = min_t(size_t, count, head - channel->in_tail);
++	start = channel->in_tail & (SINTY_PIPE_IN_BYTES - 1);
++	first = min_t(size_t, length, SINTY_PIPE_IN_BYTES - start);
++	if (copy_to_user(data, channel->in + start, first) ||
++	    copy_to_user(data + first, channel->in, length - first)) {
++		ret = -EFAULT;
++		goto out;
++	}
++	channel->in_tail += length;
++	sinty_pipe_write(channel, SINTY_PIPE_IN_TAIL, channel->in_tail);
++	ret = length;
++out:
++	mutex_unlock(&channel->io);
++	return ret;
++}
++
++static __poll_t sinty_pipe_file_poll(struct file *file, poll_table *table)
++{
++	struct sinty_pipe_channel *channel = file->private_data;
++	__poll_t mask = EPOLLOUT | EPOLLWRNORM;
++
++	poll_wait(file, &channel->wait, table);
++	if (channel->connected && sinty_pipe_readable(channel))
++		mask |= EPOLLIN | EPOLLRDNORM;
++	return mask;
++}
++
++static long sinty_pipe_file_ioctl(struct file *file, unsigned int command, unsigned long argument)
++{
++	struct sinty_pipe_channel *channel = file->private_data;
++	long ret;
++
++	switch (command) {
++	case SINTY_PIPE_CONNECT:
++		if (argument > U32_MAX)
++			return -EINVAL;
++		mutex_lock(&channel->io);
++		ret = sinty_pipe_connect(channel, argument);
++		mutex_unlock(&channel->io);
++		return ret;
++	case SINTY_PIPE_MAP:
++		return sinty_pipe_map(channel, (void __user *)argument);
++	}
++	return -ENOTTY;
++}
++
++static int sinty_pipe_file_open(struct inode *inode, struct file *file)
++{
++	struct sinty_pipe *pipe = container_of(file->private_data, struct sinty_pipe, misc);
++	struct sinty_pipe_channel *channel;
++	unsigned long flags;
++	unsigned int index;
++
++	spin_lock_irqsave(&pipe->lock, flags);
++	index = find_first_zero_bit(pipe->busy, pipe->count);
++	if (index < pipe->count)
++		set_bit(index, pipe->busy);
++	spin_unlock_irqrestore(&pipe->lock, flags);
++	if (index >= pipe->count)
++		return -EBUSY;
++
++	channel = &pipe->channels[index];
++	channel->out = dma_alloc_coherent(&pipe->pdev->dev, SINTY_PIPE_OUT_BYTES,
++					  &channel->out_dma, GFP_KERNEL);
++	channel->in = dma_alloc_coherent(&pipe->pdev->dev, SINTY_PIPE_IN_BYTES,
++					 &channel->in_dma, GFP_KERNEL);
++	if (!channel->out || !channel->in) {
++		if (channel->out)
++			dma_free_coherent(&pipe->pdev->dev, SINTY_PIPE_OUT_BYTES,
++					  channel->out, channel->out_dma);
++		if (channel->in)
++			dma_free_coherent(&pipe->pdev->dev, SINTY_PIPE_IN_BYTES,
++					  channel->in, channel->in_dma);
++		channel->out = NULL;
++		channel->in = NULL;
++		clear_bit(index, pipe->busy);
++		return -ENOMEM;
++	}
++	channel->connected = false;
++	file->private_data = channel;
++	return stream_open(inode, file);
++}
++
++static int sinty_pipe_file_release(struct inode *inode, struct file *file)
++{
++	struct sinty_pipe_channel *channel = file->private_data;
++	struct sinty_pipe *pipe = channel->pipe;
++
++	if (channel->connected)
++		sinty_pipe_write(channel, SINTY_PIPE_COMMAND, SINTY_PIPE_CLOSE);
++	channel->connected = false;
++	dma_free_coherent(&pipe->pdev->dev, SINTY_PIPE_OUT_BYTES, channel->out, channel->out_dma);
++	dma_free_coherent(&pipe->pdev->dev, SINTY_PIPE_IN_BYTES, channel->in, channel->in_dma);
++	channel->out = NULL;
++	channel->in = NULL;
++	clear_bit(channel->index, pipe->busy);
++	return 0;
++}
++
++static const struct file_operations sinty_pipe_fops = {
++	.owner = THIS_MODULE,
++	.open = sinty_pipe_file_open,
++	.release = sinty_pipe_file_release,
++	.read = sinty_pipe_file_read,
++	.write = sinty_pipe_file_write,
++	.poll = sinty_pipe_file_poll,
++	.unlocked_ioctl = sinty_pipe_file_ioctl,
++	.compat_ioctl = compat_ptr_ioctl,
++};
++
++static irqreturn_t sinty_pipe_interrupt(int irq, void *data)
++{
++	struct sinty_pipe *pipe = data;
++	unsigned long status;
++	unsigned int index;
++
++	status = ioread32(pipe->regs + SINTY_PIPE_STATUS);
++	if (!status)
++		return IRQ_NONE;
++	iowrite32(status, pipe->regs + SINTY_PIPE_STATUS);
++	for_each_set_bit(index, &status, pipe->count)
++		wake_up_interruptible(&pipe->channels[index].wait);
++	return IRQ_HANDLED;
++}
++
++static int sinty_pipe_probe(struct pci_dev *pdev, const struct pci_device_id *id)
++{
++	struct sinty_pipe *pipe;
++	unsigned int index;
++	int ret;
++
++	ret = pcim_enable_device(pdev);
++	if (ret)
++		return ret;
++	pci_set_master(pdev);
++	ret = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(64));
++	if (ret)
++		return ret;
++
++	pipe = devm_kzalloc(&pdev->dev, sizeof(*pipe), GFP_KERNEL);
++	if (!pipe)
++		return -ENOMEM;
++	pipe->pdev = pdev;
++	spin_lock_init(&pipe->lock);
++	pipe->regs = pcim_iomap_region(pdev, 0, "sinty-pipe");
++	if (IS_ERR(pipe->regs))
++		return PTR_ERR(pipe->regs);
++	ret = pcim_request_region(pdev, 2, "sinty-pipe");
++	if (ret)
++		return ret;
++	pipe->window = pci_resource_start(pdev, 2);
++	pipe->window_size = pci_resource_len(pdev, 2);
++	pipe->count = min_t(unsigned int, ioread32(pipe->regs + SINTY_PIPE_CHANNELS),
++			    SINTY_PIPE_MAX);
++
++	for (index = 0; index < SINTY_PIPE_MAX; index++) {
++		pipe->channels[index].pipe = pipe;
++		pipe->channels[index].index = index;
++		mutex_init(&pipe->channels[index].io);
++		init_waitqueue_head(&pipe->channels[index].wait);
++	}
++
++	ret = devm_request_irq(&pdev->dev, pdev->irq, sinty_pipe_interrupt,
++			       IRQF_SHARED, "sinty-pipe", pipe);
++	if (ret)
++		return ret;
++
++	pipe->misc.minor = MISC_DYNAMIC_MINOR;
++	pipe->misc.name = "sinty-pipe";
++	pipe->misc.fops = &sinty_pipe_fops;
++	pipe->misc.parent = &pdev->dev;
++	ret = misc_register(&pipe->misc);
++	if (ret)
++		return ret;
++	pci_set_drvdata(pdev, pipe);
++	return 0;
++}
++
++static void sinty_pipe_remove(struct pci_dev *pdev)
++{
++	struct sinty_pipe *pipe = pci_get_drvdata(pdev);
++
++	misc_deregister(&pipe->misc);
++}
++
++static const struct pci_device_id sinty_pipe_ids[] = {
++	{ PCI_DEVICE(0x5349, 0x0004) },
++	{ }
++};
++MODULE_DEVICE_TABLE(pci, sinty_pipe_ids);
++
++static struct pci_driver sinty_pipe_driver = {
++	.name = "sinty-pipe",
++	.id_table = sinty_pipe_ids,
++	.probe = sinty_pipe_probe,
++	.remove = sinty_pipe_remove,
++};
++module_pci_driver(sinty_pipe_driver);
++
++MODULE_DESCRIPTION("Sinty microVM pipe");
++MODULE_LICENSE("GPL");
++MODULE_IMPORT_NS("DMA_BUF");
+diff --git a/include/uapi/linux/sinty-pipe.h b/include/uapi/linux/sinty-pipe.h
+new file mode 100644
+index 0000000..b21dea1
+--- /dev/null
++++ b/include/uapi/linux/sinty-pipe.h
+@@ -0,0 +1,35 @@
++/* SPDX-License-Identifier: GPL-2.0-only WITH Linux-syscall-note */
++/*
++ * Sinty microVM pipe
++ *
++ * Every open of /dev/sinty-pipe is a channel to a service of the host,
++ * whose number SINTY_PIPE_CONNECT takes. write() sends bytes; read()
++ * returns the records the host sent: a 32-bit kind, a 32-bit length and
++ * the data, padded to 8 bytes. A blob record carries the offset and size
++ * of host memory placed in the device's window, which SINTY_PIPE_MAP
++ * turns into a dma-buf, returned in `fd`.
++ */
++
++#ifndef _UAPI_LINUX_SINTY_PIPE_H
++#define _UAPI_LINUX_SINTY_PIPE_H
++
++#include <linux/ioctl.h>
++#include <linux/types.h>
++
++#define SINTY_PIPE_SERVICE_VTEST	1
++
++#define SINTY_PIPE_RECORD_DATA		1
++#define SINTY_PIPE_RECORD_BLOB		2
++#define SINTY_PIPE_RECORD_HUNG_UP	3
++
++struct sinty_pipe_blob {
++	__u64 offset;
++	__u64 size;
++	__s32 fd;
++	__u32 padding;
++};
++
++#define SINTY_PIPE_CONNECT	_IO('S', 0x01)
++#define SINTY_PIPE_MAP		_IOWR('S', 0x02, struct sinty_pipe_blob)
++
++#endif
