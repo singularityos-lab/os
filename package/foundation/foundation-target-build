@@ -47,6 +47,7 @@ mkdir -p "$(dirname "$output")"
 
 sdk=${FOUNDATION_SDK_ROOT:?set FOUNDATION_SDK_ROOT to the SDK}
 cache=${FOUNDATION_PACKAGE_CACHE:-$HOME/.cache/foundation/packages}
+store=${FOUNDATION_PACKAGE_STORE:-$HOME/.cache/foundation/store}
 work=$(mktemp -d "${TMPDIR:-/tmp}/foundation-target.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
@@ -102,7 +103,10 @@ add_natives() {
 }
 add_natives .
 for digest in $(sed -n 's/^package [^ ]* [^ ]* sha256:\([0-9a-f]*\) registry .*/\1/p' foundation.lock); do
-    add_natives "$cache/sha256/$digest"
+    fetched="$store/sha256/$digest"
+    [ -f "$fetched/foundation.package" ] || fetched="$cache/sha256/$digest"
+    [ -f "$fetched/foundation.package" ] || { echo "foundation-target-build: package sha256:$digest was not fetched" >&2; exit 1; }
+    add_natives "$fetched"
 done
 for local in $(sed -n 's/^package [^ ]* [^ ]* sha256:[0-9a-f]* path \(.*\)$/\1/p' foundation.lock); do
     add_natives "$local"
