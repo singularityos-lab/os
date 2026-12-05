@@ -5,6 +5,7 @@ config BR2_PACKAGE_SINTY_WINDOWS
 	select BR2_PACKAGE_SINTY_VIRTUALIZATION
 	select BR2_PACKAGE_LIBSINGULARITY
 	select BR2_PACKAGE_LIBGEE
+	select BR2_PACKAGE_GDK_PIXBUF
 	help
 	  Shows every app of a Sinty Virtualization guest in a
 	  Singularity window of its own, from the app's own buffers.
