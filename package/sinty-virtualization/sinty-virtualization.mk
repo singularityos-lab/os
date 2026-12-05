@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_VIRTUALIZATION_VERSION = e7c5916f5fe523636cf49d33432d2d462ac2019f
+SINTY_VIRTUALIZATION_VERSION = 5fc9f2531e7c9db4a43ffa5b51f4554c5fd24e16
 SINTY_VIRTUALIZATION_SITE = $(call github,singularityos-lab,sinty-virtualization,$(SINTY_VIRTUALIZATION_VERSION))
 SINTY_VIRTUALIZATION_LICENSE = GPL-3.0-only
 SINTY_VIRTUALIZATION_LICENSE_FILES = LICENSE
