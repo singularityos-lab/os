@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINTY_CORED_VERSION = 57efcc2d415fd920d8b2f61180de718234f89e5f
+SINTY_CORED_VERSION = e734dbbf6bba40a9cc7174bea60ddf0a79b6d403
 SINTY_CORED_SITE = $(call github,singularityos-lab,sinty-cored,$(SINTY_CORED_VERSION))
 SINTY_CORED_LICENSE = GPL-3.0-only
 SINTY_CORED_LICENSE_FILES = LICENSE
-SINTY_CORED_DEPENDENCIES = host-foundation host-foundation-build libsingularity openssl sinty-crypto sinty-keyd zlib
+SINTY_CORED_DEPENDENCIES = host-foundation host-foundation-build libsingularity libva openssl sinty-crypto sinty-keyd zlib
 
 define SINTY_CORED_BUILD_CMDS
 	cd $(@D)/sinty-cored && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
