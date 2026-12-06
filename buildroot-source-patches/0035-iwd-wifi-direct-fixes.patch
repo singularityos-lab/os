@@ -1,0 +1,64 @@
+diff --git a/package/iwd/0001-fix-wifi-direct-with-address-randomization-or-without-netconfig.patch b/package/iwd/0001-fix-wifi-direct-with-address-randomization-or-without-netconfig.patch
+new file mode 100644
+--- /dev/null
++++ b/package/iwd/0001-fix-wifi-direct-with-address-randomization-or-without-netconfig.patch
+@@ -0,0 +1,59 @@
++Subject: [PATCH] Fix Wi-Fi Direct with address randomization or without netconfig
++
++A P2P client interface must keep the interface address announced during
++GO negotiation, but AddressRandomization=network changed it before the
++connection and aborted it. P2P connections also run netconfig when
++EnableNetworkConfiguration is off, where resolve_new() returns NULL, and
++ending such a group freed and reverted the NULL resolver.
++---
++--- a/src/netconfig-commit.c
+++++ b/src/netconfig-commit.c
++@@ -322,7 +322,8 @@
++ 	netconfig_dns_list_update(netconfig);
++ 	netconfig_domains_update(netconfig);
++ 
++-	if (event == L_NETCONFIG_EVENT_CONFIGURE && family == AF_INET)
+++	if (event == L_NETCONFIG_EVENT_CONFIGURE && family == AF_INET &&
+++			netconfig->resolve)
++ 		/*
++ 		 * netconfig->mdns is currently only loaded in
++ 		 * netconfig_load_settings() so we can set it once on
++@@ -333,7 +334,9 @@
++ 	if (event == L_NETCONFIG_EVENT_UNCONFIGURE && family == AF_INET) {
++ 		l_strv_free(l_steal_ptr(netconfig->dns_list));
++ 		l_strv_free(l_steal_ptr(netconfig->domains));
++-		resolve_revert(netconfig->resolve);
+++
+++		if (netconfig->resolve)
+++			resolve_revert(netconfig->resolve);
++ 	}
++ 
++ 	netconfig_commit_done(netconfig, family, event, true);
++--- a/src/netconfig.c
+++++ b/src/netconfig.c
++@@ -751,7 +751,9 @@
++ 
++ 	netconfig_reset(netconfig);
++ 	netconfig_commit_free(netconfig, "aborted");
++-	resolve_free(netconfig->resolve);
+++
+++	if (netconfig->resolve)
+++		resolve_free(netconfig->resolve);
++ 	netconfig_free(netconfig);
++ }
++ 
++--- a/src/netdev.c
+++++ b/src/netdev.c
++@@ -4025,7 +4025,11 @@
++ 
++ 	netdev->retry_auth = false;
++ 
++-	if (mac_per_ssid) {
+++	/*
+++	 * A P2P client connects with the interface address it gave the GO
+++	 * during GO negotiation; changing it here aborts the connection.
+++	 */
+++	if (mac_per_ssid && netdev->type != NL80211_IFTYPE_P2P_CLIENT) {
++ 		int ret = netdev_start_powered_mac_change(netdev);
++ 
++ 		if (!ret)
