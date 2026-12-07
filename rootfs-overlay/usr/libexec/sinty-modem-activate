@@ -1,3 +1,0 @@
-#!/bin/sh
-[ -e /run/sinty/modem.conf ] && exit 1
-exec /usr/sbin/ModemManager "$@"

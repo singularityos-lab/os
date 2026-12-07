@@ -1,5 +1,5 @@
 [D-BUS Service]
 Name=net.reactivated.Fprint
-Exec=/usr/libexec/singularity-fprintd
+Exec=/usr/lib/sinit/sinit activate fprintd.service
 User=root
 SystemdService=fprintd.service

@@ -1,0 +1,9 @@
+[Unit]
+Description=Modem Manager
+After=dbus.service polkit.service sinty-device-profile.service
+ConditionPathExists=!/run/sinty/modem.conf
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.ModemManager1
+ExecStart=/usr/sbin/ModemManager

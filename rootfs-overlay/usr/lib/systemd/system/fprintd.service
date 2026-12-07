@@ -1,0 +1,10 @@
+[Unit]
+Description=Fingerprint authentication service
+After=dbus.service
+
+[Service]
+Type=dbus
+BusName=net.reactivated.Fprint
+Environment=FP_TOD_DRIVERS_DIR=/var/lib/singularity/fprint/tod-1
+Environment=LD_LIBRARY_PATH=/var/lib/singularity/fprint/singularity-fprint-drivers/usr/lib/x86_64-linux-gnu
+ExecStart=/usr/libexec/fprintd
