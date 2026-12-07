@@ -69,14 +69,12 @@
 2 /usr/lib/sinty-framework/**
 2 /usr/lib/libwlroots*
 2 /usr/lib/libwayland-*
-2 /usr/bin/singularity-compositor
 2 /usr/libexec/singularity-polkit-agent
 2 /usr/bin/singularity-greeter*
 2 /usr/bin/singularity-labwc-session
 2 /usr/bin/singularity-desktop-session
 2 /usr/bin/singularity-session-common
 2 /usr/bin/singularity-lockscreen
-2 /usr/bin/sinty-greetd-launch
 2 /etc/greetd/**
 2 /usr/share/sinty/greetd-*
 2 /etc/xdg/labwc/**

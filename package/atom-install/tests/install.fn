@@ -86,11 +86,11 @@ test "sizes round up to whole MiB and the table has one data partition" {
 
 test "the installed greeter keeps its session and starts the first boot setup" {
     const live = "[terminal]\nvt = 1\n[default_session]\n" +
-        "command = \"/usr/bin/singularity-greeter-client\"\nuser = \"greeter\"\n" +
+        "command = \"/usr/libexec/sinty-logind greeter-client\"\nuser = \"greeter\"\n" +
         "[initial_session]\ncommand = \"/usr/bin/atom-install-session\"\nuser = \"root\"\n"
     const installed = installedGreetdConfig(live)
     expect(holds(installed, "atom-oobe-session") && !holds(installed, "atom-install-session"))
-    expect(holds(installed, "singularity-greeter-client"))
+    expect(holds(installed, "sinty-logind greeter-client"))
     expect(text.ByteLen(installed) == text.ByteLen(live) - 3)
 }
 

@@ -13,7 +13,7 @@ vt = 1
 # that compositor. This removes the second cold start and the greeter->desktop
 # black frame by construction.
 [default_session]
-command = "/usr/bin/singularity-greeter-client"
+command = "/usr/libexec/sinty-logind greeter-client"
 user = "greeter"
 
 [initial_session]

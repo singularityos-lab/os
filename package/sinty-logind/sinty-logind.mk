@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_LOGIND_VERSION = f39dfd0a38af938c82a5dafb1de873bd776ca2fb
+SINTY_LOGIND_VERSION = f4479e1490c31445eedba55955078f9fb4f10a36
 SINTY_LOGIND_SITE = $(call github,singularityos-lab,sinty-logind,$(SINTY_LOGIND_VERSION))
 SINTY_LOGIND_LICENSE = GPL-3.0-only
 SINTY_LOGIND_LICENSE_FILES = LICENSE
