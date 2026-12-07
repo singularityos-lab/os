@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-CPAK_VERSION = 9094a950fe43897a266a6fbc7adbf248332792fd
+CPAK_VERSION = dfe2c0c687617b19cd0492b6ebab609ec93aab49
 CPAK_SITE = $(call github,containerpak,cpak,$(CPAK_VERSION))
 CPAK_LICENSE = LGPL-2.1
 CPAK_LICENSE_FILES = LICENSE
