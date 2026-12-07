@@ -5,7 +5,7 @@ Wants=local-fs.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/sinty-pstore-save
+ExecStart=/usr/lib/sinit/sinit setup pstore
 
 [Install]
 WantedBy=graphical.target

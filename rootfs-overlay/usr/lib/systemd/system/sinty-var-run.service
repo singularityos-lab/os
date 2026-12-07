@@ -8,7 +8,7 @@ RequiresMountsFor=/var
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/sinty-var-run
+ExecStart=/usr/lib/sinit/sinit setup var-run
 
 [Install]
 WantedBy=sysinit.target

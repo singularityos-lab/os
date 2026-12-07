@@ -6,7 +6,7 @@ Before=sinty-logind.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/atom-hostname-setup
+ExecStart=/usr/lib/sinit/sinit setup hostname
 
 [Install]
 WantedBy=sysinit.target

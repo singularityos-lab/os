@@ -6,7 +6,7 @@ Before=sinty-logind.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/atom-vconsole-setup
+ExecStart=/usr/lib/sinit/sinit setup vconsole
 
 [Install]
 WantedBy=sysinit.target
