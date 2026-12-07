@@ -1,0 +1,8 @@
+[Unit]
+Description=atom-probe on a build without the enable marker, started by hand
+After=network-online.target
+
+[Service]
+Environment=HOME=/root
+ExecStartPre=/usr/bin/atom-probe gen-token --keep-existing
+ExecStart=/usr/bin/atom-probe serve --dev
