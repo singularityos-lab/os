@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_SXI_VERSION = 10f04b17f2ae8eb63d80b26cda61c960ed14ae4a
+SINTY_SXI_VERSION = 3ada413724e76066c97484d45e0e2eb160787b68
 SINTY_SXI_SITE = https://github.com/singularityos-lab/sinty-sxi.git
 SINTY_SXI_SITE_METHOD = git
 SINTY_SXI_LICENSE = BSD-2-Clause
