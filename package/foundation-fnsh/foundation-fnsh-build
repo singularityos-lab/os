@@ -1,0 +1,112 @@
+#!/bin/sh
+set -eu
+
+source=$1
+generated=$2
+build=$3
+destination=$4
+
+: "${CC:?}" "${CXX:?}" "${AR:?}" "${LLVM_INCLUDE:?}" "${LLVM_LIBRARY:?}"
+CFLAGS=${CFLAGS:-}
+CXXFLAGS=${CXXFLAGS:-}
+LDFLAGS=${LDFLAGS:-}
+LLVM_DEFINITIONS=${LLVM_DEFINITIONS:-}
+
+( cd "$generated" && sha256sum -c --quiet SHA256SUMS )
+
+mkdir -p "$build/runtime"
+runtime_include="-I$source/runtime/include"
+objects=""
+for name in core runtime fs_host process process_stream_posix process_stream_windows \
+	pty_posix pty_windows terminal desktop crypto parse task cancellation channel \
+	blocking pool reactor watch resiliency net plugin plugin_sandbox; do
+	$CC -std=c11 $CFLAGS $runtime_include -c "$source/runtime/src/$name.c" \
+		-o "$build/runtime/$name.o"
+	objects="$objects $build/runtime/$name.o"
+done
+rm -f "$build/libfoundation_runtime.a"
+$AR rcs "$build/libfoundation_runtime.a" $objects
+runtime="$build/libfoundation_runtime.a"
+
+llvm=-lLLVM
+if [ ! -e "$LLVM_LIBRARY/libLLVM.so" ]; then
+	for candidate in "$LLVM_LIBRARY"/libLLVM.so.* "$LLVM_LIBRARY"/libLLVM-*.so; do
+		[ -e "$candidate" ] && llvm="-l:${candidate##*/}" && break
+	done
+fi
+
+compile_c() {
+	$CC -std=c11 $CFLAGS $runtime_include -c "$1" -o "$2"
+}
+
+for name in llvm_target llvm_session shell_cache; do
+	$CXX -std=c++20 $CXXFLAGS $LLVM_DEFINITIONS -I"$source/compiler/include" \
+		$runtime_include -I"$LLVM_INCLUDE" -c "$source/compiler/src/$name.cpp" \
+		-o "$build/$name.o"
+done
+bridges="$build/llvm_target.o $build/llvm_session.o $build/shell_cache.o"
+
+compile_c "$generated/foundationc.c" "$build/foundationc.o"
+$CXX $LDFLAGS -rdynamic -o "$build/foundationc" "$build/foundationc.o" $bridges \
+	-Wl,--whole-archive "$runtime" -Wl,--no-whole-archive \
+	-L"$LLVM_LIBRARY" $llvm -lm -pthread -ldl -lutil
+
+compile_c "$generated/foundation-ls.c" "$build/foundation-ls.o"
+$CXX $LDFLAGS -o "$build/foundation-ls" "$build/foundation-ls.o" $bridges "$runtime" \
+	-L"$LLVM_LIBRARY" $llvm -lm -pthread -ldl -lutil
+
+compile_c "$generated/fnsh.c" "$build/fnsh.o"
+$CC $LDFLAGS -o "$build/fnsh" "$build/fnsh.o" "$runtime" -lm -pthread -ldl -lutil
+
+$CC -std=c11 $CFLAGS -Os -ffunction-sections -fdata-sections $runtime_include \
+	-c "$generated/fnsh-sh-compact.c" -o "$build/fnsh-sh-compact.o"
+$CC $LDFLAGS -static -Wl,--gc-sections -s -o "$build/fnsh-sh-compact" \
+	"$build/fnsh-sh-compact.o" "$runtime" -lm -pthread -ldl -lutil
+
+mkdir -p "$build/libexec"
+for file in "$generated"/libexec/*.c; do
+	name=$(basename "$file" .c)
+	compile_c "$file" "$build/libexec/$name.o"
+	$CC $LDFLAGS -o "$build/libexec/$name" "$build/libexec/$name.o" "$runtime" \
+		-lm -pthread -ldl -lutil
+done
+
+root=$destination
+mkdir -p "$root/bin" "$root/libexec/foundation/generators" "$root/share/foundation/fnsh" \
+	"$root/share/foundation/mcp"
+for program in foundationc foundation-ls fnsh fnsh-sh-compact; do
+	install -m 0755 "$build/$program" "$root/bin/$program"
+done
+ln -sf foundationc "$root/bin/foundationc-selfhost"
+install -m 0755 "$build/fnsh" "$root/libexec/foundation/fnsh"
+install -m 0755 "$build/libexec/generator-sandbox" "$root/libexec/foundation/generator-sandbox"
+for file in "$build"/libexec/generator-*; do
+	case $file in *.o) continue ;; esac
+	name=${file##*/generator-}
+	[ "$name" = sandbox ] && continue
+	target="$root/libexec/foundation/generators/$name"
+	mkdir -p "$target"
+	install -m 0755 "$file" "$target/generator"
+	cp "$source/generators/$name/foundation.package" "$target/"
+	[ -f "$source/generators/$name/foundation.lock" ] && cp "$source/generators/$name/foundation.lock" "$target/"
+	cp -r "$source/generators/$name/src" "$target/"
+done
+
+copy_matching() {
+	from=$1
+	to=$2
+	shift 2
+	( cd "$from" && find . -type f \( "$@" \) ) | while read -r file; do
+		install -D -m 0644 "$from/$file" "$to/$file"
+	done
+}
+copy_matching "$source/runtime/include" "$root/runtime/include" -name '*.h'
+copy_matching "$source/runtime/src" "$root/runtime/src" -name '*.c' -o -name '*.h'
+copy_matching "$source/std" "$root/std" -name '*.fn'
+copy_matching "$source/foundation" "$root/foundation" -name '*.fn'
+copy_matching "$source/docs" "$root/docs" -name '*.md'
+install -m 0644 "$source/tools/fnsh/src/prelude.fn" "$root/share/foundation/fnsh/prelude.fn"
+install -m 0644 "$generated/reference.txt" "$root/share/foundation/mcp/reference.txt"
+for file in LICENSE-MIT LICENSE-APACHE README.md; do
+	install -m 0644 "$source/$file" "$root/$file"
+done

@@ -1,0 +1,29 @@
+config BR2_PACKAGE_FOUNDATION_FNSH
+	bool "foundation-fnsh"
+	depends on BR2_PACKAGE_LLVM_ARCH_SUPPORTS
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on !BR2_STATIC_LIBS
+	select BR2_PACKAGE_LLVM
+	help
+	  The Foundation SDK on the device: the foundationc compiler,
+	  the foundation-ls language server, the fnsh interactive shell
+	  and the fnsh-sh-compact command runner, with the standard
+	  library and runtime sources, under /usr/lib/foundation.
+
+	  Compiling a script needs a C toolchain and system headers,
+	  which the developer shell provides.
+
+	  https://github.com/mirkobrombin/foundation-lang
+
+if BR2_PACKAGE_FOUNDATION_FNSH
+
+config BR2_PACKAGE_FOUNDATION_FNSH_BIN_SH
+	bool "fnsh-sh-compact as /bin/sh"
+	help
+	  Point /bin/sh at the static fnsh-sh-compact runner. It runs
+	  pipelines, redirections and plain commands, not shell
+	  scripts, so enable it only on images with no shell scripts
+	  left in the boot and session paths.
+
+endif
