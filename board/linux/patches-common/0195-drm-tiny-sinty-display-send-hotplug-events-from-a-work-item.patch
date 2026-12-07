@@ -1,0 +1,81 @@
+From: mirkobrombin <brombin94@gmail.com>
+Subject: [PATCH] drm/tiny: sinty-display: send hotplug events from a work item
+
+The hotplug event takes the mode config locks and may sleep, so it
+cannot run in the interrupt handler. Every new head raised it there and
+the guest stopped scheduling while the head was set up. The handler now
+reads the registers and queues the event; the work is cancelled before
+the device goes away.
+
+---
+--- a/drivers/gpu/drm/tiny/sinty-display.c
++++ b/drivers/gpu/drm/tiny/sinty-display.c
+@@ -10,6 +10,7 @@
+ #include <linux/pci.h>
+ #include <linux/scatterlist.h>
+ #include <linux/slab.h>
++#include <linux/workqueue.h>
+ 
+ #include <drm/clients/drm_client_setup.h>
+ #include <drm/drm_client_event.h>
+@@ -183,6 +184,7 @@ struct sinty_display {
+ 	struct mutex commit_lock;
+ 	u32 head_count;
+ 	unsigned long blank_users;
++	struct work_struct hotplug;
+ 	struct sinty_head heads[MAX_HEADS];
+ };
+ 
+@@ -658,6 +660,24 @@ static void sinty_complete(struct sinty_display *sd)
+ 	spin_unlock(&sd->drm.event_lock);
+ }
+ 
++static void sinty_hotplug(struct work_struct *work)
++{
++	struct sinty_display *sd = container_of(work, struct sinty_display, hotplug);
++	int index;
++
++	if (!drm_dev_enter(&sd->drm, &index))
++		return;
++	drm_kms_helper_hotplug_event(&sd->drm);
++	drm_dev_exit(index);
++}
++
++static void sinty_cancel_hotplug(void *data)
++{
++	struct sinty_display *sd = data;
++
++	cancel_work_sync(&sd->hotplug);
++}
++
+ static irqreturn_t sinty_interrupt(int irq, void *data)
+ {
+ 	struct sinty_display *sd = data;
+@@ -681,7 +701,7 @@ static irqreturn_t sinty_interrupt(int irq, void *data)
+ 	if (status & STATUS_HEADS)
+ 		sinty_read_heads(sd);
+ 	if (status & (STATUS_RESIZED | STATUS_HEADS))
+-		drm_kms_helper_hotplug_event(&sd->drm);
++		schedule_work(&sd->hotplug);
+ 	if ((status & STATUS_TASKS) && sd->tasks)
+ 		sinty_receive(sd);
+ 	if ((status & STATUS_SHOWN) && sd->release)
+@@ -955,6 +975,10 @@ static int sinty_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
+ 	if (ret)
+ 		return ret;
+ 	ret = drm_vblank_init(drm, sd->head_count);
++	if (ret)
++		return ret;
++	INIT_WORK(&sd->hotplug, sinty_hotplug);
++	ret = devm_add_action_or_reset(&pdev->dev, sinty_cancel_hotplug, sd);
+ 	if (ret)
+ 		return ret;
+ 	ret = devm_request_irq(&pdev->dev, pdev->irq, sinty_interrupt,
+@@ -980,6 +1004,7 @@ static void sinty_remove(struct pci_dev *pdev)
+ 	struct drm_device *drm = pci_get_drvdata(pdev);
+ 
+ 	drm_dev_unplug(drm);
++	cancel_work_sync(&to_sinty(drm)->hotplug);
+ 	drm_atomic_helper_shutdown(drm);
+ }
+ 
