@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_SCANNER_VERSION = b85e86b28b5d869e2e97ef8526652f773167366e
+SINGULARITY_SCANNER_VERSION = 667a4ebc7cce72a760ff1880d3381acb3f5c4a5a
 SINGULARITY_SCANNER_SITE = $(call github,singularityos-lab,singularity-scanner,$(SINGULARITY_SCANNER_VERSION))
 SINGULARITY_SCANNER_LICENSE = GPL-3.0+
 SINGULARITY_SCANNER_LICENSE_FILES = LICENSE
-SINGULARITY_SCANNER_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity libgtk4 cairo libgee sane-backends
+SINGULARITY_SCANNER_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity sit cairo libgee sane-backends
 
 SINGULARITY_SCANNER_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
 

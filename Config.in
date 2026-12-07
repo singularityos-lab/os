@@ -1,7 +1,7 @@
 menu "Singularity"
 	source "$BR2_EXTERNAL_SINGULARITY_PATH/package/mts/Config.in"
 	source "$BR2_EXTERNAL_SINGULARITY_PATH/package/gst-plugins-rs/Config.in"
-	source "$BR2_EXTERNAL_SINGULARITY_PATH/package/gtk4-layer-shell/Config.in"
+	source "$BR2_EXTERNAL_SINGULARITY_PATH/package/sit/Config.in"
 	source "$BR2_EXTERNAL_SINGULARITY_PATH/package/libpeas2/Config.in"
 	source "$BR2_EXTERNAL_SINGULARITY_PATH/package/vte-gtk4/Config.in"
 	source "$BR2_EXTERNAL_SINGULARITY_PATH/package/singularity-loginui/Config.in"

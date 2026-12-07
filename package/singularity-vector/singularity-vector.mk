@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_VECTOR_VERSION = fb1dff59200d2585c07ea1cf5b4d295ec907751c
+SINGULARITY_VECTOR_VERSION = c0b2e85a5eef4fdbc95482b6d583e98358d646a4
 SINGULARITY_VECTOR_SITE = $(call github,singularityos-lab,singularity-vector,$(SINGULARITY_VECTOR_VERSION))
 SINGULARITY_VECTOR_LICENSE = GPL-3.0+
 SINGULARITY_VECTOR_LICENSE_FILES = LICENSE
-SINGULARITY_VECTOR_DEPENDENCIES = singularity-draw host-pkgconf host-vala host-vetro host-gettext libsingularity libgtk4 libgee json-glib lcms2 libpeas2 tiff libxml2 pango zlib
+SINGULARITY_VECTOR_DEPENDENCIES = singularity-draw host-pkgconf host-vala host-vetro host-gettext libsingularity sit libgee json-glib lcms2 libpeas2 tiff libxml2 pango zlib
 
 SINGULARITY_VECTOR_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
 

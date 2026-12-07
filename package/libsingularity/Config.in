@@ -1,8 +1,7 @@
 config BR2_PACKAGE_LIBSINGULARITY
 	bool "libsingularity"
-	depends on BR2_PACKAGE_LIBGTK4
+	depends on BR2_PACKAGE_SIT
 	depends on BR2_PACKAGE_GOBJECT_INTROSPECTION
-	select BR2_PACKAGE_GTK4_LAYER_SHELL
 	select BR2_PACKAGE_LIBPEAS2
 	select BR2_PACKAGE_LIBGEE
 	select BR2_PACKAGE_JSON_GLIB
@@ -17,5 +16,5 @@ config BR2_PACKAGE_LIBSINGULARITY
 
 	  https://github.com/singularityos-lab/libsingularity
 
-comment "libsingularity needs libgtk4 and gobject-introspection"
-	depends on !BR2_PACKAGE_LIBGTK4 || !BR2_PACKAGE_GOBJECT_INTROSPECTION
+comment "libsingularity needs sit and gobject-introspection"
+	depends on !BR2_PACKAGE_SIT || !BR2_PACKAGE_GOBJECT_INTROSPECTION

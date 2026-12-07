@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_SPREADSHEET_VERSION = 16269000f4e8c58efa632512b98dd5677eafceeb
+SINGULARITY_SPREADSHEET_VERSION = 066d347161cfa1ab15255c42c7264efd12d5f63f
 SINGULARITY_SPREADSHEET_SITE = $(call github,singularityos-lab,singularity-spreadsheet,$(SINGULARITY_SPREADSHEET_VERSION))
 SINGULARITY_SPREADSHEET_LICENSE = GPL-3.0+
 SINGULARITY_SPREADSHEET_LICENSE_FILES = LICENSE
-SINGULARITY_SPREADSHEET_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity libgtk4 libgee json-glib libsoup3 libxml2 pango sqlite zlib
+SINGULARITY_SPREADSHEET_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity sit libgee json-glib libsoup3 libxml2 pango sqlite zlib
 
 SINGULARITY_SPREADSHEET_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
 

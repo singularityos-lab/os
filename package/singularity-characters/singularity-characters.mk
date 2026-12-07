@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_CHARACTERS_VERSION = 038a535f61f396c9a31bc62a13a34716c35b4879
+SINGULARITY_CHARACTERS_VERSION = 0561a01f8903fc48a62daaa0bbaa1dfb420f80f8
 SINGULARITY_CHARACTERS_SITE = $(call github,singularityos-lab,singularity-characters,$(SINGULARITY_CHARACTERS_VERSION))
 SINGULARITY_CHARACTERS_LICENSE = GPL-3.0+
 SINGULARITY_CHARACTERS_LICENSE_FILES = LICENSE
-SINGULARITY_CHARACTERS_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity libgtk4 libgee
+SINGULARITY_CHARACTERS_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity sit libgee
 
 SINGULARITY_CHARACTERS_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
 

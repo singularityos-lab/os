@@ -52,7 +52,7 @@ namespace Vte {
 		public Vte.Regex unref ();
 	}
 	[CCode (cheader_filename = "vte/vte.h", type_id = "vte_terminal_get_type ()")]
-	public class Terminal : Gtk.Widget, Gtk.Accessible, Gtk.AccessibleText, Gtk.Buildable, Gtk.ConstraintTarget, Gtk.Scrollable {
+	public class Terminal : Sit.Widget, Sit.Accessible, Sit.AccessibleText, Sit.Buildable, Sit.ConstraintTarget, Sit.Scrollable {
 		[CCode (has_construct_function = false, type = "GtkWidget*")]
 		public Terminal ();
 		[Version (since = "0.70")]
@@ -95,7 +95,7 @@ namespace Vte {
 		public Gdk.RGBA get_color_background_for_draw ();
 		public long get_column_count ();
 		[Version (since = "0.76")]
-		public unowned Gtk.Widget? get_context_menu ();
+		public unowned Sit.Widget? get_context_menu ();
 		[Version (since = "0.76")]
 		public unowned GLib.MenuModel? get_context_menu_model ();
 		[Version (deprecated = true, deprecated_since = "0.78")]
@@ -284,7 +284,7 @@ namespace Vte {
 		public void set_color_highlight_foreground (Gdk.RGBA? highlight_foreground);
 		public void set_colors (Gdk.RGBA? foreground, Gdk.RGBA? background, [CCode (array_length_cname = "palette_size", array_length_pos = 3.1, array_length_type = "gsize")] Gdk.RGBA[]? palette);
 		[Version (since = "0.76")]
-		public void set_context_menu (Gtk.Widget? menu);
+		public void set_context_menu (Sit.Widget? menu);
 		[Version (since = "0.76")]
 		public void set_context_menu_model (GLib.MenuModel? model);
 		public void set_cursor_blink_mode (Vte.CursorBlinkMode mode);
@@ -362,7 +362,7 @@ namespace Vte {
 		public double cell_width_scale { get; set; }
 		public int cjk_ambiguous_width { get; set; }
 		[Version (since = "0.76")]
-		public Gtk.Popover context_menu { get; set; }
+		public Sit.Popover context_menu { get; set; }
 		[Version (since = "0.76")]
 		public GLib.MenuModel context_menu_model { get; set; }
 		[Version (deprecated = true, deprecated_since = "0.78")]

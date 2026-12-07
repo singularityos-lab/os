@@ -6,7 +6,7 @@
 
 # Local dev builds from buildroot-build/local.mk _OVERRIDE_SRCDIR (build dir -custom),
 # which supersedes this github SITE. Keep the pin for RC/CI (no override present).
-LIBSINGULARITY_VERSION = 082cf99a9294b3144edbdbcdaedb22c32b4aebb4
+LIBSINGULARITY_VERSION = 9a23783245e16666fc57db20e833bf28af9a643c
 LIBSINGULARITY_SITE = $(call github,singularityos-lab,libsingularity,$(LIBSINGULARITY_VERSION))
 
 define LIBSINGULARITY_ENSURE_SOURCE
@@ -21,8 +21,7 @@ LIBSINGULARITY_DEPENDENCIES = \
 	host-vala \
 	host-zig \
 	gobject-introspection \
-	libgtk4 \
-	gtk4-layer-shell \
+	sit \
 	libgee \
 	json-glib \
 	libpeas2 \

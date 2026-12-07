@@ -1,6 +1,6 @@
 config BR2_PACKAGE_SINGULARITY_KEYRING
 	bool "singularity-keyring"
-	depends on BR2_PACKAGE_LIBGTK4
+	depends on BR2_PACKAGE_SIT
 	select BR2_PACKAGE_JSON_GLIB
 	select BR2_PACKAGE_LIBGCRYPT
 	select BR2_PACKAGE_LIBSODIUM

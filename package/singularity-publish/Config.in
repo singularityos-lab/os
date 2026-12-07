@@ -1,6 +1,6 @@
 config BR2_PACKAGE_SINGULARITY_PUBLISH
 	bool "singularity-publish"
-	depends on BR2_PACKAGE_LIBGTK4
+	depends on BR2_PACKAGE_SIT
 	select BR2_PACKAGE_LIBSINGULARITY
 	select BR2_PACKAGE_CAIRO
 	select BR2_PACKAGE_FONTCONFIG

@@ -1,10 +1,9 @@
 config BR2_PACKAGE_SINGULARITY_SHELL
 	bool "singularity-shell"
-	depends on BR2_PACKAGE_LIBGTK4
+	depends on BR2_PACKAGE_SIT
 	depends on BR2_PACKAGE_GOBJECT_INTROSPECTION
 	depends on BR2_PACKAGE_WEBKITGTK_ARCH_SUPPORTS # gnome-online-accounts
 	select BR2_PACKAGE_LIBSINGULARITY
-	select BR2_PACKAGE_GTK4_LAYER_SHELL
 	select BR2_PACKAGE_VTE_GTK4
 	select BR2_PACKAGE_GTKSOURCEVIEW
 	select BR2_PACKAGE_POPPLER
@@ -33,5 +32,5 @@ config BR2_PACKAGE_SINGULARITY_SHELL
 
 	  https://github.com/singularityos-lab/singularity-shell
 
-comment "singularity-shell needs libgtk4 and gobject-introspection"
-	depends on !BR2_PACKAGE_LIBGTK4 || !BR2_PACKAGE_GOBJECT_INTROSPECTION
+comment "singularity-shell needs sit and gobject-introspection"
+	depends on !BR2_PACKAGE_SIT || !BR2_PACKAGE_GOBJECT_INTROSPECTION

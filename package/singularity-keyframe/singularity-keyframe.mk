@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_KEYFRAME_VERSION = e57a3376a5859c0768df14e2f1a207660ca45b9b
+SINGULARITY_KEYFRAME_VERSION = b1ed21545c762fa749e07974f3459a961e80fddd
 SINGULARITY_KEYFRAME_SITE = $(call github,singularityos-lab,singularity-keyframe,$(SINGULARITY_KEYFRAME_VERSION))
 SINGULARITY_KEYFRAME_LICENSE = GPL-3.0+
 SINGULARITY_KEYFRAME_LICENSE_FILES = LICENSE
-SINGULARITY_KEYFRAME_DEPENDENCIES = singularity-draw host-pkgconf host-vala host-vetro host-gettext libsingularity libgtk4 cairo gdk-pixbuf libgee gstreamer1 gst1-plugins-base json-glib libpeas2 pango zlib
+SINGULARITY_KEYFRAME_DEPENDENCIES = singularity-draw host-pkgconf host-vala host-vetro host-gettext libsingularity sit cairo gdk-pixbuf libgee gstreamer1 gst1-plugins-base json-glib libpeas2 pango zlib
 
 SINGULARITY_KEYFRAME_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
 

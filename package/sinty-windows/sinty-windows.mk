@@ -4,12 +4,12 @@
 #
 ################################################################################
 
-SINTY_WINDOWS_VERSION = dda45d89854db339557398e763e8a75985ce2a9c
+SINTY_WINDOWS_VERSION = cbd29ab493b93657373830f60e5a8d53cf9efcbb
 SINTY_WINDOWS_SITE = $(call github,singularityos-lab,sinty-android,$(SINTY_WINDOWS_VERSION))
 SINTY_WINDOWS_SUBDIR = sinty-windows
 SINTY_WINDOWS_LICENSE = GPL-3.0-only
 SINTY_WINDOWS_LICENSE_FILES = LICENSE
-SINTY_WINDOWS_DEPENDENCIES = host-foundation host-foundation-build host-pkgconf host-vala libsingularity libgtk4 libgee gdk-pixbuf
+SINTY_WINDOWS_DEPENDENCIES = host-foundation host-foundation-build host-pkgconf host-vala libsingularity sit libgee gdk-pixbuf
 
 define SINTY_WINDOWS_BUILD_APK
 	cd $(@D)/sinty-apk && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \

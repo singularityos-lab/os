@@ -1,6 +1,6 @@
 config BR2_PACKAGE_VTE_GTK4
 	bool "vte (GTK4)"
-	depends on BR2_PACKAGE_LIBGTK4
+	depends on BR2_PACKAGE_SIT
 	select BR2_PACKAGE_PCRE2
 	select BR2_PACKAGE_LZ4
 	help
@@ -9,5 +9,5 @@ config BR2_PACKAGE_VTE_GTK4
 
 	  https://gitlab.gnome.org/GNOME/vte
 
-comment "vte (GTK4) needs libgtk4"
-	depends on !BR2_PACKAGE_LIBGTK4
+comment "vte (GTK4) needs sit"
+	depends on !BR2_PACKAGE_SIT

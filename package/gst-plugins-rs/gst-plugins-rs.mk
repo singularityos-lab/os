@@ -10,7 +10,7 @@ GST_PLUGINS_RS_SITE = https://gitlab.freedesktop.org/gstreamer/gst-plugins-rs.gi
 GST_PLUGINS_RS_SITE_METHOD = git
 GST_PLUGINS_RS_LICENSE = MPL-2.0
 GST_PLUGINS_RS_LICENSE_FILES = LICENSE-MPL-2.0
-GST_PLUGINS_RS_DEPENDENCIES = host-pkgconf gstreamer1 gst1-plugins-base libgtk4
+GST_PLUGINS_RS_DEPENDENCIES = host-pkgconf host-python3 gstreamer1 gst1-plugins-base sit
 
 # Build ONLY the gtk4 paintable sink crate; the workspace has dozens of plugins
 # we do not ship. cargo-package builds the whole tree by default, so restrict it.
@@ -23,5 +23,10 @@ define GST_PLUGINS_RS_INSTALL_TARGET_CMDS
 		$(@D)/target/$(RUSTC_TARGET_NAME)/release/libgstgtk4.so \
 		$(TARGET_DIR)/usr/lib/gstreamer-1.0/libgstgtk4.so
 endef
+
+define GST_PLUGINS_RS_MOVE_TO_SIT
+	$(HOST_DIR)/bin/python3 $(GST_PLUGINS_RS_PKGDIR)/sys-crates-to-sit.py $(@D)/VENDOR
+endef
+GST_PLUGINS_RS_PRE_CONFIGURE_HOOKS += GST_PLUGINS_RS_MOVE_TO_SIT
 
 $(eval $(cargo-package))

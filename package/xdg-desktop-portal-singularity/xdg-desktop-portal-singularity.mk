@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-XDG_DESKTOP_PORTAL_SINGULARITY_VERSION = 7dcddb7dcfc8ab029475bec3887a1efba2e7deb3
+XDG_DESKTOP_PORTAL_SINGULARITY_VERSION = 28ac2f4d691d8ec19b70c975408241cb13b4799d
 XDG_DESKTOP_PORTAL_SINGULARITY_SITE = $(call github,singularityos-lab,xdg-desktop-portal-singularity,$(XDG_DESKTOP_PORTAL_SINGULARITY_VERSION))
 XDG_DESKTOP_PORTAL_SINGULARITY_LICENSE = GPL-3.0+
 XDG_DESKTOP_PORTAL_SINGULARITY_LICENSE_FILES = LICENSE
@@ -14,8 +14,7 @@ XDG_DESKTOP_PORTAL_SINGULARITY_DEPENDENCIES = \
 	host-wayland \
 	host-gettext \
 	libsingularity \
-	libgtk4 \
-	gtk4-layer-shell \
+	sit \
 	libgee \
 	json-glib \
 	pipewire \

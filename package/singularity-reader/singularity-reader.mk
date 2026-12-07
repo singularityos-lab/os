@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_READER_VERSION = c0b970aaa82b65d18966834db23e94c7f80e04fa
+SINGULARITY_READER_VERSION = fea422b6506352c0e59b3ef592a8682a1cc84e43
 SINGULARITY_READER_SITE = $(call github,singularityos-lab,singularity-reader,$(SINGULARITY_READER_VERSION))
 SINGULARITY_READER_LICENSE = GPL-3.0+
 SINGULARITY_READER_LICENSE_FILES = LICENSE
-SINGULARITY_READER_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity libgtk4 cairo gdk-pixbuf libgee gnutls libpeas2 libsoup3 poppler zlib
+SINGULARITY_READER_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity sit cairo gdk-pixbuf libgee gnutls libpeas2 libsoup3 poppler zlib
 
 SINGULARITY_READER_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
 

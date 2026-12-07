@@ -1,6 +1,6 @@
 config BR2_PACKAGE_SINGULARITY_PLUGINS
 	bool "singularity-plugins"
-	depends on BR2_PACKAGE_LIBGTK4
+	depends on BR2_PACKAGE_SIT
 	select BR2_PACKAGE_LIBSINGULARITY
 	select BR2_PACKAGE_LIBPEAS2
 	select BR2_PACKAGE_LIBGEE

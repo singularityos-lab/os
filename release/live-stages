@@ -62,7 +62,7 @@
 2 /usr/share/wireplumber/**
 2 /usr/lib/libpipewire-*
 2 /usr/lib/libwireplumber-*
-2 /usr/lib/libgtk-4.so*
+2 /usr/lib/libsit-1.so*
 0 /usr/lib/sinty-framework/.overlay-version
 1 /usr/lib/sinty-framework/libsingularity*.so* abi:2
 1 /usr/lib/sinty-framework/libsinty-system-core.so* abi:2

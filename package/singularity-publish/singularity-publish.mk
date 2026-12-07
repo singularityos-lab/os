@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_PUBLISH_VERSION = a89f4a428378086fef86b3e6c4c21bfa1ca00578
+SINGULARITY_PUBLISH_VERSION = b59c3a72c54f237bc39d2639777ba9f2c0e31caf
 SINGULARITY_PUBLISH_SITE = $(call github,singularityos-lab,singularity-publish,$(SINGULARITY_PUBLISH_VERSION))
 SINGULARITY_PUBLISH_LICENSE = GPL-3.0+
 SINGULARITY_PUBLISH_LICENSE_FILES = LICENSE
-SINGULARITY_PUBLISH_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity libgtk4 cairo fontconfig gdk-pixbuf libgee lcms2 librsvg libxml2 pango poppler sqlite zlib
+SINGULARITY_PUBLISH_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity sit cairo fontconfig gdk-pixbuf libgee lcms2 librsvg libxml2 pango poppler sqlite zlib
 
 SINGULARITY_PUBLISH_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
 

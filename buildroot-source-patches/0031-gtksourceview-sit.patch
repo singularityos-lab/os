@@ -1,0 +1,33 @@
+diff -ru a/package/gtksourceview/Config.in b/package/gtksourceview/Config.in
+--- a/package/gtksourceview/Config.in
++++ b/package/gtksourceview/Config.in
+@@ -1,6 +1,6 @@
+ config BR2_PACKAGE_GTKSOURCEVIEW
+ 	bool "gtksourceview"
+-	depends on BR2_PACKAGE_LIBGTK4
++	depends on BR2_PACKAGE_SIT
+ 	select BR2_PACKAGE_LIBXML2
+ 	help
+ 	  GtkSourceView is a portable C library that extends the
+diff -ru a/package/gtksourceview/gtksourceview.mk b/package/gtksourceview/gtksourceview.mk
+--- a/package/gtksourceview/gtksourceview.mk
++++ b/package/gtksourceview/gtksourceview.mk
+@@ -12,7 +12,7 @@
+ GTKSOURCEVIEW_LICENSE = LGPL-2.1+
+ GTKSOURCEVIEW_LICENSE_FILES = COPYING
+ GTKSOURCEVIEW_INSTALL_STAGING = YES
+-GTKSOURCEVIEW_DEPENDENCIES = host-pkgconf libglib2 libxml2 libgtk4
++GTKSOURCEVIEW_DEPENDENCIES = host-pkgconf host-sit libglib2 libxml2 sit
+ GTKSOURCEVIEW_CONF_OPTS = -Dbuild-testsuite=false
+ 
+ ifeq ($(BR2_PACKAGE_GOBJECT_INTROSPECTION),y)
+@@ -22,4 +22,9 @@
+ GTKSOURCEVIEW_CONF_OPTS += -Dintrospection=disabled -Dvapi=false
+ endif
+ 
++define GTKSOURCEVIEW_MOVE_TO_SIT
++	$(HOST_DIR)/bin/sit-migrate $(@D)
++endef
++GTKSOURCEVIEW_PRE_CONFIGURE_HOOKS += GTKSOURCEVIEW_MOVE_TO_SIT
++
+ $(eval $(meson-package))

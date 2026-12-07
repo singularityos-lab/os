@@ -8,9 +8,9 @@ FOTONE_SITE = $(call github,singularityos-lab,fotone,$(FOTONE_VERSION))
 FOTONE_LICENSE = LGPL-2.1+, BSD-2-Clause
 FOTONE_LICENSE_FILES = LICENSE
 FOTONE_EXTRA_DOWNLOADS = https://wpewebkit.org/releases/wpewebkit-$(FOTONE_ENGINE_VERSION).tar.xz
-FOTONE_DEPENDENCIES = webkitgtk host-foundation host-patchelf dav1d host-gperf host-python3 host-ruby host-unifdef host-pkgconf \
+FOTONE_DEPENDENCIES = $(if $(BR2_PACKAGE_WEBKITGTK_PREBUILT),webkitgtk-prebuilt,webkitgtk) host-clang host-zig host-foundation host-patchelf dav1d host-gperf host-python3 host-ruby host-unifdef host-pkgconf \
 	at-spi2-core enchant expat fontconfig freetype gnutls gstreamer1 gst1-plugins-base gst1-plugins-bad \
-	harfbuzz icu jpeg lcms2 libavif libdrm libepoxy libgbm libgcrypt libglib2 libgtk4 libinput libjxl \
+	harfbuzz icu jpeg lcms2 libavif libdrm libepoxy libgbm libgcrypt libglib2 sit libinput libjxl \
 	libpng libsecret libsoup3 libtasn1 libxkbcommon libxml2 libxslt nettle sqlite wayland wayland-protocols \
 	webp woff2 $(if $(BR2_PACKAGE_SINTY_MEDIA),sinty-media)
 

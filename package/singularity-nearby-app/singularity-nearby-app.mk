@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_NEARBY_APP_VERSION = ef8282be65b6165834e75be82a3c832a8c14b288
+SINGULARITY_NEARBY_APP_VERSION = 86c72cb428f53a2711a49c57ff438ffa69f8287c
 SINGULARITY_NEARBY_APP_SITE = $(call github,singularityos-lab,singularity-nearby-app,$(SINGULARITY_NEARBY_APP_VERSION))
 SINGULARITY_NEARBY_APP_LICENSE = GPL-3.0+
 SINGULARITY_NEARBY_APP_LICENSE_FILES = LICENSE
-SINGULARITY_NEARBY_APP_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity libgtk4 libgee singularity-nearby
+SINGULARITY_NEARBY_APP_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity sit libgee singularity-nearby
 
 SINGULARITY_NEARBY_APP_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
 

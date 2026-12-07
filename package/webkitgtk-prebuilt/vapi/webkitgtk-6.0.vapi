@@ -261,13 +261,13 @@ namespace WebKit {
 		public void cancel ();
 		[CCode (array_length = false, array_null_terminated = true)]
 		public unowned string[] get_mime_types ();
-		public unowned Gtk.FileFilter get_mime_types_filter ();
+		public unowned Sit.FileFilter get_mime_types_filter ();
 		public bool get_select_multiple ();
 		[CCode (array_length = false, array_null_terminated = true)]
 		public unowned string[] get_selected_files ();
 		public void select_files ([CCode (array_length = false, array_null_terminated = true)] string[] files);
 		[NoAccessorMethod]
-		public Gtk.FileFilter filter { owned get; }
+		public Sit.FileFilter filter { owned get; }
 		[CCode (array_length = false, array_null_terminated = true)]
 		public string[] mime_types { get; }
 		public bool select_multiple { get; }
@@ -596,14 +596,14 @@ namespace WebKit {
 	public sealed class PrintOperation : GLib.Object {
 		[CCode (has_construct_function = false)]
 		public PrintOperation (WebKit.WebView web_view);
-		public unowned Gtk.PageSetup get_page_setup ();
-		public unowned Gtk.PrintSettings get_print_settings ();
+		public unowned Sit.PageSetup get_page_setup ();
+		public unowned Sit.PrintSettings get_print_settings ();
 		public void print ();
-		public WebKit.PrintOperationResponse run_dialog (Gtk.Window? parent);
-		public void set_page_setup (Gtk.PageSetup page_setup);
-		public void set_print_settings (Gtk.PrintSettings print_settings);
-		public Gtk.PageSetup page_setup { get; set; }
-		public Gtk.PrintSettings print_settings { get; set; }
+		public WebKit.PrintOperationResponse run_dialog (Sit.Window? parent);
+		public void set_page_setup (Sit.PageSetup page_setup);
+		public void set_print_settings (Sit.PrintSettings print_settings);
+		public Sit.PageSetup page_setup { get; set; }
+		public Sit.PrintSettings print_settings { get; set; }
 		[NoAccessorMethod]
 		public WebKit.WebView web_view { owned get; construct; }
 		public signal void failed (WebKit.PrintError error);
@@ -1164,7 +1164,7 @@ namespace WebKit {
 		public signal void sent_request (WebKit.URIRequest request, WebKit.URIResponse redirected_response);
 	}
 	[CCode (cheader_filename = "webkit/webkit.h", type_id = "webkit_web_view_get_type ()")]
-	public class WebView : WebKit.WebViewBase, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget {
+	public class WebView : WebKit.WebViewBase, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
 		[CCode (has_construct_function = false, type = "GtkWidget*")]
 		public WebView ();
 		[Version (since = "2.40")]
@@ -1325,7 +1325,7 @@ namespace WebKit {
 		public virtual signal void close ();
 		public virtual signal bool context_menu (WebKit.ContextMenu context_menu, WebKit.HitTestResult hit_test_result);
 		public virtual signal void context_menu_dismissed ();
-		public signal Gtk.Widget create (WebKit.NavigationAction navigation_action);
+		public signal Sit.Widget create (WebKit.NavigationAction navigation_action);
 		public virtual signal bool decide_policy (WebKit.PolicyDecision decision, WebKit.PolicyDecisionType type);
 		public virtual signal bool enter_fullscreen ();
 		public virtual signal void insecure_content_detected (WebKit.InsecureContentEvent event);
@@ -1358,7 +1358,7 @@ namespace WebKit {
 		public virtual signal void web_process_terminated (WebKit.WebProcessTerminationReason reason);
 	}
 	[CCode (cheader_filename = "webkit/webkit.h", type_id = "webkit_web_view_base_get_type ()")]
-	public class WebViewBase : Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget {
+	public class WebViewBase : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
 		[CCode (has_construct_function = false)]
 		protected WebViewBase ();
 	}

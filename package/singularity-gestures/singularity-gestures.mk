@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_GESTURES_VERSION = b807192c6c9e371818b6d1e43817c5664f733482
+SINGULARITY_GESTURES_VERSION = 985256229fce138828b69f41c9d9344899437278
 SINGULARITY_GESTURES_SITE = $(call github,singularityos-lab,singularity-gestures,$(SINGULARITY_GESTURES_VERSION))
 SINGULARITY_GESTURES_LICENSE = LGPL-2.1+
 SINGULARITY_GESTURES_LICENSE_FILES = LICENSE
-SINGULARITY_GESTURES_DEPENDENCIES = host-pkgconf host-wayland libgtk4 sdl2 libglu xlib_libX11 gtk4-layer-shell wayland libxkbcommon gstreamer1 gst1-plugins-base cairo pango
+SINGULARITY_GESTURES_DEPENDENCIES = host-pkgconf host-wayland sit sdl2 libglu xlib_libX11 wayland libxkbcommon gstreamer1 gst1-plugins-base cairo pango
 
 define SINGULARITY_GESTURES_FETCH_RUNTIME
 	cd $(@D) && bash scripts/bootstrap-runtime.sh $(BR2_ARCH)

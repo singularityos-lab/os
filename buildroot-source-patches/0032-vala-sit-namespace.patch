@@ -1,0 +1,4292 @@
+diff -ruN a/package/vala/0001-sit-namespace.patch b/package/vala/0001-sit-namespace.patch
+--- a/package/vala/0001-sit-namespace.patch
++++ b/package/vala/0001-sit-namespace.patch
+@@ -0,0 +1,4275 @@
++--- a/codegen/valaccodebasemodule.vala
+++++ b/codegen/valaccodebasemodule.vala
++@@ -575,7 +575,10 @@
++ 			delegate_target_destroy_type = new DelegateType (destroy_notify);
++ 		}
++ 
++-		var gtk_ns = root_symbol.scope.lookup ("Gtk");
+++		var gtk_ns = root_symbol.scope.lookup ("Sit");
+++		if (gtk_ns == null || gtk_ns.scope.lookup ("Widget") == null) {
+++			gtk_ns = root_symbol.scope.lookup ("Gtk");
+++		}
++ 		if (gtk_ns != null) {
++ 			gtk_widget_type = (Class) gtk_ns.scope.lookup ("Widget");
++ 		}
++--- a/codegen/valaccodebasemodule.c
+++++ b/codegen/valaccodebasemodule.c
++@@ -1621,18 +1621,20 @@
++ 	ValaScope* _tmp320_;
++ 	ValaScope* _tmp321_;
++ 	ValaSymbol* _tmp322_;
++-	ValaSymbol* _tmp323_;
++-	ValaCCodeFile* _tmp328_;
++-	ValaCCodeFile* _tmp329_;
+++	gboolean _tmp323_ = FALSE;
+++	ValaSymbol* _tmp324_;
+++	ValaSymbol* _tmp334_;
+++	ValaCCodeFile* _tmp339_;
+++	ValaCCodeFile* _tmp340_;
++ 	ValaList* source_files = NULL;
++-	ValaList* _tmp330_;
++-	ValaList* _tmp331_;
++-	const gchar* _tmp351_;
++-	const gchar* _tmp352_;
++-	const gchar* _tmp371_;
++-	const gchar* _tmp372_;
++-	const gchar* _tmp388_;
++-	const gchar* _tmp389_;
+++	ValaList* _tmp341_;
+++	ValaList* _tmp342_;
+++	const gchar* _tmp362_;
+++	const gchar* _tmp363_;
+++	const gchar* _tmp382_;
+++	const gchar* _tmp383_;
+++	const gchar* _tmp399_;
+++	const gchar* _tmp400_;
++ 	self = (ValaCCodeBaseModule*) base;
++ 	g_return_if_fail (context != NULL);
++ 	vala_ccode_base_module_set_context (self, context);
++@@ -2322,115 +2324,144 @@
++ 	_tmp319_ = self->root_symbol;
++ 	_tmp320_ = vala_symbol_get_scope (_tmp319_);
++ 	_tmp321_ = _tmp320_;
++-	_tmp322_ = vala_scope_lookup (_tmp321_, "Gtk");
+++	_tmp322_ = vala_scope_lookup (_tmp321_, "Sit");
++ 	gtk_ns = _tmp322_;
++-	_tmp323_ = gtk_ns;
++-	if (_tmp323_ != NULL) {
++-		ValaSymbol* _tmp324_;
++-		ValaScope* _tmp325_;
+++	_tmp324_ = gtk_ns;
+++	if (_tmp324_ == NULL) {
+++		_tmp323_ = TRUE;
+++	} else {
+++		ValaSymbol* _tmp325_;
++ 		ValaScope* _tmp326_;
++-		ValaSymbol* _tmp327_;
++-		_tmp324_ = gtk_ns;
++-		_tmp325_ = vala_symbol_get_scope (_tmp324_);
++-		_tmp326_ = _tmp325_;
++-		_tmp327_ = vala_scope_lookup (_tmp326_, "Widget");
+++		ValaScope* _tmp327_;
+++		ValaSymbol* _tmp328_;
+++		ValaSymbol* _tmp329_;
+++		_tmp325_ = gtk_ns;
+++		_tmp326_ = vala_symbol_get_scope (_tmp325_);
+++		_tmp327_ = _tmp326_;
+++		_tmp328_ = vala_scope_lookup (_tmp327_, "Widget");
+++		_tmp329_ = _tmp328_;
+++		_tmp323_ = _tmp329_ == NULL;
+++		_vala_code_node_unref0 (_tmp329_);
+++	}
+++	if (_tmp323_) {
+++		ValaSymbol* _tmp330_;
+++		ValaScope* _tmp331_;
+++		ValaScope* _tmp332_;
+++		ValaSymbol* _tmp333_;
+++		_tmp330_ = self->root_symbol;
+++		_tmp331_ = vala_symbol_get_scope (_tmp330_);
+++		_tmp332_ = _tmp331_;
+++		_tmp333_ = vala_scope_lookup (_tmp332_, "Gtk");
+++		_vala_code_node_unref0 (gtk_ns);
+++		gtk_ns = _tmp333_;
+++	}
+++	_tmp334_ = gtk_ns;
+++	if (_tmp334_ != NULL) {
+++		ValaSymbol* _tmp335_;
+++		ValaScope* _tmp336_;
+++		ValaScope* _tmp337_;
+++		ValaSymbol* _tmp338_;
+++		_tmp335_ = gtk_ns;
+++		_tmp336_ = vala_symbol_get_scope (_tmp335_);
+++		_tmp337_ = _tmp336_;
+++		_tmp338_ = vala_scope_lookup (_tmp337_, "Widget");
++ 		_vala_code_node_unref0 (self->gtk_widget_type);
++-		self->gtk_widget_type = G_TYPE_CHECK_INSTANCE_CAST (_tmp327_, VALA_TYPE_CLASS, ValaClass);
+++		self->gtk_widget_type = G_TYPE_CHECK_INSTANCE_CAST (_tmp338_, VALA_TYPE_CLASS, ValaClass);
++ 	}
++-	_tmp328_ = vala_ccode_file_new (CCODE_FILE_TYPE_PUBLIC_HEADER, NULL);
+++	_tmp339_ = vala_ccode_file_new (CCODE_FILE_TYPE_PUBLIC_HEADER, NULL);
++ 	_vala_ccode_file_unref0 (self->header_file);
++-	self->header_file = _tmp328_;
++-	_tmp329_ = vala_ccode_file_new (CCODE_FILE_TYPE_INTERNAL_HEADER, NULL);
+++	self->header_file = _tmp339_;
+++	_tmp340_ = vala_ccode_file_new (CCODE_FILE_TYPE_INTERNAL_HEADER, NULL);
++ 	_vala_ccode_file_unref0 (self->internal_header_file);
++-	self->internal_header_file = _tmp329_;
++-	_tmp330_ = vala_code_context_get_source_files (context);
++-	_tmp331_ = _vala_iterable_ref0 (_tmp330_);
++-	source_files = _tmp331_;
+++	self->internal_header_file = _tmp340_;
+++	_tmp341_ = vala_code_context_get_source_files (context);
+++	_tmp342_ = _vala_iterable_ref0 (_tmp341_);
+++	source_files = _tmp342_;
++ 	{
++ 		ValaList* _file_list = NULL;
++-		ValaList* _tmp332_;
+++		ValaList* _tmp343_;
++ 		gint _file_size = 0;
++-		ValaList* _tmp333_;
++-		gint _tmp334_;
++-		gint _tmp335_;
+++		ValaList* _tmp344_;
+++		gint _tmp345_;
+++		gint _tmp346_;
++ 		gint _file_index = 0;
++-		_tmp332_ = source_files;
++-		_file_list = _tmp332_;
++-		_tmp333_ = _file_list;
++-		_tmp334_ = vala_collection_get_size ((ValaCollection*) _tmp333_);
++-		_tmp335_ = _tmp334_;
++-		_file_size = _tmp335_;
+++		_tmp343_ = source_files;
+++		_file_list = _tmp343_;
+++		_tmp344_ = _file_list;
+++		_tmp345_ = vala_collection_get_size ((ValaCollection*) _tmp344_);
+++		_tmp346_ = _tmp345_;
+++		_file_size = _tmp346_;
++ 		_file_index = -1;
++ 		while (TRUE) {
++-			gint _tmp336_;
++-			gint _tmp337_;
+++			gint _tmp347_;
+++			gint _tmp348_;
++ 			ValaSourceFile* file = NULL;
++-			ValaList* _tmp338_;
++-			gpointer _tmp339_;
++-			gboolean _tmp340_ = FALSE;
++-			ValaSourceFile* _tmp341_;
++-			ValaSourceFileType _tmp342_;
++-			ValaSourceFileType _tmp343_;
+++			ValaList* _tmp349_;
+++			gpointer _tmp350_;
+++			gboolean _tmp351_ = FALSE;
+++			ValaSourceFile* _tmp352_;
+++			ValaSourceFileType _tmp353_;
+++			ValaSourceFileType _tmp354_;
++ 			_file_index = _file_index + 1;
++-			_tmp336_ = _file_index;
++-			_tmp337_ = _file_size;
++-			if (!(_tmp336_ < _tmp337_)) {
+++			_tmp347_ = _file_index;
+++			_tmp348_ = _file_size;
+++			if (!(_tmp347_ < _tmp348_)) {
++ 				break;
++ 			}
++-			_tmp338_ = _file_list;
++-			_tmp339_ = vala_list_get (_tmp338_, _file_index);
++-			file = (ValaSourceFile*) _tmp339_;
++-			_tmp341_ = file;
++-			_tmp342_ = vala_source_file_get_file_type (_tmp341_);
++-			_tmp343_ = _tmp342_;
++-			if (_tmp343_ == VALA_SOURCE_FILE_TYPE_SOURCE) {
++-				_tmp340_ = TRUE;
+++			_tmp349_ = _file_list;
+++			_tmp350_ = vala_list_get (_tmp349_, _file_index);
+++			file = (ValaSourceFile*) _tmp350_;
+++			_tmp352_ = file;
+++			_tmp353_ = vala_source_file_get_file_type (_tmp352_);
+++			_tmp354_ = _tmp353_;
+++			if (_tmp354_ == VALA_SOURCE_FILE_TYPE_SOURCE) {
+++				_tmp351_ = TRUE;
++ 			} else {
++-				gboolean _tmp344_ = FALSE;
++-				const gchar* _tmp345_;
++-				const gchar* _tmp346_;
++-				_tmp345_ = vala_code_context_get_header_filename (context);
++-				_tmp346_ = _tmp345_;
++-				if (_tmp346_ != NULL) {
++-					ValaSourceFile* _tmp347_;
++-					ValaSourceFileType _tmp348_;
++-					ValaSourceFileType _tmp349_;
++-					_tmp347_ = file;
++-					_tmp348_ = vala_source_file_get_file_type (_tmp347_);
++-					_tmp349_ = _tmp348_;
++-					_tmp344_ = _tmp349_ == VALA_SOURCE_FILE_TYPE_FAST;
+++				gboolean _tmp355_ = FALSE;
+++				const gchar* _tmp356_;
+++				const gchar* _tmp357_;
+++				_tmp356_ = vala_code_context_get_header_filename (context);
+++				_tmp357_ = _tmp356_;
+++				if (_tmp357_ != NULL) {
+++					ValaSourceFile* _tmp358_;
+++					ValaSourceFileType _tmp359_;
+++					ValaSourceFileType _tmp360_;
+++					_tmp358_ = file;
+++					_tmp359_ = vala_source_file_get_file_type (_tmp358_);
+++					_tmp360_ = _tmp359_;
+++					_tmp355_ = _tmp360_ == VALA_SOURCE_FILE_TYPE_FAST;
++ 				} else {
++-					_tmp344_ = FALSE;
+++					_tmp355_ = FALSE;
++ 				}
++-				_tmp340_ = _tmp344_;
+++				_tmp351_ = _tmp355_;
++ 			}
++-			if (_tmp340_) {
++-				ValaSourceFile* _tmp350_;
++-				_tmp350_ = file;
++-				vala_source_file_accept (_tmp350_, (ValaCodeVisitor*) self);
+++			if (_tmp351_) {
+++				ValaSourceFile* _tmp361_;
+++				_tmp361_ = file;
+++				vala_source_file_accept (_tmp361_, (ValaCodeVisitor*) self);
++ 			}
++ 			_vala_source_file_unref0 (file);
++ 		}
++ 	}
++-	_tmp351_ = vala_code_context_get_symbols_filename (context);
++-	_tmp352_ = _tmp351_;
++-	if (_tmp352_ != NULL) {
+++	_tmp362_ = vala_code_context_get_symbols_filename (context);
+++	_tmp363_ = _tmp362_;
+++	if (_tmp363_ != NULL) {
++ 		FILE* stream = NULL;
++-		const gchar* _tmp353_;
++-		const gchar* _tmp354_;
++-		FILE* _tmp355_;
++-		FILE* _tmp356_;
++-		_tmp353_ = vala_code_context_get_symbols_filename (context);
++-		_tmp354_ = _tmp353_;
++-		_tmp355_ = g_fopen (_tmp354_, "w");
++-		stream = _tmp355_;
++-		_tmp356_ = stream;
++-		if (_tmp356_ == NULL) {
++-			const gchar* _tmp357_;
++-			const gchar* _tmp358_;
++-			_tmp357_ = vala_code_context_get_symbols_filename (context);
++-			_tmp358_ = _tmp357_;
++-			vala_report_error (NULL, "unable to open `%s' for writing", _tmp358_);
+++		const gchar* _tmp364_;
+++		const gchar* _tmp365_;
+++		FILE* _tmp366_;
+++		FILE* _tmp367_;
+++		_tmp364_ = vala_code_context_get_symbols_filename (context);
+++		_tmp365_ = _tmp364_;
+++		_tmp366_ = g_fopen (_tmp365_, "w");
+++		stream = _tmp366_;
+++		_tmp367_ = stream;
+++		if (_tmp367_ == NULL) {
+++			const gchar* _tmp368_;
+++			const gchar* _tmp369_;
+++			_tmp368_ = vala_code_context_get_symbols_filename (context);
+++			_tmp369_ = _tmp368_;
+++			vala_report_error (NULL, "unable to open `%s' for writing", _tmp369_);
++ 			vala_ccode_base_module_set_context (self, NULL);
++ 			_fclose0 (stream);
++ 			_vala_iterable_unref0 (source_files);
++@@ -2440,44 +2471,44 @@
++ 		}
++ 		{
++ 			ValaList* _symbol_list = NULL;
++-			ValaCCodeFile* _tmp359_;
++-			ValaList* _tmp360_;
+++			ValaCCodeFile* _tmp370_;
+++			ValaList* _tmp371_;
++ 			gint _symbol_size = 0;
++-			ValaList* _tmp361_;
++-			gint _tmp362_;
++-			gint _tmp363_;
+++			ValaList* _tmp372_;
+++			gint _tmp373_;
+++			gint _tmp374_;
++ 			gint _symbol_index = 0;
++-			_tmp359_ = self->header_file;
++-			_tmp360_ = vala_ccode_file_get_symbols (_tmp359_);
++-			_symbol_list = _tmp360_;
++-			_tmp361_ = _symbol_list;
++-			_tmp362_ = vala_collection_get_size ((ValaCollection*) _tmp361_);
++-			_tmp363_ = _tmp362_;
++-			_symbol_size = _tmp363_;
+++			_tmp370_ = self->header_file;
+++			_tmp371_ = vala_ccode_file_get_symbols (_tmp370_);
+++			_symbol_list = _tmp371_;
+++			_tmp372_ = _symbol_list;
+++			_tmp373_ = vala_collection_get_size ((ValaCollection*) _tmp372_);
+++			_tmp374_ = _tmp373_;
+++			_symbol_size = _tmp374_;
++ 			_symbol_index = -1;
++ 			while (TRUE) {
++-				gint _tmp364_;
++-				gint _tmp365_;
+++				gint _tmp375_;
+++				gint _tmp376_;
++ 				gchar* symbol = NULL;
++-				ValaList* _tmp366_;
++-				gpointer _tmp367_;
++-				FILE* _tmp368_;
++-				const gchar* _tmp369_;
++-				FILE* _tmp370_;
+++				ValaList* _tmp377_;
+++				gpointer _tmp378_;
+++				FILE* _tmp379_;
+++				const gchar* _tmp380_;
+++				FILE* _tmp381_;
++ 				_symbol_index = _symbol_index + 1;
++-				_tmp364_ = _symbol_index;
++-				_tmp365_ = _symbol_size;
++-				if (!(_tmp364_ < _tmp365_)) {
+++				_tmp375_ = _symbol_index;
+++				_tmp376_ = _symbol_size;
+++				if (!(_tmp375_ < _tmp376_)) {
++ 					break;
++ 				}
++-				_tmp366_ = _symbol_list;
++-				_tmp367_ = vala_list_get (_tmp366_, _symbol_index);
++-				symbol = (gchar*) _tmp367_;
++-				_tmp368_ = stream;
++-				_tmp369_ = symbol;
++-				fputs (_tmp369_, _tmp368_);
++-				_tmp370_ = stream;
++-				fputc ('\n', _tmp370_);
+++				_tmp377_ = _symbol_list;
+++				_tmp378_ = vala_list_get (_tmp377_, _symbol_index);
+++				symbol = (gchar*) _tmp378_;
+++				_tmp379_ = stream;
+++				_tmp380_ = symbol;
+++				fputs (_tmp380_, _tmp379_);
+++				_tmp381_ = stream;
+++				fputc ('\n', _tmp381_);
++ 				_g_free0 (symbol);
++ 			}
++ 			_vala_iterable_unref0 (_symbol_list);
++@@ -2486,92 +2517,92 @@
++ 		stream = NULL;
++ 		_fclose0 (stream);
++ 	}
++-	_tmp371_ = vala_code_context_get_header_filename (context);
++-	_tmp372_ = _tmp371_;
++-	if (_tmp372_ != NULL) {
+++	_tmp382_ = vala_code_context_get_header_filename (context);
+++	_tmp383_ = _tmp382_;
+++	if (_tmp383_ != NULL) {
++ 		gboolean ret = FALSE;
++-		ValaProfile _tmp373_;
++-		ValaProfile _tmp374_;
++-		_tmp373_ = vala_code_context_get_profile (context);
++-		_tmp374_ = _tmp373_;
++-		if (_tmp374_ == VALA_PROFILE_GOBJECT) {
++-			ValaCCodeFile* _tmp375_;
++-			ValaCCodeFile* _tmp376_;
++-			const gchar* _tmp377_;
++-			const gchar* _tmp378_;
++-			gboolean _tmp379_;
++-			gboolean _tmp380_;
++-			_tmp375_ = self->header_file;
++-			vala_ccode_file_add_include (_tmp375_, "glib.h", FALSE);
++-			_tmp376_ = self->header_file;
++-			_tmp377_ = vala_code_context_get_header_filename (context);
++-			_tmp378_ = _tmp377_;
++-			_tmp379_ = vala_code_context_get_version_header (context);
++-			_tmp380_ = _tmp379_;
++-			ret = vala_ccode_file_store (_tmp376_, _tmp378_, NULL, _tmp380_, FALSE, "G_BEGIN_DECLS", "G_END_DECLS");
+++		ValaProfile _tmp384_;
+++		ValaProfile _tmp385_;
+++		_tmp384_ = vala_code_context_get_profile (context);
+++		_tmp385_ = _tmp384_;
+++		if (_tmp385_ == VALA_PROFILE_GOBJECT) {
+++			ValaCCodeFile* _tmp386_;
+++			ValaCCodeFile* _tmp387_;
+++			const gchar* _tmp388_;
+++			const gchar* _tmp389_;
+++			gboolean _tmp390_;
+++			gboolean _tmp391_;
+++			_tmp386_ = self->header_file;
+++			vala_ccode_file_add_include (_tmp386_, "glib.h", FALSE);
+++			_tmp387_ = self->header_file;
+++			_tmp388_ = vala_code_context_get_header_filename (context);
+++			_tmp389_ = _tmp388_;
+++			_tmp390_ = vala_code_context_get_version_header (context);
+++			_tmp391_ = _tmp390_;
+++			ret = vala_ccode_file_store (_tmp387_, _tmp389_, NULL, _tmp391_, FALSE, "G_BEGIN_DECLS", "G_END_DECLS");
++ 		} else {
++-			ValaCCodeFile* _tmp381_;
++-			const gchar* _tmp382_;
++-			const gchar* _tmp383_;
++-			gboolean _tmp384_;
++-			gboolean _tmp385_;
++-			_tmp381_ = self->header_file;
++-			_tmp382_ = vala_code_context_get_header_filename (context);
++-			_tmp383_ = _tmp382_;
++-			_tmp384_ = vala_code_context_get_version_header (context);
++-			_tmp385_ = _tmp384_;
++-			ret = vala_ccode_file_store (_tmp381_, _tmp383_, NULL, _tmp385_, FALSE, "#ifdef  __cplusplus\nextern \"C\" {\n#endif", "#ifdef  __cplusplus\n}\n#endif");
+++			ValaCCodeFile* _tmp392_;
+++			const gchar* _tmp393_;
+++			const gchar* _tmp394_;
+++			gboolean _tmp395_;
+++			gboolean _tmp396_;
+++			_tmp392_ = self->header_file;
+++			_tmp393_ = vala_code_context_get_header_filename (context);
+++			_tmp394_ = _tmp393_;
+++			_tmp395_ = vala_code_context_get_version_header (context);
+++			_tmp396_ = _tmp395_;
+++			ret = vala_ccode_file_store (_tmp392_, _tmp394_, NULL, _tmp396_, FALSE, "#ifdef  __cplusplus\nextern \"C\" {\n#endif", "#ifdef  __cplusplus\n}\n#endif");
++ 		}
++ 		if (!ret) {
++-			const gchar* _tmp386_;
++-			const gchar* _tmp387_;
++-			_tmp386_ = vala_code_context_get_header_filename (context);
++-			_tmp387_ = _tmp386_;
++-			vala_report_error (NULL, "unable to open `%s' for writing", _tmp387_);
+++			const gchar* _tmp397_;
+++			const gchar* _tmp398_;
+++			_tmp397_ = vala_code_context_get_header_filename (context);
+++			_tmp398_ = _tmp397_;
+++			vala_report_error (NULL, "unable to open `%s' for writing", _tmp398_);
++ 		}
++ 	}
++-	_tmp388_ = vala_code_context_get_internal_header_filename (context);
++-	_tmp389_ = _tmp388_;
++-	if (_tmp389_ != NULL) {
+++	_tmp399_ = vala_code_context_get_internal_header_filename (context);
+++	_tmp400_ = _tmp399_;
+++	if (_tmp400_ != NULL) {
++ 		gboolean ret = FALSE;
++-		ValaProfile _tmp390_;
++-		ValaProfile _tmp391_;
++-		_tmp390_ = vala_code_context_get_profile (context);
++-		_tmp391_ = _tmp390_;
++-		if (_tmp391_ == VALA_PROFILE_GOBJECT) {
++-			ValaCCodeFile* _tmp392_;
++-			ValaCCodeFile* _tmp393_;
++-			const gchar* _tmp394_;
++-			const gchar* _tmp395_;
++-			gboolean _tmp396_;
++-			gboolean _tmp397_;
++-			_tmp392_ = self->internal_header_file;
++-			vala_ccode_file_add_include (_tmp392_, "glib.h", FALSE);
++-			_tmp393_ = self->internal_header_file;
++-			_tmp394_ = vala_code_context_get_internal_header_filename (context);
++-			_tmp395_ = _tmp394_;
++-			_tmp396_ = vala_code_context_get_version_header (context);
++-			_tmp397_ = _tmp396_;
++-			ret = vala_ccode_file_store (_tmp393_, _tmp395_, NULL, _tmp397_, FALSE, "G_BEGIN_DECLS", "G_END_DECLS");
+++		ValaProfile _tmp401_;
+++		ValaProfile _tmp402_;
+++		_tmp401_ = vala_code_context_get_profile (context);
+++		_tmp402_ = _tmp401_;
+++		if (_tmp402_ == VALA_PROFILE_GOBJECT) {
+++			ValaCCodeFile* _tmp403_;
+++			ValaCCodeFile* _tmp404_;
+++			const gchar* _tmp405_;
+++			const gchar* _tmp406_;
+++			gboolean _tmp407_;
+++			gboolean _tmp408_;
+++			_tmp403_ = self->internal_header_file;
+++			vala_ccode_file_add_include (_tmp403_, "glib.h", FALSE);
+++			_tmp404_ = self->internal_header_file;
+++			_tmp405_ = vala_code_context_get_internal_header_filename (context);
+++			_tmp406_ = _tmp405_;
+++			_tmp407_ = vala_code_context_get_version_header (context);
+++			_tmp408_ = _tmp407_;
+++			ret = vala_ccode_file_store (_tmp404_, _tmp406_, NULL, _tmp408_, FALSE, "G_BEGIN_DECLS", "G_END_DECLS");
++ 		} else {
++-			ValaCCodeFile* _tmp398_;
++-			const gchar* _tmp399_;
++-			const gchar* _tmp400_;
++-			gboolean _tmp401_;
++-			gboolean _tmp402_;
++-			_tmp398_ = self->internal_header_file;
++-			_tmp399_ = vala_code_context_get_internal_header_filename (context);
++-			_tmp400_ = _tmp399_;
++-			_tmp401_ = vala_code_context_get_version_header (context);
++-			_tmp402_ = _tmp401_;
++-			ret = vala_ccode_file_store (_tmp398_, _tmp400_, NULL, _tmp402_, FALSE, "#ifdef  __cplusplus\nextern \"C\" {\n#endif", "#ifdef  __cplusplus\n}\n#endif");
+++			ValaCCodeFile* _tmp409_;
+++			const gchar* _tmp410_;
+++			const gchar* _tmp411_;
+++			gboolean _tmp412_;
+++			gboolean _tmp413_;
+++			_tmp409_ = self->internal_header_file;
+++			_tmp410_ = vala_code_context_get_internal_header_filename (context);
+++			_tmp411_ = _tmp410_;
+++			_tmp412_ = vala_code_context_get_version_header (context);
+++			_tmp413_ = _tmp412_;
+++			ret = vala_ccode_file_store (_tmp409_, _tmp411_, NULL, _tmp413_, FALSE, "#ifdef  __cplusplus\nextern \"C\" {\n#endif", "#ifdef  __cplusplus\n}\n#endif");
++ 		}
++ 		if (!ret) {
++-			const gchar* _tmp403_;
++-			const gchar* _tmp404_;
++-			_tmp403_ = vala_code_context_get_internal_header_filename (context);
++-			_tmp404_ = _tmp403_;
++-			vala_report_error (NULL, "unable to open `%s' for writing", _tmp404_);
+++			const gchar* _tmp414_;
+++			const gchar* _tmp415_;
+++			_tmp414_ = vala_code_context_get_internal_header_filename (context);
+++			_tmp415_ = _tmp414_;
+++			vala_report_error (NULL, "unable to open `%s' for writing", _tmp415_);
++ 		}
++ 	}
++ 	vala_ccode_base_module_set_context (self, NULL);
++--- a/codegen/valagtkmodule.vala
+++++ b/codegen/valagtkmodule.vala
++@@ -242,6 +242,9 @@
++ 						continue;
++ 					}
++ 					current_class = cclass_to_vala_map.get (class_name);
+++					if (current_class == null && class_name.has_prefix ("Gtk")) {
+++						current_class = cclass_to_vala_map.get ("Sit" + class_name.substring (3));
+++					}
++ 
++ 					if (current_class == null) {
++ 						push_object (new InvalidClass (class_name));
++@@ -375,8 +378,8 @@
++ 
++ 		process_current_ui_resource (ui, cl);
++ 
++-		var call = new CCodeFunctionCall (new CCodeIdentifier ("gtk_widget_class_set_template_from_resource"));
++-		call.add_argument (new CCodeIdentifier ("GTK_WIDGET_CLASS (klass)"));
+++		var call = new CCodeFunctionCall (new CCodeIdentifier (get_ccode_lower_case_prefix (gtk_widget_type) + "class_set_template_from_resource"));
+++		call.add_argument (new CCodeIdentifier (get_ccode_class_type_function (gtk_widget_type) + " (klass)"));
++ 		call.add_argument (new CCodeConstant ("\"%s\"".printf (ui)));
++ 		ccode.add_expression (call);
++ 
++@@ -443,8 +446,8 @@
++ 			offset = offset_call;
++ 		}
++ 
++-		var call = new CCodeFunctionCall (new CCodeIdentifier ("gtk_widget_class_bind_template_child_full"));
++-		call.add_argument (new CCodeIdentifier ("GTK_WIDGET_CLASS (klass)"));
+++		var call = new CCodeFunctionCall (new CCodeIdentifier (get_ccode_lower_case_prefix (gtk_widget_type) + "class_bind_template_child_full"));
+++		call.add_argument (new CCodeIdentifier (get_ccode_class_type_function (gtk_widget_type) + " (klass)"));
++ 		call.add_argument (new CCodeConstant ("\"%s\"".printf (gtk_name)));
++ 		call.add_argument (new CCodeConstant (internal_child ? "TRUE" : "FALSE"));
++ 		call.add_argument (offset);
++@@ -491,8 +494,8 @@
++ 			} else {
++ 				var wrapper = generate_delegate_wrapper (m, signal_type.get_handler_type (), m);
++ 
++-				var call = new CCodeFunctionCall (new CCodeIdentifier ("gtk_widget_class_bind_template_callback_full"));
++-				call.add_argument (new CCodeIdentifier ("GTK_WIDGET_CLASS (klass)"));
+++				var call = new CCodeFunctionCall (new CCodeIdentifier (get_ccode_lower_case_prefix (gtk_widget_type) + "class_bind_template_callback_full"));
+++				call.add_argument (new CCodeIdentifier (get_ccode_class_type_function (gtk_widget_type) + " (klass)"));
++ 				call.add_argument (new CCodeConstant ("\"%s\"".printf (handler_name)));
++ 				call.add_argument (new CCodeIdentifier ("G_CALLBACK(%s)".printf (wrapper)));
++ 				ccode.add_expression (call);
++@@ -503,8 +506,8 @@
++ 				prop.check (context);
++ 			}
++ 			//TODO Perform signature check
++-			var call = new CCodeFunctionCall (new CCodeIdentifier ("gtk_widget_class_bind_template_callback_full"));
++-			call.add_argument (new CCodeIdentifier ("GTK_WIDGET_CLASS (klass)"));
+++			var call = new CCodeFunctionCall (new CCodeIdentifier (get_ccode_lower_case_prefix (gtk_widget_type) + "class_bind_template_callback_full"));
+++			call.add_argument (new CCodeIdentifier (get_ccode_class_type_function (gtk_widget_type) + " (klass)"));
++ 			call.add_argument (new CCodeConstant ("\"%s\"".printf (handler_name)));
++ 			call.add_argument (new CCodeIdentifier ("G_CALLBACK(%s)".printf (get_ccode_name (m))));
++ 			ccode.add_expression (call);
++@@ -526,8 +529,8 @@
++ 			ccode.add_expression (call);
++ 		}
++ 
++-		var call = new CCodeFunctionCall (new CCodeIdentifier ("gtk_widget_init_template"));
++-		call.add_argument (new CCodeIdentifier ("GTK_WIDGET (self)"));
+++		var call = new CCodeFunctionCall (new CCodeIdentifier (get_ccode_lower_case_prefix (gtk_widget_type) + "init_template"));
+++		call.add_argument (new CCodeIdentifier (get_ccode_type_cast_function (gtk_widget_type) + " (self)"));
++ 		ccode.add_expression (call);
++ 	}
++ }
++--- a/codegen/valagtkmodule.c
+++++ b/codegen/valagtkmodule.c
++@@ -1066,7 +1066,7 @@
++ 		const gchar* _tmp27_;
++ 		const gchar* _tmp28_;
++ 		gboolean _tmp29_ = FALSE;
++-		ValaMarkupReader* _tmp196_;
+++		ValaMarkupReader* _tmp206_;
++ 		if (!(current_token != VALA_MARKUP_TOKEN_TYPE_EOF)) {
++ 			break;
++ 		}
++@@ -1093,7 +1093,7 @@
++ 			ValaClass* current_class = NULL;
++ 			const gchar* _tmp33_;
++ 			ValaClass* _tmp41_;
++-			ValaClass* _tmp66_;
+++			ValaClass* _tmp76_;
++ 			current_class = NULL;
++ 			_tmp33_ = current_name;
++ 			if (g_strcmp0 (_tmp33_, "object") == 0) {
++@@ -1132,7 +1132,9 @@
++ 				ValaHashMap* _tmp50_;
++ 				const gchar* _tmp51_;
++ 				gpointer _tmp52_;
++-				ValaClass* _tmp53_;
+++				gboolean _tmp53_ = FALSE;
+++				ValaClass* _tmp54_;
+++				ValaClass* _tmp63_;
++ 				_tmp42_ = reader;
++ 				_tmp43_ = vala_markup_reader_get_attribute (_tmp42_, "class");
++ 				class_name = _tmp43_;
++@@ -1159,229 +1161,257 @@
++ 				_tmp52_ = vala_map_get ((ValaMap*) _tmp50_, _tmp51_);
++ 				_vala_code_node_unref0 (current_class);
++ 				current_class = (ValaClass*) _tmp52_;
++-				_tmp53_ = current_class;
++-				if (_tmp53_ == NULL) {
++-					const gchar* _tmp54_;
++-					ValaGtkModuleInvalidClass* _tmp55_;
++-					ValaGtkModuleInvalidClass* _tmp56_;
+++				_tmp54_ = current_class;
+++				if (_tmp54_ == NULL) {
+++					const gchar* _tmp55_;
+++					_tmp55_ = class_name;
+++					_tmp53_ = g_str_has_prefix (_tmp55_, "Gtk");
+++				} else {
+++					_tmp53_ = FALSE;
+++				}
+++				if (_tmp53_) {
+++					ValaHashMap* _tmp56_;
++ 					const gchar* _tmp57_;
++-					_tmp54_ = class_name;
++-					_tmp55_ = vala_gtk_module_invalidclass_new (_tmp54_);
++-					_tmp56_ = _tmp55_;
++-					vala_gtk_module_push_object (self, (ValaClass*) _tmp56_);
++-					_vala_code_node_unref0 (_tmp56_);
++-					_tmp57_ = current_name;
++-					if (g_strcmp0 (_tmp57_, "template") == 0) {
++-						ValaSourceReference* _tmp58_;
++-						ValaSourceReference* _tmp59_;
++-						const gchar* _tmp60_;
++-						const gchar* _tmp61_;
++-						_tmp58_ = vala_code_node_get_source_reference (node);
++-						_tmp59_ = _tmp58_;
++-						_tmp60_ = class_name;
++-						_tmp61_ = ui_file;
++-						vala_report_error (_tmp59_, "Unknown template `%s' in ui file `%s'", _tmp60_, _tmp61_);
+++					gchar* _tmp58_;
+++					gchar* _tmp59_;
+++					gchar* _tmp60_;
+++					gchar* _tmp61_;
+++					gpointer _tmp62_;
+++					_tmp56_ = self->priv->cclass_to_vala_map;
+++					_tmp57_ = class_name;
+++					_tmp58_ = string_substring (_tmp57_, (glong) 3, (glong) -1);
+++					_tmp59_ = _tmp58_;
+++					_tmp60_ = g_strconcat ("Sit", _tmp59_, NULL);
+++					_tmp61_ = _tmp60_;
+++					_tmp62_ = vala_map_get ((ValaMap*) _tmp56_, _tmp61_);
+++					_vala_code_node_unref0 (current_class);
+++					current_class = (ValaClass*) _tmp62_;
+++					_g_free0 (_tmp61_);
+++					_g_free0 (_tmp59_);
+++				}
+++				_tmp63_ = current_class;
+++				if (_tmp63_ == NULL) {
+++					const gchar* _tmp64_;
+++					ValaGtkModuleInvalidClass* _tmp65_;
+++					ValaGtkModuleInvalidClass* _tmp66_;
+++					const gchar* _tmp67_;
+++					_tmp64_ = class_name;
+++					_tmp65_ = vala_gtk_module_invalidclass_new (_tmp64_);
+++					_tmp66_ = _tmp65_;
+++					vala_gtk_module_push_object (self, (ValaClass*) _tmp66_);
+++					_vala_code_node_unref0 (_tmp66_);
+++					_tmp67_ = current_name;
+++					if (g_strcmp0 (_tmp67_, "template") == 0) {
+++						ValaSourceReference* _tmp68_;
+++						ValaSourceReference* _tmp69_;
+++						const gchar* _tmp70_;
+++						const gchar* _tmp71_;
+++						_tmp68_ = vala_code_node_get_source_reference (node);
+++						_tmp69_ = _tmp68_;
+++						_tmp70_ = class_name;
+++						_tmp71_ = ui_file;
+++						vala_report_error (_tmp69_, "Unknown template `%s' in ui file `%s'", _tmp70_, _tmp71_);
++ 					} else {
++-						ValaSourceReference* _tmp62_;
++-						ValaSourceReference* _tmp63_;
++-						const gchar* _tmp64_;
++-						const gchar* _tmp65_;
++-						_tmp62_ = vala_code_node_get_source_reference (node);
++-						_tmp63_ = _tmp62_;
++-						_tmp64_ = class_name;
++-						_tmp65_ = ui_file;
++-						vala_report_warning (_tmp63_, "Unknown object `%s' in ui file `%s'", _tmp64_, _tmp65_);
+++						ValaSourceReference* _tmp72_;
+++						ValaSourceReference* _tmp73_;
+++						const gchar* _tmp74_;
+++						const gchar* _tmp75_;
+++						_tmp72_ = vala_code_node_get_source_reference (node);
+++						_tmp73_ = _tmp72_;
+++						_tmp74_ = class_name;
+++						_tmp75_ = ui_file;
+++						vala_report_warning (_tmp73_, "Unknown object `%s' in ui file `%s'", _tmp74_, _tmp75_);
++ 					}
++ 				}
++ 				_g_free0 (class_name);
++ 			}
++-			_tmp66_ = current_class;
++-			if (_tmp66_ != NULL) {
+++			_tmp76_ = current_class;
+++			if (_tmp76_ != NULL) {
++ 				gchar* child_name = NULL;
++-				ValaMarkupReader* _tmp67_;
++-				gchar* _tmp68_;
++-				const gchar* _tmp69_;
++-				ValaClass* _tmp73_;
++-				_tmp67_ = reader;
++-				_tmp68_ = vala_markup_reader_get_attribute (_tmp67_, "id");
++-				child_name = _tmp68_;
++-				_tmp69_ = child_name;
++-				if (_tmp69_ != NULL) {
++-					ValaHashMap* _tmp70_;
++-					const gchar* _tmp71_;
++-					ValaClass* _tmp72_;
++-					_tmp70_ = self->priv->current_child_to_class_map;
++-					_tmp71_ = child_name;
++-					_tmp72_ = current_class;
++-					vala_map_set ((ValaMap*) _tmp70_, _tmp71_, _tmp72_);
+++				ValaMarkupReader* _tmp77_;
+++				gchar* _tmp78_;
+++				const gchar* _tmp79_;
+++				ValaClass* _tmp83_;
+++				_tmp77_ = reader;
+++				_tmp78_ = vala_markup_reader_get_attribute (_tmp77_, "id");
+++				child_name = _tmp78_;
+++				_tmp79_ = child_name;
+++				if (_tmp79_ != NULL) {
+++					ValaHashMap* _tmp80_;
+++					const gchar* _tmp81_;
+++					ValaClass* _tmp82_;
+++					_tmp80_ = self->priv->current_child_to_class_map;
+++					_tmp81_ = child_name;
+++					_tmp82_ = current_class;
+++					vala_map_set ((ValaMap*) _tmp80_, _tmp81_, _tmp82_);
++ 				}
++-				_tmp73_ = current_class;
++-				vala_gtk_module_push_object (self, _tmp73_);
+++				_tmp83_ = current_class;
+++				vala_gtk_module_push_object (self, _tmp83_);
++ 				_g_free0 (child_name);
++ 			}
++ 			_vala_code_node_unref0 (current_class);
++ 		} else {
++-			gboolean _tmp74_ = FALSE;
+++			gboolean _tmp84_ = FALSE;
++ 			if (current_token == VALA_MARKUP_TOKEN_TYPE_END_ELEMENT) {
++-				gboolean _tmp75_ = FALSE;
++-				const gchar* _tmp76_;
++-				_tmp76_ = current_name;
++-				if (g_strcmp0 (_tmp76_, "object") == 0) {
++-					_tmp75_ = TRUE;
+++				gboolean _tmp85_ = FALSE;
+++				const gchar* _tmp86_;
+++				_tmp86_ = current_name;
+++				if (g_strcmp0 (_tmp86_, "object") == 0) {
+++					_tmp85_ = TRUE;
++ 				} else {
++-					const gchar* _tmp77_;
++-					_tmp77_ = current_name;
++-					_tmp75_ = g_strcmp0 (_tmp77_, "template") == 0;
+++					const gchar* _tmp87_;
+++					_tmp87_ = current_name;
+++					_tmp85_ = g_strcmp0 (_tmp87_, "template") == 0;
++ 				}
++-				_tmp74_ = _tmp75_;
+++				_tmp84_ = _tmp85_;
++ 			} else {
++-				_tmp74_ = FALSE;
+++				_tmp84_ = FALSE;
++ 			}
++-			if (_tmp74_) {
+++			if (_tmp84_) {
++ 				vala_gtk_module_pop_object (self);
++ 			} else {
++-				gboolean _tmp78_ = FALSE;
++-				gboolean _tmp79_ = FALSE;
++-				ValaClass* _tmp80_;
++-				_tmp80_ = self->priv->current_object;
++-				if (_tmp80_ != NULL) {
++-					_tmp79_ = current_token == VALA_MARKUP_TOKEN_TYPE_START_ELEMENT;
+++				gboolean _tmp88_ = FALSE;
+++				gboolean _tmp89_ = FALSE;
+++				ValaClass* _tmp90_;
+++				_tmp90_ = self->priv->current_object;
+++				if (_tmp90_ != NULL) {
+++					_tmp89_ = current_token == VALA_MARKUP_TOKEN_TYPE_START_ELEMENT;
++ 				} else {
++-					_tmp79_ = FALSE;
+++					_tmp89_ = FALSE;
++ 				}
++-				if (_tmp79_) {
++-					const gchar* _tmp81_;
++-					_tmp81_ = current_name;
++-					_tmp78_ = g_strcmp0 (_tmp81_, "signal") == 0;
+++				if (_tmp89_) {
+++					const gchar* _tmp91_;
+++					_tmp91_ = current_name;
+++					_tmp88_ = g_strcmp0 (_tmp91_, "signal") == 0;
++ 				} else {
++-					_tmp78_ = FALSE;
+++					_tmp88_ = FALSE;
++ 				}
++-				if (_tmp78_) {
+++				if (_tmp88_) {
++ 					gchar* signal_name = NULL;
++-					ValaMarkupReader* _tmp82_;
++-					gchar* _tmp83_;
+++					ValaMarkupReader* _tmp92_;
+++					gchar* _tmp93_;
++ 					gchar* handler_name = NULL;
++-					ValaMarkupReader* _tmp84_;
++-					gchar* _tmp85_;
++-					gboolean _tmp86_ = FALSE;
++-					const gchar* _tmp87_;
+++					ValaMarkupReader* _tmp94_;
+++					gchar* _tmp95_;
+++					gboolean _tmp96_ = FALSE;
+++					const gchar* _tmp97_;
++ 					gint sep_idx = 0;
++-					const gchar* _tmp102_;
+++					const gchar* _tmp112_;
++ 					ValaSignal* sig = NULL;
++-					ValaClass* _tmp105_;
++-					const gchar* _tmp106_;
++-					gchar* _tmp107_;
++-					gchar* _tmp108_;
++-					ValaSymbol* _tmp109_;
++-					ValaSignal* _tmp110_;
++-					ValaSignal* _tmp111_;
++-					ValaSignal* _tmp112_;
++-					_tmp82_ = reader;
++-					_tmp83_ = vala_markup_reader_get_attribute (_tmp82_, "name");
++-					signal_name = _tmp83_;
++-					_tmp84_ = reader;
++-					_tmp85_ = vala_markup_reader_get_attribute (_tmp84_, "handler");
++-					handler_name = _tmp85_;
++-					_tmp87_ = signal_name;
++-					if (_tmp87_ == NULL) {
++-						_tmp86_ = TRUE;
+++					ValaClass* _tmp115_;
+++					const gchar* _tmp116_;
+++					gchar* _tmp117_;
+++					gchar* _tmp118_;
+++					ValaSymbol* _tmp119_;
+++					ValaSignal* _tmp120_;
+++					ValaSignal* _tmp121_;
+++					ValaSignal* _tmp122_;
+++					_tmp92_ = reader;
+++					_tmp93_ = vala_markup_reader_get_attribute (_tmp92_, "name");
+++					signal_name = _tmp93_;
+++					_tmp94_ = reader;
+++					_tmp95_ = vala_markup_reader_get_attribute (_tmp94_, "handler");
+++					handler_name = _tmp95_;
+++					_tmp97_ = signal_name;
+++					if (_tmp97_ == NULL) {
+++						_tmp96_ = TRUE;
++ 					} else {
++-						const gchar* _tmp88_;
++-						_tmp88_ = handler_name;
++-						_tmp86_ = _tmp88_ == NULL;
+++						const gchar* _tmp98_;
+++						_tmp98_ = handler_name;
+++						_tmp96_ = _tmp98_ == NULL;
++ 					}
++-					if (_tmp86_) {
++-						const gchar* _tmp89_;
++-						ValaMarkupReader* _tmp101_;
++-						_tmp89_ = signal_name;
++-						if (_tmp89_ != NULL) {
++-							ValaSourceReference* _tmp90_;
++-							ValaSourceReference* _tmp91_;
++-							const gchar* _tmp92_;
++-							const gchar* _tmp93_;
++-							_tmp90_ = vala_code_node_get_source_reference (node);
++-							_tmp91_ = _tmp90_;
++-							_tmp92_ = signal_name;
++-							_tmp93_ = ui_file;
++-							vala_report_error (_tmp91_, "Invalid signal `%s' without handler in ui file `%s'", _tmp92_, _tmp93_);
+++					if (_tmp96_) {
+++						const gchar* _tmp99_;
+++						ValaMarkupReader* _tmp111_;
+++						_tmp99_ = signal_name;
+++						if (_tmp99_ != NULL) {
+++							ValaSourceReference* _tmp100_;
+++							ValaSourceReference* _tmp101_;
+++							const gchar* _tmp102_;
+++							const gchar* _tmp103_;
+++							_tmp100_ = vala_code_node_get_source_reference (node);
+++							_tmp101_ = _tmp100_;
+++							_tmp102_ = signal_name;
+++							_tmp103_ = ui_file;
+++							vala_report_error (_tmp101_, "Invalid signal `%s' without handler in ui file `%s'", _tmp102_, _tmp103_);
++ 						} else {
++-							const gchar* _tmp94_;
++-							_tmp94_ = handler_name;
++-							if (_tmp94_ != NULL) {
++-								ValaSourceReference* _tmp95_;
++-								ValaSourceReference* _tmp96_;
++-								const gchar* _tmp97_;
++-								_tmp95_ = vala_code_node_get_source_reference (node);
++-								_tmp96_ = _tmp95_;
++-								_tmp97_ = ui_file;
++-								vala_report_error (_tmp96_, "Invalid signal without name in ui file `%s'", _tmp97_);
+++							const gchar* _tmp104_;
+++							_tmp104_ = handler_name;
+++							if (_tmp104_ != NULL) {
+++								ValaSourceReference* _tmp105_;
+++								ValaSourceReference* _tmp106_;
+++								const gchar* _tmp107_;
+++								_tmp105_ = vala_code_node_get_source_reference (node);
+++								_tmp106_ = _tmp105_;
+++								_tmp107_ = ui_file;
+++								vala_report_error (_tmp106_, "Invalid signal without name in ui file `%s'", _tmp107_);
++ 							} else {
++-								ValaSourceReference* _tmp98_;
++-								ValaSourceReference* _tmp99_;
++-								const gchar* _tmp100_;
++-								_tmp98_ = vala_code_node_get_source_reference (node);
++-								_tmp99_ = _tmp98_;
++-								_tmp100_ = ui_file;
++-								vala_report_error (_tmp99_, "Invalid signal without name and handler in ui file `%s'", _tmp100_);
+++								ValaSourceReference* _tmp108_;
+++								ValaSourceReference* _tmp109_;
+++								const gchar* _tmp110_;
+++								_tmp108_ = vala_code_node_get_source_reference (node);
+++								_tmp109_ = _tmp108_;
+++								_tmp110_ = ui_file;
+++								vala_report_error (_tmp109_, "Invalid signal without name and handler in ui file `%s'", _tmp110_);
++ 							}
++ 						}
++-						_tmp101_ = reader;
++-						current_token = vala_markup_reader_read_token (_tmp101_, NULL, NULL);
+++						_tmp111_ = reader;
+++						current_token = vala_markup_reader_read_token (_tmp111_, NULL, NULL);
++ 						_g_free0 (handler_name);
++ 						_g_free0 (signal_name);
++ 						continue;
++ 					}
++-					_tmp102_ = signal_name;
++-					sep_idx = string_index_of (_tmp102_, "::", 0);
+++					_tmp112_ = signal_name;
+++					sep_idx = string_index_of (_tmp112_, "::", 0);
++ 					if (sep_idx >= 0) {
++-						const gchar* _tmp103_;
++-						gchar* _tmp104_;
++-						_tmp103_ = signal_name;
++-						_tmp104_ = string_substring (_tmp103_, (glong) 0, (glong) sep_idx);
+++						const gchar* _tmp113_;
+++						gchar* _tmp114_;
+++						_tmp113_ = signal_name;
+++						_tmp114_ = string_substring (_tmp113_, (glong) 0, (glong) sep_idx);
++ 						_g_free0 (signal_name);
++-						signal_name = _tmp104_;
+++						signal_name = _tmp114_;
++ 					}
++-					_tmp105_ = self->priv->current_object;
++-					_tmp106_ = signal_name;
++-					_tmp107_ = string_replace (_tmp106_, "-", "_");
++-					_tmp108_ = _tmp107_;
++-					_tmp109_ = vala_semantic_analyzer_symbol_lookup_inherited ((ValaSymbol*) _tmp105_, _tmp108_);
++-					_tmp110_ = G_TYPE_CHECK_INSTANCE_TYPE (_tmp109_, VALA_TYPE_SIGNAL) ? ((ValaSignal*) _tmp109_) : NULL;
++-					if (_tmp110_ == NULL) {
++-						_vala_code_node_unref0 (_tmp109_);
+++					_tmp115_ = self->priv->current_object;
+++					_tmp116_ = signal_name;
+++					_tmp117_ = string_replace (_tmp116_, "-", "_");
+++					_tmp118_ = _tmp117_;
+++					_tmp119_ = vala_semantic_analyzer_symbol_lookup_inherited ((ValaSymbol*) _tmp115_, _tmp118_);
+++					_tmp120_ = G_TYPE_CHECK_INSTANCE_TYPE (_tmp119_, VALA_TYPE_SIGNAL) ? ((ValaSignal*) _tmp119_) : NULL;
+++					if (_tmp120_ == NULL) {
+++						_vala_code_node_unref0 (_tmp119_);
++ 					}
++-					_tmp111_ = _tmp110_;
++-					_g_free0 (_tmp108_);
++-					sig = _tmp111_;
++-					_tmp112_ = sig;
++-					if (_tmp112_ != NULL) {
++-						ValaHashMap* _tmp113_;
++-						const gchar* _tmp114_;
++-						ValaSignal* _tmp115_;
++-						_tmp113_ = self->priv->current_handler_to_signal_map;
++-						_tmp114_ = handler_name;
++-						_tmp115_ = sig;
++-						vala_map_set ((ValaMap*) _tmp113_, _tmp114_, _tmp115_);
+++					_tmp121_ = _tmp120_;
+++					_g_free0 (_tmp118_);
+++					sig = _tmp121_;
+++					_tmp122_ = sig;
+++					if (_tmp122_ != NULL) {
+++						ValaHashMap* _tmp123_;
+++						const gchar* _tmp124_;
+++						ValaSignal* _tmp125_;
+++						_tmp123_ = self->priv->current_handler_to_signal_map;
+++						_tmp124_ = handler_name;
+++						_tmp125_ = sig;
+++						vala_map_set ((ValaMap*) _tmp123_, _tmp124_, _tmp125_);
++ 					} else {
++-						ValaSourceReference* _tmp116_;
++-						ValaSourceReference* _tmp117_;
++-						ValaClass* _tmp118_;
++-						gchar* _tmp119_;
++-						gchar* _tmp120_;
++-						const gchar* _tmp121_;
++-						const gchar* _tmp122_;
++-						ValaMarkupReader* _tmp123_;
++-						_tmp116_ = vala_code_node_get_source_reference (node);
++-						_tmp117_ = _tmp116_;
++-						_tmp118_ = self->priv->current_object;
++-						_tmp119_ = vala_symbol_get_full_name ((ValaSymbol*) _tmp118_);
++-						_tmp120_ = _tmp119_;
++-						_tmp121_ = signal_name;
++-						_tmp122_ = ui_file;
++-						vala_report_error (_tmp117_, "Unknown signal `%s::%s' in ui file `%s'", _tmp120_, _tmp121_, _tmp122_);
++-						_g_free0 (_tmp120_);
++-						_tmp123_ = reader;
++-						current_token = vala_markup_reader_read_token (_tmp123_, NULL, NULL);
+++						ValaSourceReference* _tmp126_;
+++						ValaSourceReference* _tmp127_;
+++						ValaClass* _tmp128_;
+++						gchar* _tmp129_;
+++						gchar* _tmp130_;
+++						const gchar* _tmp131_;
+++						const gchar* _tmp132_;
+++						ValaMarkupReader* _tmp133_;
+++						_tmp126_ = vala_code_node_get_source_reference (node);
+++						_tmp127_ = _tmp126_;
+++						_tmp128_ = self->priv->current_object;
+++						_tmp129_ = vala_symbol_get_full_name ((ValaSymbol*) _tmp128_);
+++						_tmp130_ = _tmp129_;
+++						_tmp131_ = signal_name;
+++						_tmp132_ = ui_file;
+++						vala_report_error (_tmp127_, "Unknown signal `%s::%s' in ui file `%s'", _tmp130_, _tmp131_, _tmp132_);
+++						_g_free0 (_tmp130_);
+++						_tmp133_ = reader;
+++						current_token = vala_markup_reader_read_token (_tmp133_, NULL, NULL);
++ 						_vala_code_node_unref0 (sig);
++ 						_g_free0 (handler_name);
++ 						_g_free0 (signal_name);
++@@ -1391,112 +1421,112 @@
++ 					_g_free0 (handler_name);
++ 					_g_free0 (signal_name);
++ 				} else {
++-					gboolean _tmp124_ = FALSE;
++-					gboolean _tmp125_ = FALSE;
++-					ValaClass* _tmp126_;
++-					_tmp126_ = self->priv->current_object;
++-					if (_tmp126_ != NULL) {
++-						_tmp125_ = current_token == VALA_MARKUP_TOKEN_TYPE_START_ELEMENT;
+++					gboolean _tmp134_ = FALSE;
+++					gboolean _tmp135_ = FALSE;
+++					ValaClass* _tmp136_;
+++					_tmp136_ = self->priv->current_object;
+++					if (_tmp136_ != NULL) {
+++						_tmp135_ = current_token == VALA_MARKUP_TOKEN_TYPE_START_ELEMENT;
++ 					} else {
++-						_tmp125_ = FALSE;
+++						_tmp135_ = FALSE;
++ 					}
++-					if (_tmp125_) {
++-						gboolean _tmp127_ = FALSE;
++-						const gchar* _tmp128_;
++-						_tmp128_ = current_name;
++-						if (g_strcmp0 (_tmp128_, "property") == 0) {
++-							_tmp127_ = TRUE;
+++					if (_tmp135_) {
+++						gboolean _tmp137_ = FALSE;
+++						const gchar* _tmp138_;
+++						_tmp138_ = current_name;
+++						if (g_strcmp0 (_tmp138_, "property") == 0) {
+++							_tmp137_ = TRUE;
++ 						} else {
++-							const gchar* _tmp129_;
++-							_tmp129_ = current_name;
++-							_tmp127_ = g_strcmp0 (_tmp129_, "binding") == 0;
+++							const gchar* _tmp139_;
+++							_tmp139_ = current_name;
+++							_tmp137_ = g_strcmp0 (_tmp139_, "binding") == 0;
++ 						}
++-						_tmp124_ = _tmp127_;
+++						_tmp134_ = _tmp137_;
++ 					} else {
++-						_tmp124_ = FALSE;
+++						_tmp134_ = FALSE;
++ 					}
++-					if (_tmp124_) {
+++					if (_tmp134_) {
++ 						gchar* property_name = NULL;
++-						ValaMarkupReader* _tmp130_;
++-						gchar* _tmp131_;
++-						const gchar* _tmp132_;
++-						const gchar* _tmp138_;
++-						gchar* _tmp139_;
+++						ValaMarkupReader* _tmp140_;
+++						gchar* _tmp141_;
+++						const gchar* _tmp142_;
+++						const gchar* _tmp148_;
+++						gchar* _tmp149_;
++ 						ValaProperty* property = NULL;
++-						ValaClass* _tmp140_;
++-						const gchar* _tmp141_;
++-						ValaSymbol* _tmp142_;
++-						ValaProperty* _tmp143_;
++-						ValaProperty* _tmp144_;
++-						_tmp130_ = reader;
++-						_tmp131_ = vala_markup_reader_get_attribute (_tmp130_, "name");
++-						property_name = _tmp131_;
++-						_tmp132_ = property_name;
++-						if (_tmp132_ == NULL) {
++-							ValaSourceReference* _tmp133_;
++-							ValaSourceReference* _tmp134_;
++-							const gchar* _tmp135_;
++-							const gchar* _tmp136_;
++-							ValaMarkupReader* _tmp137_;
++-							_tmp133_ = vala_code_node_get_source_reference (node);
++-							_tmp134_ = _tmp133_;
++-							_tmp135_ = current_name;
++-							_tmp136_ = ui_file;
++-							vala_report_error (_tmp134_, "Invalid %s without name in ui file `%s'", _tmp135_, _tmp136_);
++-							_tmp137_ = reader;
++-							current_token = vala_markup_reader_read_token (_tmp137_, NULL, NULL);
+++						ValaClass* _tmp150_;
+++						const gchar* _tmp151_;
+++						ValaSymbol* _tmp152_;
+++						ValaProperty* _tmp153_;
+++						ValaProperty* _tmp154_;
+++						_tmp140_ = reader;
+++						_tmp141_ = vala_markup_reader_get_attribute (_tmp140_, "name");
+++						property_name = _tmp141_;
+++						_tmp142_ = property_name;
+++						if (_tmp142_ == NULL) {
+++							ValaSourceReference* _tmp143_;
+++							ValaSourceReference* _tmp144_;
+++							const gchar* _tmp145_;
+++							const gchar* _tmp146_;
+++							ValaMarkupReader* _tmp147_;
+++							_tmp143_ = vala_code_node_get_source_reference (node);
+++							_tmp144_ = _tmp143_;
+++							_tmp145_ = current_name;
+++							_tmp146_ = ui_file;
+++							vala_report_error (_tmp144_, "Invalid %s without name in ui file `%s'", _tmp145_, _tmp146_);
+++							_tmp147_ = reader;
+++							current_token = vala_markup_reader_read_token (_tmp147_, NULL, NULL);
++ 							_g_free0 (property_name);
++ 							continue;
++ 						}
++-						_tmp138_ = property_name;
++-						_tmp139_ = string_replace (_tmp138_, "-", "_");
+++						_tmp148_ = property_name;
+++						_tmp149_ = string_replace (_tmp148_, "-", "_");
++ 						_g_free0 (property_name);
++-						property_name = _tmp139_;
++-						_tmp140_ = self->priv->current_object;
++-						_tmp141_ = property_name;
++-						_tmp142_ = vala_semantic_analyzer_symbol_lookup_inherited ((ValaSymbol*) _tmp140_, _tmp141_);
++-						_tmp143_ = G_TYPE_CHECK_INSTANCE_TYPE (_tmp142_, VALA_TYPE_PROPERTY) ? ((ValaProperty*) _tmp142_) : NULL;
++-						if (_tmp143_ == NULL) {
++-							_vala_code_node_unref0 (_tmp142_);
+++						property_name = _tmp149_;
+++						_tmp150_ = self->priv->current_object;
+++						_tmp151_ = property_name;
+++						_tmp152_ = vala_semantic_analyzer_symbol_lookup_inherited ((ValaSymbol*) _tmp150_, _tmp151_);
+++						_tmp153_ = G_TYPE_CHECK_INSTANCE_TYPE (_tmp152_, VALA_TYPE_PROPERTY) ? ((ValaProperty*) _tmp152_) : NULL;
+++						if (_tmp153_ == NULL) {
+++							_vala_code_node_unref0 (_tmp152_);
++ 						}
++-						property = _tmp143_;
++-						_tmp144_ = property;
++-						if (_tmp144_ != NULL) {
++-							ValaProperty* _tmp145_;
++-							_tmp145_ = property;
++-							vala_gtk_module_push_property (self, _tmp145_);
+++						property = _tmp153_;
+++						_tmp154_ = property;
+++						if (_tmp154_ != NULL) {
+++							ValaProperty* _tmp155_;
+++							_tmp155_ = property;
+++							vala_gtk_module_push_property (self, _tmp155_);
++ 						} else {
++-							const gchar* _tmp146_;
++-							ValaGtkModuleInvalidProperty* _tmp147_;
++-							ValaGtkModuleInvalidProperty* _tmp148_;
++-							const gchar* _tmp149_;
++-							ValaMarkupReader* _tmp157_;
++-							_tmp146_ = property_name;
++-							_tmp147_ = vala_gtk_module_invalid_property_new (_tmp146_);
++-							_tmp148_ = _tmp147_;
++-							vala_gtk_module_push_property (self, (ValaProperty*) _tmp148_);
++-							_vala_code_node_unref0 (_tmp148_);
++-							_tmp149_ = current_name;
++-							if (g_strcmp0 (_tmp149_, "binding") == 0) {
++-								ValaSourceReference* _tmp150_;
++-								ValaSourceReference* _tmp151_;
++-								ValaClass* _tmp152_;
++-								gchar* _tmp153_;
++-								gchar* _tmp154_;
++-								const gchar* _tmp155_;
++-								const gchar* _tmp156_;
++-								_tmp150_ = vala_code_node_get_source_reference (node);
++-								_tmp151_ = _tmp150_;
++-								_tmp152_ = self->priv->current_object;
++-								_tmp153_ = vala_symbol_get_full_name ((ValaSymbol*) _tmp152_);
++-								_tmp154_ = _tmp153_;
++-								_tmp155_ = property_name;
++-								_tmp156_ = ui_file;
++-								vala_report_error (_tmp151_, "Unknown property `%s:%s' for binding in ui file `%s'", _tmp154_, _tmp155_, _tmp156_);
++-								_g_free0 (_tmp154_);
+++							const gchar* _tmp156_;
+++							ValaGtkModuleInvalidProperty* _tmp157_;
+++							ValaGtkModuleInvalidProperty* _tmp158_;
+++							const gchar* _tmp159_;
+++							ValaMarkupReader* _tmp167_;
+++							_tmp156_ = property_name;
+++							_tmp157_ = vala_gtk_module_invalid_property_new (_tmp156_);
+++							_tmp158_ = _tmp157_;
+++							vala_gtk_module_push_property (self, (ValaProperty*) _tmp158_);
+++							_vala_code_node_unref0 (_tmp158_);
+++							_tmp159_ = current_name;
+++							if (g_strcmp0 (_tmp159_, "binding") == 0) {
+++								ValaSourceReference* _tmp160_;
+++								ValaSourceReference* _tmp161_;
+++								ValaClass* _tmp162_;
+++								gchar* _tmp163_;
+++								gchar* _tmp164_;
+++								const gchar* _tmp165_;
+++								const gchar* _tmp166_;
+++								_tmp160_ = vala_code_node_get_source_reference (node);
+++								_tmp161_ = _tmp160_;
+++								_tmp162_ = self->priv->current_object;
+++								_tmp163_ = vala_symbol_get_full_name ((ValaSymbol*) _tmp162_);
+++								_tmp164_ = _tmp163_;
+++								_tmp165_ = property_name;
+++								_tmp166_ = ui_file;
+++								vala_report_error (_tmp161_, "Unknown property `%s:%s' for binding in ui file `%s'", _tmp164_, _tmp165_, _tmp166_);
+++								_g_free0 (_tmp164_);
++ 							}
++-							_tmp157_ = reader;
++-							current_token = vala_markup_reader_read_token (_tmp157_, NULL, NULL);
+++							_tmp167_ = reader;
+++							current_token = vala_markup_reader_read_token (_tmp167_, NULL, NULL);
++ 							_vala_code_node_unref0 (property);
++ 							_g_free0 (property_name);
++ 							continue;
++@@ -1504,123 +1534,123 @@
++ 						_vala_code_node_unref0 (property);
++ 						_g_free0 (property_name);
++ 					} else {
++-						gboolean _tmp158_ = FALSE;
+++						gboolean _tmp168_ = FALSE;
++ 						if (current_token == VALA_MARKUP_TOKEN_TYPE_END_ELEMENT) {
++-							gboolean _tmp159_ = FALSE;
++-							const gchar* _tmp160_;
++-							_tmp160_ = current_name;
++-							if (g_strcmp0 (_tmp160_, "property") == 0) {
++-								_tmp159_ = TRUE;
+++							gboolean _tmp169_ = FALSE;
+++							const gchar* _tmp170_;
+++							_tmp170_ = current_name;
+++							if (g_strcmp0 (_tmp170_, "property") == 0) {
+++								_tmp169_ = TRUE;
++ 							} else {
++-								const gchar* _tmp161_;
++-								_tmp161_ = current_name;
++-								_tmp159_ = g_strcmp0 (_tmp161_, "binding") == 0;
+++								const gchar* _tmp171_;
+++								_tmp171_ = current_name;
+++								_tmp169_ = g_strcmp0 (_tmp171_, "binding") == 0;
++ 							}
++-							_tmp158_ = _tmp159_;
+++							_tmp168_ = _tmp169_;
++ 						} else {
++-							_tmp158_ = FALSE;
+++							_tmp168_ = FALSE;
++ 						}
++-						if (_tmp158_) {
+++						if (_tmp168_) {
++ 							vala_gtk_module_pop_property (self);
++ 						} else {
++-							gboolean _tmp162_ = FALSE;
++-							gboolean _tmp163_ = FALSE;
++-							ValaClass* _tmp164_;
++-							_tmp164_ = self->priv->current_object;
++-							if (_tmp164_ != NULL) {
++-								_tmp163_ = current_token == VALA_MARKUP_TOKEN_TYPE_START_ELEMENT;
+++							gboolean _tmp172_ = FALSE;
+++							gboolean _tmp173_ = FALSE;
+++							ValaClass* _tmp174_;
+++							_tmp174_ = self->priv->current_object;
+++							if (_tmp174_ != NULL) {
+++								_tmp173_ = current_token == VALA_MARKUP_TOKEN_TYPE_START_ELEMENT;
++ 							} else {
++-								_tmp163_ = FALSE;
+++								_tmp173_ = FALSE;
++ 							}
++-							if (_tmp163_) {
++-								const gchar* _tmp165_;
++-								_tmp165_ = current_name;
++-								_tmp162_ = g_strcmp0 (_tmp165_, "closure") == 0;
+++							if (_tmp173_) {
+++								const gchar* _tmp175_;
+++								_tmp175_ = current_name;
+++								_tmp172_ = g_strcmp0 (_tmp175_, "closure") == 0;
++ 							} else {
++-								_tmp162_ = FALSE;
+++								_tmp172_ = FALSE;
++ 							}
++-							if (_tmp162_) {
+++							if (_tmp172_) {
++ 								gchar* handler_name = NULL;
++-								ValaMarkupReader* _tmp166_;
++-								gchar* _tmp167_;
++-								ValaProperty* _tmp168_;
++-								_tmp166_ = reader;
++-								_tmp167_ = vala_markup_reader_get_attribute (_tmp166_, "function");
++-								handler_name = _tmp167_;
++-								_tmp168_ = self->priv->current_property;
++-								if (_tmp168_ != NULL) {
++-									const gchar* _tmp169_;
++-									ValaProperty* _tmp175_;
++-									ValaHashMap* _tmp185_;
++-									const gchar* _tmp186_;
++-									ValaProperty* _tmp187_;
++-									const gchar* _tmp188_;
++-									gchar* _tmp189_;
++-									_tmp169_ = handler_name;
++-									if (_tmp169_ == NULL) {
++-										ValaSourceReference* _tmp170_;
++-										ValaSourceReference* _tmp171_;
++-										const gchar* _tmp172_;
++-										const gchar* _tmp173_;
++-										ValaMarkupReader* _tmp174_;
++-										_tmp170_ = vala_code_node_get_source_reference (node);
++-										_tmp171_ = _tmp170_;
++-										_tmp172_ = current_name;
++-										_tmp173_ = ui_file;
++-										vala_report_error (_tmp171_, "Invalid %s without function in ui file `%s'", _tmp172_, _tmp173_);
++-										_tmp174_ = reader;
++-										current_token = vala_markup_reader_read_token (_tmp174_, NULL, NULL);
++-										_g_free0 (handler_name);
++-										continue;
++-									}
++-									_tmp175_ = self->priv->current_property;
++-									if (VALA_GTK_MODULE_IS_INVALID_PROPERTY (_tmp175_)) {
++-										ValaSourceReference* _tmp176_;
++-										ValaSourceReference* _tmp177_;
++-										ValaClass* _tmp178_;
++-										gchar* _tmp179_;
++-										gchar* _tmp180_;
++-										ValaProperty* _tmp181_;
+++								ValaMarkupReader* _tmp176_;
+++								gchar* _tmp177_;
+++								ValaProperty* _tmp178_;
+++								_tmp176_ = reader;
+++								_tmp177_ = vala_markup_reader_get_attribute (_tmp176_, "function");
+++								handler_name = _tmp177_;
+++								_tmp178_ = self->priv->current_property;
+++								if (_tmp178_ != NULL) {
+++									const gchar* _tmp179_;
+++									ValaProperty* _tmp185_;
+++									ValaHashMap* _tmp195_;
+++									const gchar* _tmp196_;
+++									ValaProperty* _tmp197_;
+++									const gchar* _tmp198_;
+++									gchar* _tmp199_;
+++									_tmp179_ = handler_name;
+++									if (_tmp179_ == NULL) {
+++										ValaSourceReference* _tmp180_;
+++										ValaSourceReference* _tmp181_;
++ 										const gchar* _tmp182_;
++ 										const gchar* _tmp183_;
++-										const gchar* _tmp184_;
++-										_tmp176_ = vala_code_node_get_source_reference (node);
++-										_tmp177_ = _tmp176_;
++-										_tmp178_ = self->priv->current_object;
++-										_tmp179_ = vala_symbol_get_full_name ((ValaSymbol*) _tmp178_);
++-										_tmp180_ = _tmp179_;
++-										_tmp181_ = self->priv->current_property;
++-										_tmp182_ = vala_symbol_get_name ((ValaSymbol*) _tmp181_);
++-										_tmp183_ = _tmp182_;
++-										_tmp184_ = ui_file;
++-										vala_report_error (_tmp177_, "Unknown property `%s:%s' for binding in ui file `%s'", _tmp180_, _tmp183_, _tmp184_);
++-										_g_free0 (_tmp180_);
+++										ValaMarkupReader* _tmp184_;
+++										_tmp180_ = vala_code_node_get_source_reference (node);
+++										_tmp181_ = _tmp180_;
+++										_tmp182_ = current_name;
+++										_tmp183_ = ui_file;
+++										vala_report_error (_tmp181_, "Invalid %s without function in ui file `%s'", _tmp182_, _tmp183_);
+++										_tmp184_ = reader;
+++										current_token = vala_markup_reader_read_token (_tmp184_, NULL, NULL);
+++										_g_free0 (handler_name);
+++										continue;
++ 									}
++-									_tmp185_ = self->priv->current_handler_to_property_map;
++-									_tmp186_ = handler_name;
++-									_tmp187_ = self->priv->current_property;
++-									vala_map_set ((ValaMap*) _tmp185_, _tmp186_, _tmp187_);
++-									_tmp188_ = handler_name;
++-									_tmp189_ = g_strdup (_tmp188_);
++-									_g_free0 (current_handler);
++-									current_handler = _tmp189_;
++-								} else {
++-									const gchar* _tmp190_;
++-									_tmp190_ = current_handler;
++-									if (_tmp190_ != NULL) {
++-										ValaHashMap* _tmp191_;
+++									_tmp185_ = self->priv->current_property;
+++									if (VALA_GTK_MODULE_IS_INVALID_PROPERTY (_tmp185_)) {
+++										ValaSourceReference* _tmp186_;
+++										ValaSourceReference* _tmp187_;
+++										ValaClass* _tmp188_;
+++										gchar* _tmp189_;
+++										gchar* _tmp190_;
+++										ValaProperty* _tmp191_;
++ 										const gchar* _tmp192_;
++ 										const gchar* _tmp193_;
++ 										const gchar* _tmp194_;
++-										gchar* _tmp195_;
++-										_tmp191_ = self->priv->handler_map;
++-										_tmp192_ = handler_name;
++-										_tmp193_ = current_handler;
++-										vala_map_set ((ValaMap*) _tmp191_, _tmp192_, _tmp193_);
++-										_tmp194_ = handler_name;
++-										_tmp195_ = g_strdup (_tmp194_);
+++										_tmp186_ = vala_code_node_get_source_reference (node);
+++										_tmp187_ = _tmp186_;
+++										_tmp188_ = self->priv->current_object;
+++										_tmp189_ = vala_symbol_get_full_name ((ValaSymbol*) _tmp188_);
+++										_tmp190_ = _tmp189_;
+++										_tmp191_ = self->priv->current_property;
+++										_tmp192_ = vala_symbol_get_name ((ValaSymbol*) _tmp191_);
+++										_tmp193_ = _tmp192_;
+++										_tmp194_ = ui_file;
+++										vala_report_error (_tmp187_, "Unknown property `%s:%s' for binding in ui file `%s'", _tmp190_, _tmp193_, _tmp194_);
+++										_g_free0 (_tmp190_);
+++									}
+++									_tmp195_ = self->priv->current_handler_to_property_map;
+++									_tmp196_ = handler_name;
+++									_tmp197_ = self->priv->current_property;
+++									vala_map_set ((ValaMap*) _tmp195_, _tmp196_, _tmp197_);
+++									_tmp198_ = handler_name;
+++									_tmp199_ = g_strdup (_tmp198_);
+++									_g_free0 (current_handler);
+++									current_handler = _tmp199_;
+++								} else {
+++									const gchar* _tmp200_;
+++									_tmp200_ = current_handler;
+++									if (_tmp200_ != NULL) {
+++										ValaHashMap* _tmp201_;
+++										const gchar* _tmp202_;
+++										const gchar* _tmp203_;
+++										const gchar* _tmp204_;
+++										gchar* _tmp205_;
+++										_tmp201_ = self->priv->handler_map;
+++										_tmp202_ = handler_name;
+++										_tmp203_ = current_handler;
+++										vala_map_set ((ValaMap*) _tmp201_, _tmp202_, _tmp203_);
+++										_tmp204_ = handler_name;
+++										_tmp205_ = g_strdup (_tmp204_);
++ 										_g_free0 (current_handler);
++-										current_handler = _tmp195_;
+++										current_handler = _tmp205_;
++ 									}
++ 								}
++ 								_g_free0 (handler_name);
++@@ -1630,15 +1660,15 @@
++ 				}
++ 			}
++ 		}
++-		_tmp196_ = reader;
++-		current_token = vala_markup_reader_read_token (_tmp196_, NULL, NULL);
+++		_tmp206_ = reader;
+++		current_token = vala_markup_reader_read_token (_tmp206_, NULL, NULL);
++ 	}
++ 	if (!template_tag_found) {
++-		ValaSourceReference* _tmp197_;
++-		ValaSourceReference* _tmp198_;
++-		_tmp197_ = vala_code_node_get_source_reference (node);
++-		_tmp198_ = _tmp197_;
++-		vala_report_error (_tmp198_, "ui resource `%s' does not describe a valid composite template", ui_resource);
+++		ValaSourceReference* _tmp207_;
+++		ValaSourceReference* _tmp208_;
+++		_tmp207_ = vala_code_node_get_source_reference (node);
+++		_tmp208_ = _tmp207_;
+++		vala_report_error (_tmp208_, "ui resource `%s' does not describe a valid composite template", ui_resource);
++ 	}
++ 	_g_free0 (current_handler);
++ 	_vala_markup_reader_unref0 (reader);
++@@ -1712,23 +1742,33 @@
++ 	const gchar* _tmp4_;
++ 	const gchar* _tmp7_;
++ 	ValaCCodeFunctionCall* call = NULL;
++-	ValaCCodeIdentifier* _tmp8_;
++-	ValaCCodeIdentifier* _tmp9_;
++-	ValaCCodeFunctionCall* _tmp10_;
++-	ValaCCodeFunctionCall* _tmp11_;
++-	ValaCCodeFunctionCall* _tmp12_;
+++	ValaClass* _tmp8_;
+++	gchar* _tmp9_;
+++	gchar* _tmp10_;
+++	gchar* _tmp11_;
+++	gchar* _tmp12_;
++ 	ValaCCodeIdentifier* _tmp13_;
++ 	ValaCCodeIdentifier* _tmp14_;
++ 	ValaCCodeFunctionCall* _tmp15_;
++-	const gchar* _tmp16_;
++-	gchar* _tmp17_;
++-	gchar* _tmp18_;
++-	ValaCCodeConstant* _tmp19_;
++-	ValaCCodeConstant* _tmp20_;
++-	ValaCCodeFunction* _tmp21_;
++-	ValaCCodeFunction* _tmp22_;
++-	ValaCCodeFunctionCall* _tmp23_;
++-	ValaList* _tmp24_;
+++	ValaCCodeFunctionCall* _tmp16_;
+++	ValaCCodeFunctionCall* _tmp17_;
+++	ValaClass* _tmp18_;
+++	gchar* _tmp19_;
+++	gchar* _tmp20_;
+++	gchar* _tmp21_;
+++	gchar* _tmp22_;
+++	ValaCCodeIdentifier* _tmp23_;
+++	ValaCCodeIdentifier* _tmp24_;
+++	ValaCCodeFunctionCall* _tmp25_;
+++	const gchar* _tmp26_;
+++	gchar* _tmp27_;
+++	gchar* _tmp28_;
+++	ValaCCodeConstant* _tmp29_;
+++	ValaCCodeConstant* _tmp30_;
+++	ValaCCodeFunction* _tmp31_;
+++	ValaCCodeFunction* _tmp32_;
+++	ValaCCodeFunctionCall* _tmp33_;
+++	ValaList* _tmp34_;
++ 	self = (ValaGtkModule*) base;
++ 	g_return_if_fail (cl != NULL);
++ 	VALA_GTYPE_MODULE_CLASS (vala_gtk_module_parent_class)->generate_class_init ((ValaGTypeModule*) G_TYPE_CHECK_INSTANCE_CAST (self, VALA_TYPE_GSIGNAL_MODULE, ValaGSignalModule), cl);
++@@ -1757,32 +1797,46 @@
++ 	}
++ 	_tmp7_ = ui;
++ 	vala_gtk_module_process_current_ui_resource (self, _tmp7_, (ValaCodeNode*) cl);
++-	_tmp8_ = vala_ccode_identifier_new ("gtk_widget_class_set_template_from_resource");
++-	_tmp9_ = _tmp8_;
++-	_tmp10_ = vala_ccode_function_call_new ((ValaCCodeExpression*) _tmp9_);
++-	_tmp11_ = _tmp10_;
++-	_vala_ccode_node_unref0 (_tmp9_);
++-	call = _tmp11_;
++-	_tmp12_ = call;
++-	_tmp13_ = vala_ccode_identifier_new ("GTK_WIDGET_CLASS (klass)");
+++	_tmp8_ = ((ValaCCodeBaseModule*) self)->gtk_widget_type;
+++	_tmp9_ = vala_get_ccode_lower_case_prefix ((ValaSymbol*) _tmp8_);
+++	_tmp10_ = _tmp9_;
+++	_tmp11_ = g_strconcat (_tmp10_, "class_set_template_from_resource", NULL);
+++	_tmp12_ = _tmp11_;
+++	_tmp13_ = vala_ccode_identifier_new (_tmp12_);
++ 	_tmp14_ = _tmp13_;
++-	vala_ccode_function_call_add_argument (_tmp12_, (ValaCCodeExpression*) _tmp14_);
+++	_tmp15_ = vala_ccode_function_call_new ((ValaCCodeExpression*) _tmp14_);
+++	_tmp16_ = _tmp15_;
++ 	_vala_ccode_node_unref0 (_tmp14_);
++-	_tmp15_ = call;
++-	_tmp16_ = ui;
++-	_tmp17_ = g_strdup_printf ("\"%s\"", _tmp16_);
++-	_tmp18_ = _tmp17_;
++-	_tmp19_ = vala_ccode_constant_new (_tmp18_);
+++	_g_free0 (_tmp12_);
+++	_g_free0 (_tmp10_);
+++	call = _tmp16_;
+++	_tmp17_ = call;
+++	_tmp18_ = ((ValaCCodeBaseModule*) self)->gtk_widget_type;
+++	_tmp19_ = vala_get_ccode_class_type_function (_tmp18_);
++ 	_tmp20_ = _tmp19_;
++-	vala_ccode_function_call_add_argument (_tmp15_, (ValaCCodeExpression*) _tmp20_);
++-	_vala_ccode_node_unref0 (_tmp20_);
++-	_g_free0 (_tmp18_);
++-	_tmp21_ = vala_ccode_base_module_get_ccode ((ValaCCodeBaseModule*) self);
+++	_tmp21_ = g_strconcat (_tmp20_, " (klass)", NULL);
++ 	_tmp22_ = _tmp21_;
++-	_tmp23_ = call;
++-	vala_ccode_function_add_expression (_tmp22_, (ValaCCodeExpression*) _tmp23_);
++-	_tmp24_ = self->priv->current_required_app_classes;
++-	vala_collection_clear ((ValaCollection*) _tmp24_);
+++	_tmp23_ = vala_ccode_identifier_new (_tmp22_);
+++	_tmp24_ = _tmp23_;
+++	vala_ccode_function_call_add_argument (_tmp17_, (ValaCCodeExpression*) _tmp24_);
+++	_vala_ccode_node_unref0 (_tmp24_);
+++	_g_free0 (_tmp22_);
+++	_g_free0 (_tmp20_);
+++	_tmp25_ = call;
+++	_tmp26_ = ui;
+++	_tmp27_ = g_strdup_printf ("\"%s\"", _tmp26_);
+++	_tmp28_ = _tmp27_;
+++	_tmp29_ = vala_ccode_constant_new (_tmp28_);
+++	_tmp30_ = _tmp29_;
+++	vala_ccode_function_call_add_argument (_tmp25_, (ValaCCodeExpression*) _tmp30_);
+++	_vala_ccode_node_unref0 (_tmp30_);
+++	_g_free0 (_tmp28_);
+++	_tmp31_ = vala_ccode_base_module_get_ccode ((ValaCCodeBaseModule*) self);
+++	_tmp32_ = _tmp31_;
+++	_tmp33_ = call;
+++	vala_ccode_function_add_expression (_tmp32_, (ValaCCodeExpression*) _tmp33_);
+++	_tmp34_ = self->priv->current_required_app_classes;
+++	vala_collection_clear ((ValaCollection*) _tmp34_);
++ 	_vala_ccode_node_unref0 (call);
++ 	_g_free0 (ui);
++ }
++@@ -1855,32 +1909,42 @@
++ 	gboolean internal_child = FALSE;
++ 	ValaCCodeExpression* offset = NULL;
++ 	ValaCCodeFunctionCall* call = NULL;
++-	ValaCCodeIdentifier* _tmp84_;
++-	ValaCCodeIdentifier* _tmp85_;
++-	ValaCCodeFunctionCall* _tmp86_;
++-	ValaCCodeFunctionCall* _tmp87_;
++-	ValaCCodeFunctionCall* _tmp88_;
+++	ValaClass* _tmp84_;
+++	gchar* _tmp85_;
+++	gchar* _tmp86_;
+++	gchar* _tmp87_;
+++	gchar* _tmp88_;
++ 	ValaCCodeIdentifier* _tmp89_;
++ 	ValaCCodeIdentifier* _tmp90_;
++ 	ValaCCodeFunctionCall* _tmp91_;
++-	const gchar* _tmp92_;
++-	gchar* _tmp93_;
++-	gchar* _tmp94_;
++-	ValaCCodeConstant* _tmp95_;
++-	ValaCCodeConstant* _tmp96_;
++-	const gchar* _tmp97_ = NULL;
++-	ValaCCodeFunctionCall* _tmp98_;
++-	ValaCCodeConstant* _tmp99_;
++-	ValaCCodeConstant* _tmp100_;
+++	ValaCCodeFunctionCall* _tmp92_;
+++	ValaCCodeFunctionCall* _tmp93_;
+++	ValaClass* _tmp94_;
+++	gchar* _tmp95_;
+++	gchar* _tmp96_;
+++	gchar* _tmp97_;
+++	gchar* _tmp98_;
+++	ValaCCodeIdentifier* _tmp99_;
+++	ValaCCodeIdentifier* _tmp100_;
++ 	ValaCCodeFunctionCall* _tmp101_;
++-	ValaCCodeExpression* _tmp102_;
++-	ValaCCodeFunction* _tmp103_;
++-	ValaCCodeFunction* _tmp104_;
++-	ValaCCodeFunctionCall* _tmp105_;
++-	gboolean _tmp106_ = FALSE;
++-	ValaClass* _tmp107_;
++-	gboolean _tmp108_;
++-	gboolean _tmp109_;
+++	const gchar* _tmp102_;
+++	gchar* _tmp103_;
+++	gchar* _tmp104_;
+++	ValaCCodeConstant* _tmp105_;
+++	ValaCCodeConstant* _tmp106_;
+++	const gchar* _tmp107_ = NULL;
+++	ValaCCodeFunctionCall* _tmp108_;
+++	ValaCCodeConstant* _tmp109_;
+++	ValaCCodeConstant* _tmp110_;
+++	ValaCCodeFunctionCall* _tmp111_;
+++	ValaCCodeExpression* _tmp112_;
+++	ValaCCodeFunction* _tmp113_;
+++	ValaCCodeFunction* _tmp114_;
+++	ValaCCodeFunctionCall* _tmp115_;
+++	gboolean _tmp116_ = FALSE;
+++	ValaClass* _tmp117_;
+++	gboolean _tmp118_;
+++	gboolean _tmp119_;
++ 	self = (ValaGtkModule*) base;
++ 	g_return_if_fail (f != NULL);
++ 	VALA_CODE_VISITOR_CLASS (vala_gtk_module_parent_class)->visit_field ((ValaCodeVisitor*) G_TYPE_CHECK_INSTANCE_CAST (self, VALA_TYPE_GSIGNAL_MODULE, ValaGSignalModule), f);
++@@ -2107,64 +2171,78 @@
++ 		offset = _tmp83_;
++ 		_vala_ccode_node_unref0 (offset_call);
++ 	}
++-	_tmp84_ = vala_ccode_identifier_new ("gtk_widget_class_bind_template_child_full");
++-	_tmp85_ = _tmp84_;
++-	_tmp86_ = vala_ccode_function_call_new ((ValaCCodeExpression*) _tmp85_);
++-	_tmp87_ = _tmp86_;
++-	_vala_ccode_node_unref0 (_tmp85_);
++-	call = _tmp87_;
++-	_tmp88_ = call;
++-	_tmp89_ = vala_ccode_identifier_new ("GTK_WIDGET_CLASS (klass)");
+++	_tmp84_ = ((ValaCCodeBaseModule*) self)->gtk_widget_type;
+++	_tmp85_ = vala_get_ccode_lower_case_prefix ((ValaSymbol*) _tmp84_);
+++	_tmp86_ = _tmp85_;
+++	_tmp87_ = g_strconcat (_tmp86_, "class_bind_template_child_full", NULL);
+++	_tmp88_ = _tmp87_;
+++	_tmp89_ = vala_ccode_identifier_new (_tmp88_);
++ 	_tmp90_ = _tmp89_;
++-	vala_ccode_function_call_add_argument (_tmp88_, (ValaCCodeExpression*) _tmp90_);
+++	_tmp91_ = vala_ccode_function_call_new ((ValaCCodeExpression*) _tmp90_);
+++	_tmp92_ = _tmp91_;
++ 	_vala_ccode_node_unref0 (_tmp90_);
++-	_tmp91_ = call;
++-	_tmp92_ = gtk_name;
++-	_tmp93_ = g_strdup_printf ("\"%s\"", _tmp92_);
++-	_tmp94_ = _tmp93_;
++-	_tmp95_ = vala_ccode_constant_new (_tmp94_);
+++	_g_free0 (_tmp88_);
+++	_g_free0 (_tmp86_);
+++	call = _tmp92_;
+++	_tmp93_ = call;
+++	_tmp94_ = ((ValaCCodeBaseModule*) self)->gtk_widget_type;
+++	_tmp95_ = vala_get_ccode_class_type_function (_tmp94_);
++ 	_tmp96_ = _tmp95_;
++-	vala_ccode_function_call_add_argument (_tmp91_, (ValaCCodeExpression*) _tmp96_);
++-	_vala_ccode_node_unref0 (_tmp96_);
++-	_g_free0 (_tmp94_);
++-	if (internal_child) {
++-		_tmp97_ = "TRUE";
++-	} else {
++-		_tmp97_ = "FALSE";
++-	}
++-	_tmp98_ = call;
++-	_tmp99_ = vala_ccode_constant_new (_tmp97_);
+++	_tmp97_ = g_strconcat (_tmp96_, " (klass)", NULL);
+++	_tmp98_ = _tmp97_;
+++	_tmp99_ = vala_ccode_identifier_new (_tmp98_);
++ 	_tmp100_ = _tmp99_;
++-	vala_ccode_function_call_add_argument (_tmp98_, (ValaCCodeExpression*) _tmp100_);
+++	vala_ccode_function_call_add_argument (_tmp93_, (ValaCCodeExpression*) _tmp100_);
++ 	_vala_ccode_node_unref0 (_tmp100_);
+++	_g_free0 (_tmp98_);
+++	_g_free0 (_tmp96_);
++ 	_tmp101_ = call;
++-	_tmp102_ = offset;
++-	vala_ccode_function_call_add_argument (_tmp101_, _tmp102_);
++-	_tmp103_ = vala_ccode_base_module_get_ccode ((ValaCCodeBaseModule*) self);
+++	_tmp102_ = gtk_name;
+++	_tmp103_ = g_strdup_printf ("\"%s\"", _tmp102_);
++ 	_tmp104_ = _tmp103_;
++-	_tmp105_ = call;
++-	vala_ccode_function_add_expression (_tmp104_, (ValaCCodeExpression*) _tmp105_);
+++	_tmp105_ = vala_ccode_constant_new (_tmp104_);
+++	_tmp106_ = _tmp105_;
+++	vala_ccode_function_call_add_argument (_tmp101_, (ValaCCodeExpression*) _tmp106_);
+++	_vala_ccode_node_unref0 (_tmp106_);
+++	_g_free0 (_tmp104_);
+++	if (internal_child) {
+++		_tmp107_ = "TRUE";
+++	} else {
+++		_tmp107_ = "FALSE";
+++	}
+++	_tmp108_ = call;
+++	_tmp109_ = vala_ccode_constant_new (_tmp107_);
+++	_tmp110_ = _tmp109_;
+++	vala_ccode_function_call_add_argument (_tmp108_, (ValaCCodeExpression*) _tmp110_);
+++	_vala_ccode_node_unref0 (_tmp110_);
+++	_tmp111_ = call;
+++	_tmp112_ = offset;
+++	vala_ccode_function_call_add_argument (_tmp111_, _tmp112_);
+++	_tmp113_ = vala_ccode_base_module_get_ccode ((ValaCCodeBaseModule*) self);
+++	_tmp114_ = _tmp113_;
+++	_tmp115_ = call;
+++	vala_ccode_function_add_expression (_tmp114_, (ValaCCodeExpression*) _tmp115_);
++ 	vala_ccode_base_module_pop_context ((ValaCCodeBaseModule*) self);
++-	_tmp107_ = field_class;
++-	_tmp108_ = vala_symbol_get_external ((ValaSymbol*) _tmp107_);
++-	_tmp109_ = _tmp108_;
++-	if (!_tmp109_) {
++-		ValaClass* _tmp110_;
++-		gboolean _tmp111_;
++-		gboolean _tmp112_;
++-		_tmp110_ = field_class;
++-		_tmp111_ = vala_symbol_get_external_package ((ValaSymbol*) _tmp110_);
++-		_tmp112_ = _tmp111_;
++-		_tmp106_ = !_tmp112_;
+++	_tmp117_ = field_class;
+++	_tmp118_ = vala_symbol_get_external ((ValaSymbol*) _tmp117_);
+++	_tmp119_ = _tmp118_;
+++	if (!_tmp119_) {
+++		ValaClass* _tmp120_;
+++		gboolean _tmp121_;
+++		gboolean _tmp122_;
+++		_tmp120_ = field_class;
+++		_tmp121_ = vala_symbol_get_external_package ((ValaSymbol*) _tmp120_);
+++		_tmp122_ = _tmp121_;
+++		_tmp116_ = !_tmp122_;
++ 	} else {
++-		_tmp106_ = FALSE;
+++		_tmp116_ = FALSE;
++ 	}
++-	if (_tmp106_) {
++-		ValaList* _tmp113_;
++-		ValaClass* _tmp114_;
++-		_tmp113_ = self->priv->current_required_app_classes;
++-		_tmp114_ = field_class;
++-		vala_collection_add ((ValaCollection*) _tmp113_, _tmp114_);
+++	if (_tmp116_) {
+++		ValaList* _tmp123_;
+++		ValaClass* _tmp124_;
+++		_tmp123_ = self->priv->current_required_app_classes;
+++		_tmp124_ = field_class;
+++		vala_collection_add ((ValaCollection*) _tmp123_, _tmp124_);
++ 	}
++ 	_vala_ccode_node_unref0 (call);
++ 	_vala_ccode_node_unref0 (offset);
++@@ -2206,8 +2284,8 @@
++ 	const gchar* _tmp24_;
++ 	ValaCCodeBaseModuleEmitContext* _tmp30_;
++ 	ValaSignal* _tmp31_;
++-	gboolean _tmp82_ = FALSE;
++-	ValaProperty* _tmp83_;
+++	gboolean _tmp92_ = FALSE;
+++	ValaProperty* _tmp93_;
++ 	self = (ValaGtkModule*) base;
++ 	g_return_if_fail (m != NULL);
++ 	VALA_CODE_VISITOR_CLASS (vala_gtk_module_parent_class)->visit_method ((ValaCodeVisitor*) G_TYPE_CHECK_INSTANCE_CAST (self, VALA_TYPE_GSIGNAL_MODULE, ValaGSignalModule), m);
++@@ -2358,28 +2436,38 @@
++ 			gchar* _tmp58_;
++ 			gchar* _tmp59_;
++ 			ValaCCodeFunctionCall* call = NULL;
++-			ValaCCodeIdentifier* _tmp60_;
++-			ValaCCodeIdentifier* _tmp61_;
++-			ValaCCodeFunctionCall* _tmp62_;
++-			ValaCCodeFunctionCall* _tmp63_;
++-			ValaCCodeFunctionCall* _tmp64_;
+++			ValaClass* _tmp60_;
+++			gchar* _tmp61_;
+++			gchar* _tmp62_;
+++			gchar* _tmp63_;
+++			gchar* _tmp64_;
++ 			ValaCCodeIdentifier* _tmp65_;
++ 			ValaCCodeIdentifier* _tmp66_;
++ 			ValaCCodeFunctionCall* _tmp67_;
++-			const gchar* _tmp68_;
++-			gchar* _tmp69_;
++-			gchar* _tmp70_;
++-			ValaCCodeConstant* _tmp71_;
++-			ValaCCodeConstant* _tmp72_;
++-			ValaCCodeFunctionCall* _tmp73_;
++-			const gchar* _tmp74_;
++-			gchar* _tmp75_;
++-			gchar* _tmp76_;
++-			ValaCCodeIdentifier* _tmp77_;
++-			ValaCCodeIdentifier* _tmp78_;
++-			ValaCCodeFunction* _tmp79_;
++-			ValaCCodeFunction* _tmp80_;
++-			ValaCCodeFunctionCall* _tmp81_;
+++			ValaCCodeFunctionCall* _tmp68_;
+++			ValaCCodeFunctionCall* _tmp69_;
+++			ValaClass* _tmp70_;
+++			gchar* _tmp71_;
+++			gchar* _tmp72_;
+++			gchar* _tmp73_;
+++			gchar* _tmp74_;
+++			ValaCCodeIdentifier* _tmp75_;
+++			ValaCCodeIdentifier* _tmp76_;
+++			ValaCCodeFunctionCall* _tmp77_;
+++			const gchar* _tmp78_;
+++			gchar* _tmp79_;
+++			gchar* _tmp80_;
+++			ValaCCodeConstant* _tmp81_;
+++			ValaCCodeConstant* _tmp82_;
+++			ValaCCodeFunctionCall* _tmp83_;
+++			const gchar* _tmp84_;
+++			gchar* _tmp85_;
+++			gchar* _tmp86_;
+++			ValaCCodeIdentifier* _tmp87_;
+++			ValaCCodeIdentifier* _tmp88_;
+++			ValaCCodeFunction* _tmp89_;
+++			ValaCCodeFunction* _tmp90_;
+++			ValaCCodeFunctionCall* _tmp91_;
++ 			_tmp55_ = signal_type;
++ 			_tmp56_ = vala_signal_type_get_handler_type (_tmp55_);
++ 			_tmp57_ = _tmp56_;
++@@ -2387,39 +2475,53 @@
++ 			_tmp59_ = _tmp58_;
++ 			_vala_code_node_unref0 (_tmp57_);
++ 			wrapper = _tmp59_;
++-			_tmp60_ = vala_ccode_identifier_new ("gtk_widget_class_bind_template_callback_full");
++-			_tmp61_ = _tmp60_;
++-			_tmp62_ = vala_ccode_function_call_new ((ValaCCodeExpression*) _tmp61_);
++-			_tmp63_ = _tmp62_;
++-			_vala_ccode_node_unref0 (_tmp61_);
++-			call = _tmp63_;
++-			_tmp64_ = call;
++-			_tmp65_ = vala_ccode_identifier_new ("GTK_WIDGET_CLASS (klass)");
+++			_tmp60_ = ((ValaCCodeBaseModule*) self)->gtk_widget_type;
+++			_tmp61_ = vala_get_ccode_lower_case_prefix ((ValaSymbol*) _tmp60_);
+++			_tmp62_ = _tmp61_;
+++			_tmp63_ = g_strconcat (_tmp62_, "class_bind_template_callback_full", NULL);
+++			_tmp64_ = _tmp63_;
+++			_tmp65_ = vala_ccode_identifier_new (_tmp64_);
++ 			_tmp66_ = _tmp65_;
++-			vala_ccode_function_call_add_argument (_tmp64_, (ValaCCodeExpression*) _tmp66_);
+++			_tmp67_ = vala_ccode_function_call_new ((ValaCCodeExpression*) _tmp66_);
+++			_tmp68_ = _tmp67_;
++ 			_vala_ccode_node_unref0 (_tmp66_);
++-			_tmp67_ = call;
++-			_tmp68_ = handler_name;
++-			_tmp69_ = g_strdup_printf ("\"%s\"", _tmp68_);
++-			_tmp70_ = _tmp69_;
++-			_tmp71_ = vala_ccode_constant_new (_tmp70_);
+++			_g_free0 (_tmp64_);
+++			_g_free0 (_tmp62_);
+++			call = _tmp68_;
+++			_tmp69_ = call;
+++			_tmp70_ = ((ValaCCodeBaseModule*) self)->gtk_widget_type;
+++			_tmp71_ = vala_get_ccode_class_type_function (_tmp70_);
++ 			_tmp72_ = _tmp71_;
++-			vala_ccode_function_call_add_argument (_tmp67_, (ValaCCodeExpression*) _tmp72_);
++-			_vala_ccode_node_unref0 (_tmp72_);
++-			_g_free0 (_tmp70_);
++-			_tmp73_ = call;
++-			_tmp74_ = wrapper;
++-			_tmp75_ = g_strdup_printf ("G_CALLBACK(%s)", _tmp74_);
+++			_tmp73_ = g_strconcat (_tmp72_, " (klass)", NULL);
+++			_tmp74_ = _tmp73_;
+++			_tmp75_ = vala_ccode_identifier_new (_tmp74_);
++ 			_tmp76_ = _tmp75_;
++-			_tmp77_ = vala_ccode_identifier_new (_tmp76_);
++-			_tmp78_ = _tmp77_;
++-			vala_ccode_function_call_add_argument (_tmp73_, (ValaCCodeExpression*) _tmp78_);
++-			_vala_ccode_node_unref0 (_tmp78_);
++-			_g_free0 (_tmp76_);
++-			_tmp79_ = vala_ccode_base_module_get_ccode ((ValaCCodeBaseModule*) self);
+++			vala_ccode_function_call_add_argument (_tmp69_, (ValaCCodeExpression*) _tmp76_);
+++			_vala_ccode_node_unref0 (_tmp76_);
+++			_g_free0 (_tmp74_);
+++			_g_free0 (_tmp72_);
+++			_tmp77_ = call;
+++			_tmp78_ = handler_name;
+++			_tmp79_ = g_strdup_printf ("\"%s\"", _tmp78_);
++ 			_tmp80_ = _tmp79_;
++-			_tmp81_ = call;
++-			vala_ccode_function_add_expression (_tmp80_, (ValaCCodeExpression*) _tmp81_);
+++			_tmp81_ = vala_ccode_constant_new (_tmp80_);
+++			_tmp82_ = _tmp81_;
+++			vala_ccode_function_call_add_argument (_tmp77_, (ValaCCodeExpression*) _tmp82_);
+++			_vala_ccode_node_unref0 (_tmp82_);
+++			_g_free0 (_tmp80_);
+++			_tmp83_ = call;
+++			_tmp84_ = wrapper;
+++			_tmp85_ = g_strdup_printf ("G_CALLBACK(%s)", _tmp84_);
+++			_tmp86_ = _tmp85_;
+++			_tmp87_ = vala_ccode_identifier_new (_tmp86_);
+++			_tmp88_ = _tmp87_;
+++			vala_ccode_function_call_add_argument (_tmp83_, (ValaCCodeExpression*) _tmp88_);
+++			_vala_ccode_node_unref0 (_tmp88_);
+++			_g_free0 (_tmp86_);
+++			_tmp89_ = vala_ccode_base_module_get_ccode ((ValaCCodeBaseModule*) self);
+++			_tmp90_ = _tmp89_;
+++			_tmp91_ = call;
+++			vala_ccode_function_add_expression (_tmp90_, (ValaCCodeExpression*) _tmp91_);
++ 			_vala_ccode_node_unref0 (call);
++ 			_g_free0 (wrapper);
++ 		}
++@@ -2427,85 +2529,109 @@
++ 		_vala_code_node_unref0 (signal_type);
++ 		_vala_code_node_unref0 (method_type);
++ 	}
++-	_tmp83_ = prop;
++-	if (_tmp83_ != NULL) {
++-		_tmp82_ = TRUE;
+++	_tmp93_ = prop;
+++	if (_tmp93_ != NULL) {
+++		_tmp92_ = TRUE;
++ 	} else {
++-		const gchar* _tmp84_;
++-		_tmp84_ = callback;
++-		_tmp82_ = _tmp84_ != NULL;
+++		const gchar* _tmp94_;
+++		_tmp94_ = callback;
+++		_tmp92_ = _tmp94_ != NULL;
++ 	}
++-	if (_tmp82_) {
++-		ValaProperty* _tmp85_;
+++	if (_tmp92_) {
+++		ValaProperty* _tmp95_;
++ 		ValaCCodeFunctionCall* call = NULL;
++-		ValaCCodeIdentifier* _tmp89_;
++-		ValaCCodeIdentifier* _tmp90_;
++-		ValaCCodeFunctionCall* _tmp91_;
++-		ValaCCodeFunctionCall* _tmp92_;
++-		ValaCCodeFunctionCall* _tmp93_;
++-		ValaCCodeIdentifier* _tmp94_;
++-		ValaCCodeIdentifier* _tmp95_;
++-		ValaCCodeFunctionCall* _tmp96_;
++-		const gchar* _tmp97_;
++-		gchar* _tmp98_;
++-		gchar* _tmp99_;
++-		ValaCCodeConstant* _tmp100_;
++-		ValaCCodeConstant* _tmp101_;
++-		ValaCCodeFunctionCall* _tmp102_;
+++		ValaClass* _tmp99_;
+++		gchar* _tmp100_;
+++		gchar* _tmp101_;
+++		gchar* _tmp102_;
++ 		gchar* _tmp103_;
++-		gchar* _tmp104_;
++-		gchar* _tmp105_;
++-		gchar* _tmp106_;
++-		ValaCCodeIdentifier* _tmp107_;
++-		ValaCCodeIdentifier* _tmp108_;
++-		ValaCCodeFunction* _tmp109_;
++-		ValaCCodeFunction* _tmp110_;
++-		ValaCCodeFunctionCall* _tmp111_;
++-		_tmp85_ = prop;
++-		if (_tmp85_ != NULL) {
++-			ValaProperty* _tmp86_;
++-			ValaCodeContext* _tmp87_;
++-			ValaCodeContext* _tmp88_;
++-			_tmp86_ = prop;
++-			_tmp87_ = vala_ccode_base_module_get_context ((ValaCCodeBaseModule*) self);
++-			_tmp88_ = _tmp87_;
++-			vala_code_node_check ((ValaCodeNode*) _tmp86_, _tmp88_);
+++		ValaCCodeIdentifier* _tmp104_;
+++		ValaCCodeIdentifier* _tmp105_;
+++		ValaCCodeFunctionCall* _tmp106_;
+++		ValaCCodeFunctionCall* _tmp107_;
+++		ValaCCodeFunctionCall* _tmp108_;
+++		ValaClass* _tmp109_;
+++		gchar* _tmp110_;
+++		gchar* _tmp111_;
+++		gchar* _tmp112_;
+++		gchar* _tmp113_;
+++		ValaCCodeIdentifier* _tmp114_;
+++		ValaCCodeIdentifier* _tmp115_;
+++		ValaCCodeFunctionCall* _tmp116_;
+++		const gchar* _tmp117_;
+++		gchar* _tmp118_;
+++		gchar* _tmp119_;
+++		ValaCCodeConstant* _tmp120_;
+++		ValaCCodeConstant* _tmp121_;
+++		ValaCCodeFunctionCall* _tmp122_;
+++		gchar* _tmp123_;
+++		gchar* _tmp124_;
+++		gchar* _tmp125_;
+++		gchar* _tmp126_;
+++		ValaCCodeIdentifier* _tmp127_;
+++		ValaCCodeIdentifier* _tmp128_;
+++		ValaCCodeFunction* _tmp129_;
+++		ValaCCodeFunction* _tmp130_;
+++		ValaCCodeFunctionCall* _tmp131_;
+++		_tmp95_ = prop;
+++		if (_tmp95_ != NULL) {
+++			ValaProperty* _tmp96_;
+++			ValaCodeContext* _tmp97_;
+++			ValaCodeContext* _tmp98_;
+++			_tmp96_ = prop;
+++			_tmp97_ = vala_ccode_base_module_get_context ((ValaCCodeBaseModule*) self);
+++			_tmp98_ = _tmp97_;
+++			vala_code_node_check ((ValaCodeNode*) _tmp96_, _tmp98_);
++ 		}
++-		_tmp89_ = vala_ccode_identifier_new ("gtk_widget_class_bind_template_callback_full");
++-		_tmp90_ = _tmp89_;
++-		_tmp91_ = vala_ccode_function_call_new ((ValaCCodeExpression*) _tmp90_);
++-		_tmp92_ = _tmp91_;
++-		_vala_ccode_node_unref0 (_tmp90_);
++-		call = _tmp92_;
++-		_tmp93_ = call;
++-		_tmp94_ = vala_ccode_identifier_new ("GTK_WIDGET_CLASS (klass)");
++-		_tmp95_ = _tmp94_;
++-		vala_ccode_function_call_add_argument (_tmp93_, (ValaCCodeExpression*) _tmp95_);
++-		_vala_ccode_node_unref0 (_tmp95_);
++-		_tmp96_ = call;
++-		_tmp97_ = handler_name;
++-		_tmp98_ = g_strdup_printf ("\"%s\"", _tmp97_);
++-		_tmp99_ = _tmp98_;
++-		_tmp100_ = vala_ccode_constant_new (_tmp99_);
+++		_tmp99_ = ((ValaCCodeBaseModule*) self)->gtk_widget_type;
+++		_tmp100_ = vala_get_ccode_lower_case_prefix ((ValaSymbol*) _tmp99_);
++ 		_tmp101_ = _tmp100_;
++-		vala_ccode_function_call_add_argument (_tmp96_, (ValaCCodeExpression*) _tmp101_);
++-		_vala_ccode_node_unref0 (_tmp101_);
++-		_g_free0 (_tmp99_);
++-		_tmp102_ = call;
++-		_tmp103_ = vala_get_ccode_name ((ValaCodeNode*) m);
++-		_tmp104_ = _tmp103_;
++-		_tmp105_ = g_strdup_printf ("G_CALLBACK(%s)", _tmp104_);
++-		_tmp106_ = _tmp105_;
++-		_tmp107_ = vala_ccode_identifier_new (_tmp106_);
++-		_tmp108_ = _tmp107_;
++-		vala_ccode_function_call_add_argument (_tmp102_, (ValaCCodeExpression*) _tmp108_);
++-		_vala_ccode_node_unref0 (_tmp108_);
++-		_g_free0 (_tmp106_);
++-		_g_free0 (_tmp104_);
++-		_tmp109_ = vala_ccode_base_module_get_ccode ((ValaCCodeBaseModule*) self);
++-		_tmp110_ = _tmp109_;
++-		_tmp111_ = call;
++-		vala_ccode_function_add_expression (_tmp110_, (ValaCCodeExpression*) _tmp111_);
+++		_tmp102_ = g_strconcat (_tmp101_, "class_bind_template_callback_full", NULL);
+++		_tmp103_ = _tmp102_;
+++		_tmp104_ = vala_ccode_identifier_new (_tmp103_);
+++		_tmp105_ = _tmp104_;
+++		_tmp106_ = vala_ccode_function_call_new ((ValaCCodeExpression*) _tmp105_);
+++		_tmp107_ = _tmp106_;
+++		_vala_ccode_node_unref0 (_tmp105_);
+++		_g_free0 (_tmp103_);
+++		_g_free0 (_tmp101_);
+++		call = _tmp107_;
+++		_tmp108_ = call;
+++		_tmp109_ = ((ValaCCodeBaseModule*) self)->gtk_widget_type;
+++		_tmp110_ = vala_get_ccode_class_type_function (_tmp109_);
+++		_tmp111_ = _tmp110_;
+++		_tmp112_ = g_strconcat (_tmp111_, " (klass)", NULL);
+++		_tmp113_ = _tmp112_;
+++		_tmp114_ = vala_ccode_identifier_new (_tmp113_);
+++		_tmp115_ = _tmp114_;
+++		vala_ccode_function_call_add_argument (_tmp108_, (ValaCCodeExpression*) _tmp115_);
+++		_vala_ccode_node_unref0 (_tmp115_);
+++		_g_free0 (_tmp113_);
+++		_g_free0 (_tmp111_);
+++		_tmp116_ = call;
+++		_tmp117_ = handler_name;
+++		_tmp118_ = g_strdup_printf ("\"%s\"", _tmp117_);
+++		_tmp119_ = _tmp118_;
+++		_tmp120_ = vala_ccode_constant_new (_tmp119_);
+++		_tmp121_ = _tmp120_;
+++		vala_ccode_function_call_add_argument (_tmp116_, (ValaCCodeExpression*) _tmp121_);
+++		_vala_ccode_node_unref0 (_tmp121_);
+++		_g_free0 (_tmp119_);
+++		_tmp122_ = call;
+++		_tmp123_ = vala_get_ccode_name ((ValaCodeNode*) m);
+++		_tmp124_ = _tmp123_;
+++		_tmp125_ = g_strdup_printf ("G_CALLBACK(%s)", _tmp124_);
+++		_tmp126_ = _tmp125_;
+++		_tmp127_ = vala_ccode_identifier_new (_tmp126_);
+++		_tmp128_ = _tmp127_;
+++		vala_ccode_function_call_add_argument (_tmp122_, (ValaCCodeExpression*) _tmp128_);
+++		_vala_ccode_node_unref0 (_tmp128_);
+++		_g_free0 (_tmp126_);
+++		_g_free0 (_tmp124_);
+++		_tmp129_ = vala_ccode_base_module_get_ccode ((ValaCCodeBaseModule*) self);
+++		_tmp130_ = _tmp129_;
+++		_tmp131_ = call;
+++		vala_ccode_function_add_expression (_tmp130_, (ValaCCodeExpression*) _tmp131_);
++ 		_vala_ccode_node_unref0 (call);
++ 	}
++ 	vala_ccode_base_module_pop_context ((ValaCCodeBaseModule*) self);
++@@ -2524,16 +2650,26 @@
++ 	gboolean _tmp0_ = FALSE;
++ 	gboolean _tmp1_ = FALSE;
++ 	ValaCCodeFunctionCall* call = NULL;
++-	ValaCCodeIdentifier* _tmp25_;
++-	ValaCCodeIdentifier* _tmp26_;
++-	ValaCCodeFunctionCall* _tmp27_;
++-	ValaCCodeFunctionCall* _tmp28_;
++-	ValaCCodeFunctionCall* _tmp29_;
+++	ValaClass* _tmp25_;
+++	gchar* _tmp26_;
+++	gchar* _tmp27_;
+++	gchar* _tmp28_;
+++	gchar* _tmp29_;
++ 	ValaCCodeIdentifier* _tmp30_;
++ 	ValaCCodeIdentifier* _tmp31_;
++-	ValaCCodeFunction* _tmp32_;
++-	ValaCCodeFunction* _tmp33_;
+++	ValaCCodeFunctionCall* _tmp32_;
+++	ValaCCodeFunctionCall* _tmp33_;
++ 	ValaCCodeFunctionCall* _tmp34_;
+++	ValaClass* _tmp35_;
+++	gchar* _tmp36_;
+++	gchar* _tmp37_;
+++	gchar* _tmp38_;
+++	gchar* _tmp39_;
+++	ValaCCodeIdentifier* _tmp40_;
+++	ValaCCodeIdentifier* _tmp41_;
+++	ValaCCodeFunction* _tmp42_;
+++	ValaCCodeFunction* _tmp43_;
+++	ValaCCodeFunctionCall* _tmp44_;
++ 	self = (ValaGtkModule*) base;
++ 	g_return_if_fail (cl != NULL);
++ 	if (cl == NULL) {
++@@ -2620,21 +2756,35 @@
++ 			_vala_code_node_unref0 (req);
++ 		}
++ 	}
++-	_tmp25_ = vala_ccode_identifier_new ("gtk_widget_init_template");
++-	_tmp26_ = _tmp25_;
++-	_tmp27_ = vala_ccode_function_call_new ((ValaCCodeExpression*) _tmp26_);
++-	_tmp28_ = _tmp27_;
++-	_vala_ccode_node_unref0 (_tmp26_);
++-	call = _tmp28_;
++-	_tmp29_ = call;
++-	_tmp30_ = vala_ccode_identifier_new ("GTK_WIDGET (self)");
+++	_tmp25_ = ((ValaCCodeBaseModule*) self)->gtk_widget_type;
+++	_tmp26_ = vala_get_ccode_lower_case_prefix ((ValaSymbol*) _tmp25_);
+++	_tmp27_ = _tmp26_;
+++	_tmp28_ = g_strconcat (_tmp27_, "init_template", NULL);
+++	_tmp29_ = _tmp28_;
+++	_tmp30_ = vala_ccode_identifier_new (_tmp29_);
++ 	_tmp31_ = _tmp30_;
++-	vala_ccode_function_call_add_argument (_tmp29_, (ValaCCodeExpression*) _tmp31_);
++-	_vala_ccode_node_unref0 (_tmp31_);
++-	_tmp32_ = vala_ccode_base_module_get_ccode ((ValaCCodeBaseModule*) self);
+++	_tmp32_ = vala_ccode_function_call_new ((ValaCCodeExpression*) _tmp31_);
++ 	_tmp33_ = _tmp32_;
+++	_vala_ccode_node_unref0 (_tmp31_);
+++	_g_free0 (_tmp29_);
+++	_g_free0 (_tmp27_);
+++	call = _tmp33_;
++ 	_tmp34_ = call;
++-	vala_ccode_function_add_expression (_tmp33_, (ValaCCodeExpression*) _tmp34_);
+++	_tmp35_ = ((ValaCCodeBaseModule*) self)->gtk_widget_type;
+++	_tmp36_ = vala_get_ccode_type_cast_function ((ValaObjectTypeSymbol*) _tmp35_);
+++	_tmp37_ = _tmp36_;
+++	_tmp38_ = g_strconcat (_tmp37_, " (self)", NULL);
+++	_tmp39_ = _tmp38_;
+++	_tmp40_ = vala_ccode_identifier_new (_tmp39_);
+++	_tmp41_ = _tmp40_;
+++	vala_ccode_function_call_add_argument (_tmp34_, (ValaCCodeExpression*) _tmp41_);
+++	_vala_ccode_node_unref0 (_tmp41_);
+++	_g_free0 (_tmp39_);
+++	_g_free0 (_tmp37_);
+++	_tmp42_ = vala_ccode_base_module_get_ccode ((ValaCCodeBaseModule*) self);
+++	_tmp43_ = _tmp42_;
+++	_tmp44_ = call;
+++	vala_ccode_function_add_expression (_tmp43_, (ValaCCodeExpression*) _tmp44_);
++ 	_vala_ccode_node_unref0 (call);
++ }
++ 
++--- a/codegen/valagtypemodule.vala
+++++ b/codegen/valagtypemodule.vala
++@@ -1935,7 +1935,7 @@
++ 			} else if (param_spec_name == "g_param_spec_variant") {
++ 				cspec.add_argument (new CCodeConstant ("G_VARIANT_TYPE_ANY"));
++ 				cspec.add_argument (new CCodeConstant ("NULL"));
++-			} else if (param_spec_name == "gtk_param_spec_expression") {
+++			} else if (param_spec_name == "gtk_param_spec_expression" || param_spec_name == "sit_param_spec_expression") {
++ 				// No additional parameter required
++ 			} else if (get_ccode_type_id (type_symbol) != "G_TYPE_POINTER") {
++ 				cspec.add_argument (new CCodeIdentifier (get_ccode_type_id (type_symbol)));
++--- a/codegen/valagtypemodule.c
+++++ b/codegen/valagtypemodule.c
++@@ -11540,25 +11540,25 @@
++ 	gboolean _tmp22_ = FALSE;
++ 	ValaTypeSymbol* _tmp23_;
++ 	gchar* pflags = NULL;
++-	gchar* _tmp372_;
++-	gboolean _tmp373_ = FALSE;
++-	ValaPropertyAccessor* _tmp374_;
++-	ValaPropertyAccessor* _tmp375_;
++-	gboolean _tmp382_ = FALSE;
++-	ValaPropertyAccessor* _tmp383_;
++-	ValaPropertyAccessor* _tmp384_;
++-	gboolean _tmp403_;
++-	gboolean _tmp404_;
++-	ValaVersionAttribute* _tmp407_;
++-	ValaVersionAttribute* _tmp408_;
++-	gboolean _tmp409_;
++-	gboolean _tmp410_;
++-	ValaCCodeFunctionCall* _tmp413_;
++-	const gchar* _tmp414_;
++-	ValaCCodeConstant* _tmp415_;
++-	ValaCCodeConstant* _tmp416_;
++-	ValaSymbol* _tmp417_;
++-	ValaSymbol* _tmp418_;
+++	gchar* _tmp374_;
+++	gboolean _tmp375_ = FALSE;
+++	ValaPropertyAccessor* _tmp376_;
+++	ValaPropertyAccessor* _tmp377_;
+++	gboolean _tmp384_ = FALSE;
+++	ValaPropertyAccessor* _tmp385_;
+++	ValaPropertyAccessor* _tmp386_;
+++	gboolean _tmp405_;
+++	gboolean _tmp406_;
+++	ValaVersionAttribute* _tmp409_;
+++	ValaVersionAttribute* _tmp410_;
+++	gboolean _tmp411_;
+++	gboolean _tmp412_;
+++	ValaCCodeFunctionCall* _tmp415_;
+++	const gchar* _tmp416_;
+++	ValaCCodeConstant* _tmp417_;
+++	ValaCCodeConstant* _tmp418_;
+++	ValaSymbol* _tmp419_;
+++	ValaSymbol* _tmp420_;
++ 	ValaCCodeExpression* result;
++ 	self = (ValaGTypeModule*) base;
++ 	g_return_val_if_fail (prop != NULL, NULL);
++@@ -11651,864 +11651,872 @@
++ 				vala_ccode_function_call_add_argument (_tmp39_, (ValaCCodeExpression*) _tmp41_);
++ 				_vala_ccode_node_unref0 (_tmp41_);
++ 			} else {
++-				const gchar* _tmp42_;
++-				_tmp42_ = param_spec_name;
++-				if (g_strcmp0 (_tmp42_, "gtk_param_spec_expression") == 0) {
+++				gboolean _tmp42_ = FALSE;
+++				const gchar* _tmp43_;
+++				_tmp43_ = param_spec_name;
+++				if (g_strcmp0 (_tmp43_, "gtk_param_spec_expression") == 0) {
+++					_tmp42_ = TRUE;
++ 				} else {
++-					ValaTypeSymbol* _tmp43_;
++-					gchar* _tmp44_;
++-					gchar* _tmp45_;
++-					gboolean _tmp46_;
++-					_tmp43_ = type_symbol;
++-					_tmp44_ = vala_get_ccode_type_id ((ValaCodeNode*) _tmp43_);
++-					_tmp45_ = _tmp44_;
++-					_tmp46_ = g_strcmp0 (_tmp45_, "G_TYPE_POINTER") != 0;
++-					_g_free0 (_tmp45_);
++-					if (_tmp46_) {
++-						ValaCCodeFunctionCall* _tmp47_;
++-						ValaTypeSymbol* _tmp48_;
++-						gchar* _tmp49_;
++-						gchar* _tmp50_;
++-						ValaCCodeIdentifier* _tmp51_;
++-						ValaCCodeIdentifier* _tmp52_;
++-						_tmp47_ = cspec;
++-						_tmp48_ = type_symbol;
++-						_tmp49_ = vala_get_ccode_type_id ((ValaCodeNode*) _tmp48_);
++-						_tmp50_ = _tmp49_;
++-						_tmp51_ = vala_ccode_identifier_new (_tmp50_);
+++					const gchar* _tmp44_;
+++					_tmp44_ = param_spec_name;
+++					_tmp42_ = g_strcmp0 (_tmp44_, "sit_param_spec_expression") == 0;
+++				}
+++				if (_tmp42_) {
+++				} else {
+++					ValaTypeSymbol* _tmp45_;
+++					gchar* _tmp46_;
+++					gchar* _tmp47_;
+++					gboolean _tmp48_;
+++					_tmp45_ = type_symbol;
+++					_tmp46_ = vala_get_ccode_type_id ((ValaCodeNode*) _tmp45_);
+++					_tmp47_ = _tmp46_;
+++					_tmp48_ = g_strcmp0 (_tmp47_, "G_TYPE_POINTER") != 0;
+++					_g_free0 (_tmp47_);
+++					if (_tmp48_) {
+++						ValaCCodeFunctionCall* _tmp49_;
+++						ValaTypeSymbol* _tmp50_;
+++						gchar* _tmp51_;
+++						gchar* _tmp52_;
+++						ValaCCodeIdentifier* _tmp53_;
+++						ValaCCodeIdentifier* _tmp54_;
+++						_tmp49_ = cspec;
+++						_tmp50_ = type_symbol;
+++						_tmp51_ = vala_get_ccode_type_id ((ValaCodeNode*) _tmp50_);
++ 						_tmp52_ = _tmp51_;
++-						vala_ccode_function_call_add_argument (_tmp47_, (ValaCCodeExpression*) _tmp52_);
++-						_vala_ccode_node_unref0 (_tmp52_);
++-						_g_free0 (_tmp50_);
+++						_tmp53_ = vala_ccode_identifier_new (_tmp52_);
+++						_tmp54_ = _tmp53_;
+++						vala_ccode_function_call_add_argument (_tmp49_, (ValaCCodeExpression*) _tmp54_);
+++						_vala_ccode_node_unref0 (_tmp54_);
+++						_g_free0 (_tmp52_);
++ 					}
++ 				}
++ 			}
++ 		}
++ 		_g_free0 (param_spec_name);
++ 	} else {
++-		ValaTypeSymbol* _tmp53_;
++-		_tmp53_ = type_symbol;
++-		if (G_TYPE_CHECK_INSTANCE_TYPE (_tmp53_, VALA_TYPE_ENUM)) {
+++		ValaTypeSymbol* _tmp55_;
+++		_tmp55_ = type_symbol;
+++		if (G_TYPE_CHECK_INSTANCE_TYPE (_tmp55_, VALA_TYPE_ENUM)) {
++ 			ValaEnum* e = NULL;
++-			ValaTypeSymbol* _tmp54_;
++-			ValaEnum* _tmp55_;
++-			ValaExpression* _tmp92_;
++-			ValaExpression* _tmp93_;
++-			_tmp54_ = type_symbol;
++-			e = G_TYPE_CHECK_INSTANCE_CAST (_tmp54_, VALA_TYPE_ENUM, ValaEnum);
++-			_tmp55_ = e;
++-			if (vala_get_ccode_has_type_id ((ValaTypeSymbol*) _tmp55_)) {
++-				ValaEnum* _tmp56_;
++-				gboolean _tmp57_;
++-				gboolean _tmp58_;
++-				ValaCCodeFunctionCall* _tmp65_;
++-				ValaEnum* _tmp66_;
++-				gchar* _tmp67_;
++-				gchar* _tmp68_;
++-				ValaCCodeIdentifier* _tmp69_;
++-				ValaCCodeIdentifier* _tmp70_;
++-				_tmp56_ = e;
++-				_tmp57_ = vala_enum_get_is_flags (_tmp56_);
++-				_tmp58_ = _tmp57_;
++-				if (_tmp58_) {
++-					ValaCCodeFunctionCall* _tmp59_;
++-					ValaCCodeIdentifier* _tmp60_;
++-					ValaCCodeIdentifier* _tmp61_;
++-					_tmp59_ = cspec;
++-					_tmp60_ = vala_ccode_identifier_new ("g_param_spec_flags");
++-					_tmp61_ = _tmp60_;
++-					vala_ccode_function_call_set_call (_tmp59_, (ValaCCodeExpression*) _tmp61_);
++-					_vala_ccode_node_unref0 (_tmp61_);
++-				} else {
++-					ValaCCodeFunctionCall* _tmp62_;
+++			ValaTypeSymbol* _tmp56_;
+++			ValaEnum* _tmp57_;
+++			ValaExpression* _tmp94_;
+++			ValaExpression* _tmp95_;
+++			_tmp56_ = type_symbol;
+++			e = G_TYPE_CHECK_INSTANCE_CAST (_tmp56_, VALA_TYPE_ENUM, ValaEnum);
+++			_tmp57_ = e;
+++			if (vala_get_ccode_has_type_id ((ValaTypeSymbol*) _tmp57_)) {
+++				ValaEnum* _tmp58_;
+++				gboolean _tmp59_;
+++				gboolean _tmp60_;
+++				ValaCCodeFunctionCall* _tmp67_;
+++				ValaEnum* _tmp68_;
+++				gchar* _tmp69_;
+++				gchar* _tmp70_;
+++				ValaCCodeIdentifier* _tmp71_;
+++				ValaCCodeIdentifier* _tmp72_;
+++				_tmp58_ = e;
+++				_tmp59_ = vala_enum_get_is_flags (_tmp58_);
+++				_tmp60_ = _tmp59_;
+++				if (_tmp60_) {
+++					ValaCCodeFunctionCall* _tmp61_;
+++					ValaCCodeIdentifier* _tmp62_;
++ 					ValaCCodeIdentifier* _tmp63_;
++-					ValaCCodeIdentifier* _tmp64_;
++-					_tmp62_ = cspec;
++-					_tmp63_ = vala_ccode_identifier_new ("g_param_spec_enum");
++-					_tmp64_ = _tmp63_;
++-					vala_ccode_function_call_set_call (_tmp62_, (ValaCCodeExpression*) _tmp64_);
++-					_vala_ccode_node_unref0 (_tmp64_);
+++					_tmp61_ = cspec;
+++					_tmp62_ = vala_ccode_identifier_new ("g_param_spec_flags");
+++					_tmp63_ = _tmp62_;
+++					vala_ccode_function_call_set_call (_tmp61_, (ValaCCodeExpression*) _tmp63_);
+++					_vala_ccode_node_unref0 (_tmp63_);
+++				} else {
+++					ValaCCodeFunctionCall* _tmp64_;
+++					ValaCCodeIdentifier* _tmp65_;
+++					ValaCCodeIdentifier* _tmp66_;
+++					_tmp64_ = cspec;
+++					_tmp65_ = vala_ccode_identifier_new ("g_param_spec_enum");
+++					_tmp66_ = _tmp65_;
+++					vala_ccode_function_call_set_call (_tmp64_, (ValaCCodeExpression*) _tmp66_);
+++					_vala_ccode_node_unref0 (_tmp66_);
++ 				}
++-				_tmp65_ = cspec;
++-				_tmp66_ = e;
++-				_tmp67_ = vala_get_ccode_type_id ((ValaCodeNode*) _tmp66_);
++-				_tmp68_ = _tmp67_;
++-				_tmp69_ = vala_ccode_identifier_new (_tmp68_);
+++				_tmp67_ = cspec;
+++				_tmp68_ = e;
+++				_tmp69_ = vala_get_ccode_type_id ((ValaCodeNode*) _tmp68_);
++ 				_tmp70_ = _tmp69_;
++-				vala_ccode_function_call_add_argument (_tmp65_, (ValaCCodeExpression*) _tmp70_);
++-				_vala_ccode_node_unref0 (_tmp70_);
++-				_g_free0 (_tmp68_);
+++				_tmp71_ = vala_ccode_identifier_new (_tmp70_);
+++				_tmp72_ = _tmp71_;
+++				vala_ccode_function_call_add_argument (_tmp67_, (ValaCCodeExpression*) _tmp72_);
+++				_vala_ccode_node_unref0 (_tmp72_);
+++				_g_free0 (_tmp70_);
++ 			} else {
++-				ValaEnum* _tmp71_;
++-				gboolean _tmp72_;
++-				gboolean _tmp73_;
++-				_tmp71_ = e;
++-				_tmp72_ = vala_enum_get_is_flags (_tmp71_);
++-				_tmp73_ = _tmp72_;
++-				if (_tmp73_) {
++-					ValaCCodeFunctionCall* _tmp74_;
++-					ValaCCodeIdentifier* _tmp75_;
++-					ValaCCodeIdentifier* _tmp76_;
++-					ValaCCodeFunctionCall* _tmp77_;
++-					ValaCCodeConstant* _tmp78_;
++-					ValaCCodeConstant* _tmp79_;
++-					ValaCCodeFunctionCall* _tmp80_;
+++				ValaEnum* _tmp73_;
+++				gboolean _tmp74_;
+++				gboolean _tmp75_;
+++				_tmp73_ = e;
+++				_tmp74_ = vala_enum_get_is_flags (_tmp73_);
+++				_tmp75_ = _tmp74_;
+++				if (_tmp75_) {
+++					ValaCCodeFunctionCall* _tmp76_;
+++					ValaCCodeIdentifier* _tmp77_;
+++					ValaCCodeIdentifier* _tmp78_;
+++					ValaCCodeFunctionCall* _tmp79_;
+++					ValaCCodeConstant* _tmp80_;
++ 					ValaCCodeConstant* _tmp81_;
++-					ValaCCodeConstant* _tmp82_;
++-					_tmp74_ = cspec;
++-					_tmp75_ = vala_ccode_identifier_new ("g_param_spec_uint");
++-					_tmp76_ = _tmp75_;
++-					vala_ccode_function_call_set_call (_tmp74_, (ValaCCodeExpression*) _tmp76_);
++-					_vala_ccode_node_unref0 (_tmp76_);
++-					_tmp77_ = cspec;
++-					_tmp78_ = vala_ccode_constant_new ("0");
++-					_tmp79_ = _tmp78_;
++-					vala_ccode_function_call_add_argument (_tmp77_, (ValaCCodeExpression*) _tmp79_);
++-					_vala_ccode_node_unref0 (_tmp79_);
++-					_tmp80_ = cspec;
++-					_tmp81_ = vala_ccode_constant_new ("G_MAXUINT");
++-					_tmp82_ = _tmp81_;
++-					vala_ccode_function_call_add_argument (_tmp80_, (ValaCCodeExpression*) _tmp82_);
++-					_vala_ccode_node_unref0 (_tmp82_);
+++					ValaCCodeFunctionCall* _tmp82_;
+++					ValaCCodeConstant* _tmp83_;
+++					ValaCCodeConstant* _tmp84_;
+++					_tmp76_ = cspec;
+++					_tmp77_ = vala_ccode_identifier_new ("g_param_spec_uint");
+++					_tmp78_ = _tmp77_;
+++					vala_ccode_function_call_set_call (_tmp76_, (ValaCCodeExpression*) _tmp78_);
+++					_vala_ccode_node_unref0 (_tmp78_);
+++					_tmp79_ = cspec;
+++					_tmp80_ = vala_ccode_constant_new ("0");
+++					_tmp81_ = _tmp80_;
+++					vala_ccode_function_call_add_argument (_tmp79_, (ValaCCodeExpression*) _tmp81_);
+++					_vala_ccode_node_unref0 (_tmp81_);
+++					_tmp82_ = cspec;
+++					_tmp83_ = vala_ccode_constant_new ("G_MAXUINT");
+++					_tmp84_ = _tmp83_;
+++					vala_ccode_function_call_add_argument (_tmp82_, (ValaCCodeExpression*) _tmp84_);
+++					_vala_ccode_node_unref0 (_tmp84_);
++ 				} else {
++-					ValaCCodeFunctionCall* _tmp83_;
++-					ValaCCodeIdentifier* _tmp84_;
++-					ValaCCodeIdentifier* _tmp85_;
++-					ValaCCodeFunctionCall* _tmp86_;
++-					ValaCCodeConstant* _tmp87_;
++-					ValaCCodeConstant* _tmp88_;
++-					ValaCCodeFunctionCall* _tmp89_;
+++					ValaCCodeFunctionCall* _tmp85_;
+++					ValaCCodeIdentifier* _tmp86_;
+++					ValaCCodeIdentifier* _tmp87_;
+++					ValaCCodeFunctionCall* _tmp88_;
+++					ValaCCodeConstant* _tmp89_;
++ 					ValaCCodeConstant* _tmp90_;
++-					ValaCCodeConstant* _tmp91_;
++-					_tmp83_ = cspec;
++-					_tmp84_ = vala_ccode_identifier_new ("g_param_spec_int");
++-					_tmp85_ = _tmp84_;
++-					vala_ccode_function_call_set_call (_tmp83_, (ValaCCodeExpression*) _tmp85_);
++-					_vala_ccode_node_unref0 (_tmp85_);
++-					_tmp86_ = cspec;
++-					_tmp87_ = vala_ccode_constant_new ("G_MININT");
++-					_tmp88_ = _tmp87_;
++-					vala_ccode_function_call_add_argument (_tmp86_, (ValaCCodeExpression*) _tmp88_);
++-					_vala_ccode_node_unref0 (_tmp88_);
++-					_tmp89_ = cspec;
++-					_tmp90_ = vala_ccode_constant_new ("G_MAXINT");
++-					_tmp91_ = _tmp90_;
++-					vala_ccode_function_call_add_argument (_tmp89_, (ValaCCodeExpression*) _tmp91_);
++-					_vala_ccode_node_unref0 (_tmp91_);
+++					ValaCCodeFunctionCall* _tmp91_;
+++					ValaCCodeConstant* _tmp92_;
+++					ValaCCodeConstant* _tmp93_;
+++					_tmp85_ = cspec;
+++					_tmp86_ = vala_ccode_identifier_new ("g_param_spec_int");
+++					_tmp87_ = _tmp86_;
+++					vala_ccode_function_call_set_call (_tmp85_, (ValaCCodeExpression*) _tmp87_);
+++					_vala_ccode_node_unref0 (_tmp87_);
+++					_tmp88_ = cspec;
+++					_tmp89_ = vala_ccode_constant_new ("G_MININT");
+++					_tmp90_ = _tmp89_;
+++					vala_ccode_function_call_add_argument (_tmp88_, (ValaCCodeExpression*) _tmp90_);
+++					_vala_ccode_node_unref0 (_tmp90_);
+++					_tmp91_ = cspec;
+++					_tmp92_ = vala_ccode_constant_new ("G_MAXINT");
+++					_tmp93_ = _tmp92_;
+++					vala_ccode_function_call_add_argument (_tmp91_, (ValaCCodeExpression*) _tmp93_);
+++					_vala_ccode_node_unref0 (_tmp93_);
++ 				}
++ 			}
++-			_tmp92_ = vala_property_get_initializer (prop);
++-			_tmp93_ = _tmp92_;
++-			if (_tmp93_ != NULL) {
++-				ValaCCodeFunctionCall* _tmp94_;
++-				ValaExpression* _tmp95_;
++-				ValaExpression* _tmp96_;
++-				ValaCCodeExpression* _tmp97_;
++-				ValaCCodeExpression* _tmp98_;
++-				_tmp94_ = cspec;
++-				_tmp95_ = vala_property_get_initializer (prop);
++-				_tmp96_ = _tmp95_;
++-				_tmp97_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp96_);
++-				_tmp98_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp97_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-				vala_ccode_function_call_add_argument (_tmp94_, _tmp98_);
++-				_vala_ccode_node_unref0 (_tmp98_);
+++			_tmp94_ = vala_property_get_initializer (prop);
+++			_tmp95_ = _tmp94_;
+++			if (_tmp95_ != NULL) {
+++				ValaCCodeFunctionCall* _tmp96_;
+++				ValaExpression* _tmp97_;
+++				ValaExpression* _tmp98_;
+++				ValaCCodeExpression* _tmp99_;
+++				ValaCCodeExpression* _tmp100_;
+++				_tmp96_ = cspec;
+++				_tmp97_ = vala_property_get_initializer (prop);
+++				_tmp98_ = _tmp97_;
+++				_tmp99_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp98_);
+++				_tmp100_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp99_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++				vala_ccode_function_call_add_argument (_tmp96_, _tmp100_);
+++				_vala_ccode_node_unref0 (_tmp100_);
++ 			} else {
++-				ValaCCodeFunctionCall* _tmp99_;
++-				ValaTypeSymbol* _tmp100_;
++-				gchar* _tmp101_;
++-				gchar* _tmp102_;
++-				ValaCCodeConstant* _tmp103_;
++-				ValaCCodeConstant* _tmp104_;
++-				_tmp99_ = cspec;
++-				_tmp100_ = type_symbol;
++-				_tmp101_ = vala_get_ccode_default_value (_tmp100_);
++-				_tmp102_ = _tmp101_;
++-				_tmp103_ = vala_ccode_constant_new (_tmp102_);
+++				ValaCCodeFunctionCall* _tmp101_;
+++				ValaTypeSymbol* _tmp102_;
+++				gchar* _tmp103_;
+++				gchar* _tmp104_;
+++				ValaCCodeConstant* _tmp105_;
+++				ValaCCodeConstant* _tmp106_;
+++				_tmp101_ = cspec;
+++				_tmp102_ = type_symbol;
+++				_tmp103_ = vala_get_ccode_default_value (_tmp102_);
++ 				_tmp104_ = _tmp103_;
++-				vala_ccode_function_call_add_argument (_tmp99_, (ValaCCodeExpression*) _tmp104_);
++-				_vala_ccode_node_unref0 (_tmp104_);
++-				_g_free0 (_tmp102_);
+++				_tmp105_ = vala_ccode_constant_new (_tmp104_);
+++				_tmp106_ = _tmp105_;
+++				vala_ccode_function_call_add_argument (_tmp101_, (ValaCCodeExpression*) _tmp106_);
+++				_vala_ccode_node_unref0 (_tmp106_);
+++				_g_free0 (_tmp104_);
++ 			}
++ 		} else {
++-			ValaTypeSymbol* _tmp105_;
++-			_tmp105_ = type_symbol;
++-			if (G_TYPE_CHECK_INSTANCE_TYPE (_tmp105_, VALA_TYPE_ERROR_DOMAIN)) {
++-				ValaCCodeFunctionCall* _tmp106_;
++-				ValaCCodeIdentifier* _tmp107_;
++-				ValaCCodeIdentifier* _tmp108_;
++-				ValaCCodeFunctionCall* _tmp109_;
+++			ValaTypeSymbol* _tmp107_;
+++			_tmp107_ = type_symbol;
+++			if (G_TYPE_CHECK_INSTANCE_TYPE (_tmp107_, VALA_TYPE_ERROR_DOMAIN)) {
+++				ValaCCodeFunctionCall* _tmp108_;
+++				ValaCCodeIdentifier* _tmp109_;
++ 				ValaCCodeIdentifier* _tmp110_;
++-				ValaCCodeIdentifier* _tmp111_;
++-				_tmp106_ = cspec;
++-				_tmp107_ = vala_ccode_identifier_new ("g_param_spec_boxed");
++-				_tmp108_ = _tmp107_;
++-				vala_ccode_function_call_set_call (_tmp106_, (ValaCCodeExpression*) _tmp108_);
++-				_vala_ccode_node_unref0 (_tmp108_);
++-				_tmp109_ = cspec;
++-				_tmp110_ = vala_ccode_identifier_new ("G_TYPE_ERROR");
++-				_tmp111_ = _tmp110_;
++-				vala_ccode_function_call_add_argument (_tmp109_, (ValaCCodeExpression*) _tmp111_);
++-				_vala_ccode_node_unref0 (_tmp111_);
+++				ValaCCodeFunctionCall* _tmp111_;
+++				ValaCCodeIdentifier* _tmp112_;
+++				ValaCCodeIdentifier* _tmp113_;
+++				_tmp108_ = cspec;
+++				_tmp109_ = vala_ccode_identifier_new ("g_param_spec_boxed");
+++				_tmp110_ = _tmp109_;
+++				vala_ccode_function_call_set_call (_tmp108_, (ValaCCodeExpression*) _tmp110_);
+++				_vala_ccode_node_unref0 (_tmp110_);
+++				_tmp111_ = cspec;
+++				_tmp112_ = vala_ccode_identifier_new ("G_TYPE_ERROR");
+++				_tmp113_ = _tmp112_;
+++				vala_ccode_function_call_add_argument (_tmp111_, (ValaCCodeExpression*) _tmp113_);
+++				_vala_ccode_node_unref0 (_tmp113_);
++ 			} else {
++-				ValaTypeSymbol* _tmp112_;
++-				_tmp112_ = type_symbol;
++-				if (G_TYPE_CHECK_INSTANCE_TYPE (_tmp112_, VALA_TYPE_STRUCT)) {
+++				ValaTypeSymbol* _tmp114_;
+++				_tmp114_ = type_symbol;
+++				if (G_TYPE_CHECK_INSTANCE_TYPE (_tmp114_, VALA_TYPE_STRUCT)) {
++ 					ValaStruct* st = NULL;
++-					ValaTypeSymbol* _tmp113_;
+++					ValaTypeSymbol* _tmp115_;
++ 					gchar* type_id = NULL;
++-					ValaStruct* _tmp114_;
++-					gchar* _tmp115_;
++-					const gchar* _tmp116_;
++-					_tmp113_ = type_symbol;
++-					st = G_TYPE_CHECK_INSTANCE_CAST (_tmp113_, VALA_TYPE_STRUCT, ValaStruct);
++-					_tmp114_ = st;
++-					_tmp115_ = vala_get_ccode_type_id ((ValaCodeNode*) _tmp114_);
++-					type_id = _tmp115_;
++-					_tmp116_ = type_id;
++-					if (g_strcmp0 (_tmp116_, "G_TYPE_INT") == 0) {
++-						ValaCCodeFunctionCall* _tmp117_;
++-						ValaCCodeIdentifier* _tmp118_;
++-						ValaCCodeIdentifier* _tmp119_;
++-						ValaCCodeFunctionCall* _tmp120_;
++-						ValaCCodeConstant* _tmp121_;
++-						ValaCCodeConstant* _tmp122_;
++-						ValaCCodeFunctionCall* _tmp123_;
+++					ValaStruct* _tmp116_;
+++					gchar* _tmp117_;
+++					const gchar* _tmp118_;
+++					_tmp115_ = type_symbol;
+++					st = G_TYPE_CHECK_INSTANCE_CAST (_tmp115_, VALA_TYPE_STRUCT, ValaStruct);
+++					_tmp116_ = st;
+++					_tmp117_ = vala_get_ccode_type_id ((ValaCodeNode*) _tmp116_);
+++					type_id = _tmp117_;
+++					_tmp118_ = type_id;
+++					if (g_strcmp0 (_tmp118_, "G_TYPE_INT") == 0) {
+++						ValaCCodeFunctionCall* _tmp119_;
+++						ValaCCodeIdentifier* _tmp120_;
+++						ValaCCodeIdentifier* _tmp121_;
+++						ValaCCodeFunctionCall* _tmp122_;
+++						ValaCCodeConstant* _tmp123_;
++ 						ValaCCodeConstant* _tmp124_;
++-						ValaCCodeConstant* _tmp125_;
++-						ValaExpression* _tmp126_;
++-						ValaExpression* _tmp127_;
++-						_tmp117_ = cspec;
++-						_tmp118_ = vala_ccode_identifier_new ("g_param_spec_int");
++-						_tmp119_ = _tmp118_;
++-						vala_ccode_function_call_set_call (_tmp117_, (ValaCCodeExpression*) _tmp119_);
++-						_vala_ccode_node_unref0 (_tmp119_);
++-						_tmp120_ = cspec;
++-						_tmp121_ = vala_ccode_constant_new ("G_MININT");
++-						_tmp122_ = _tmp121_;
++-						vala_ccode_function_call_add_argument (_tmp120_, (ValaCCodeExpression*) _tmp122_);
++-						_vala_ccode_node_unref0 (_tmp122_);
++-						_tmp123_ = cspec;
++-						_tmp124_ = vala_ccode_constant_new ("G_MAXINT");
++-						_tmp125_ = _tmp124_;
++-						vala_ccode_function_call_add_argument (_tmp123_, (ValaCCodeExpression*) _tmp125_);
++-						_vala_ccode_node_unref0 (_tmp125_);
++-						_tmp126_ = vala_property_get_initializer (prop);
+++						ValaCCodeFunctionCall* _tmp125_;
+++						ValaCCodeConstant* _tmp126_;
+++						ValaCCodeConstant* _tmp127_;
+++						ValaExpression* _tmp128_;
+++						ValaExpression* _tmp129_;
+++						_tmp119_ = cspec;
+++						_tmp120_ = vala_ccode_identifier_new ("g_param_spec_int");
+++						_tmp121_ = _tmp120_;
+++						vala_ccode_function_call_set_call (_tmp119_, (ValaCCodeExpression*) _tmp121_);
+++						_vala_ccode_node_unref0 (_tmp121_);
+++						_tmp122_ = cspec;
+++						_tmp123_ = vala_ccode_constant_new ("G_MININT");
+++						_tmp124_ = _tmp123_;
+++						vala_ccode_function_call_add_argument (_tmp122_, (ValaCCodeExpression*) _tmp124_);
+++						_vala_ccode_node_unref0 (_tmp124_);
+++						_tmp125_ = cspec;
+++						_tmp126_ = vala_ccode_constant_new ("G_MAXINT");
++ 						_tmp127_ = _tmp126_;
++-						if (_tmp127_ != NULL) {
++-							ValaCCodeFunctionCall* _tmp128_;
++-							ValaExpression* _tmp129_;
++-							ValaExpression* _tmp130_;
++-							ValaCCodeExpression* _tmp131_;
++-							ValaCCodeExpression* _tmp132_;
++-							_tmp128_ = cspec;
++-							_tmp129_ = vala_property_get_initializer (prop);
++-							_tmp130_ = _tmp129_;
++-							_tmp131_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp130_);
++-							_tmp132_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp131_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-							vala_ccode_function_call_add_argument (_tmp128_, _tmp132_);
++-							_vala_ccode_node_unref0 (_tmp132_);
+++						vala_ccode_function_call_add_argument (_tmp125_, (ValaCCodeExpression*) _tmp127_);
+++						_vala_ccode_node_unref0 (_tmp127_);
+++						_tmp128_ = vala_property_get_initializer (prop);
+++						_tmp129_ = _tmp128_;
+++						if (_tmp129_ != NULL) {
+++							ValaCCodeFunctionCall* _tmp130_;
+++							ValaExpression* _tmp131_;
+++							ValaExpression* _tmp132_;
+++							ValaCCodeExpression* _tmp133_;
+++							ValaCCodeExpression* _tmp134_;
+++							_tmp130_ = cspec;
+++							_tmp131_ = vala_property_get_initializer (prop);
+++							_tmp132_ = _tmp131_;
+++							_tmp133_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp132_);
+++							_tmp134_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp133_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++							vala_ccode_function_call_add_argument (_tmp130_, _tmp134_);
+++							_vala_ccode_node_unref0 (_tmp134_);
++ 						} else {
++-							ValaCCodeFunctionCall* _tmp133_;
++-							ValaCCodeConstant* _tmp134_;
++-							ValaCCodeConstant* _tmp135_;
++-							_tmp133_ = cspec;
++-							_tmp134_ = vala_ccode_constant_new ("0");
++-							_tmp135_ = _tmp134_;
++-							vala_ccode_function_call_add_argument (_tmp133_, (ValaCCodeExpression*) _tmp135_);
++-							_vala_ccode_node_unref0 (_tmp135_);
+++							ValaCCodeFunctionCall* _tmp135_;
+++							ValaCCodeConstant* _tmp136_;
+++							ValaCCodeConstant* _tmp137_;
+++							_tmp135_ = cspec;
+++							_tmp136_ = vala_ccode_constant_new ("0");
+++							_tmp137_ = _tmp136_;
+++							vala_ccode_function_call_add_argument (_tmp135_, (ValaCCodeExpression*) _tmp137_);
+++							_vala_ccode_node_unref0 (_tmp137_);
++ 						}
++ 					} else {
++-						const gchar* _tmp136_;
++-						_tmp136_ = type_id;
++-						if (g_strcmp0 (_tmp136_, "G_TYPE_UINT") == 0) {
++-							ValaCCodeFunctionCall* _tmp137_;
++-							ValaCCodeIdentifier* _tmp138_;
++-							ValaCCodeIdentifier* _tmp139_;
++-							ValaCCodeFunctionCall* _tmp140_;
++-							ValaCCodeConstant* _tmp141_;
++-							ValaCCodeConstant* _tmp142_;
++-							ValaCCodeFunctionCall* _tmp143_;
+++						const gchar* _tmp138_;
+++						_tmp138_ = type_id;
+++						if (g_strcmp0 (_tmp138_, "G_TYPE_UINT") == 0) {
+++							ValaCCodeFunctionCall* _tmp139_;
+++							ValaCCodeIdentifier* _tmp140_;
+++							ValaCCodeIdentifier* _tmp141_;
+++							ValaCCodeFunctionCall* _tmp142_;
+++							ValaCCodeConstant* _tmp143_;
++ 							ValaCCodeConstant* _tmp144_;
++-							ValaCCodeConstant* _tmp145_;
++-							ValaExpression* _tmp146_;
++-							ValaExpression* _tmp147_;
++-							_tmp137_ = cspec;
++-							_tmp138_ = vala_ccode_identifier_new ("g_param_spec_uint");
++-							_tmp139_ = _tmp138_;
++-							vala_ccode_function_call_set_call (_tmp137_, (ValaCCodeExpression*) _tmp139_);
++-							_vala_ccode_node_unref0 (_tmp139_);
++-							_tmp140_ = cspec;
++-							_tmp141_ = vala_ccode_constant_new ("0");
++-							_tmp142_ = _tmp141_;
++-							vala_ccode_function_call_add_argument (_tmp140_, (ValaCCodeExpression*) _tmp142_);
++-							_vala_ccode_node_unref0 (_tmp142_);
++-							_tmp143_ = cspec;
++-							_tmp144_ = vala_ccode_constant_new ("G_MAXUINT");
++-							_tmp145_ = _tmp144_;
++-							vala_ccode_function_call_add_argument (_tmp143_, (ValaCCodeExpression*) _tmp145_);
++-							_vala_ccode_node_unref0 (_tmp145_);
++-							_tmp146_ = vala_property_get_initializer (prop);
+++							ValaCCodeFunctionCall* _tmp145_;
+++							ValaCCodeConstant* _tmp146_;
+++							ValaCCodeConstant* _tmp147_;
+++							ValaExpression* _tmp148_;
+++							ValaExpression* _tmp149_;
+++							_tmp139_ = cspec;
+++							_tmp140_ = vala_ccode_identifier_new ("g_param_spec_uint");
+++							_tmp141_ = _tmp140_;
+++							vala_ccode_function_call_set_call (_tmp139_, (ValaCCodeExpression*) _tmp141_);
+++							_vala_ccode_node_unref0 (_tmp141_);
+++							_tmp142_ = cspec;
+++							_tmp143_ = vala_ccode_constant_new ("0");
+++							_tmp144_ = _tmp143_;
+++							vala_ccode_function_call_add_argument (_tmp142_, (ValaCCodeExpression*) _tmp144_);
+++							_vala_ccode_node_unref0 (_tmp144_);
+++							_tmp145_ = cspec;
+++							_tmp146_ = vala_ccode_constant_new ("G_MAXUINT");
++ 							_tmp147_ = _tmp146_;
++-							if (_tmp147_ != NULL) {
++-								ValaCCodeFunctionCall* _tmp148_;
++-								ValaExpression* _tmp149_;
++-								ValaExpression* _tmp150_;
++-								ValaCCodeExpression* _tmp151_;
++-								ValaCCodeExpression* _tmp152_;
++-								_tmp148_ = cspec;
++-								_tmp149_ = vala_property_get_initializer (prop);
++-								_tmp150_ = _tmp149_;
++-								_tmp151_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp150_);
++-								_tmp152_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp151_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-								vala_ccode_function_call_add_argument (_tmp148_, _tmp152_);
++-								_vala_ccode_node_unref0 (_tmp152_);
+++							vala_ccode_function_call_add_argument (_tmp145_, (ValaCCodeExpression*) _tmp147_);
+++							_vala_ccode_node_unref0 (_tmp147_);
+++							_tmp148_ = vala_property_get_initializer (prop);
+++							_tmp149_ = _tmp148_;
+++							if (_tmp149_ != NULL) {
+++								ValaCCodeFunctionCall* _tmp150_;
+++								ValaExpression* _tmp151_;
+++								ValaExpression* _tmp152_;
+++								ValaCCodeExpression* _tmp153_;
+++								ValaCCodeExpression* _tmp154_;
+++								_tmp150_ = cspec;
+++								_tmp151_ = vala_property_get_initializer (prop);
+++								_tmp152_ = _tmp151_;
+++								_tmp153_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp152_);
+++								_tmp154_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp153_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++								vala_ccode_function_call_add_argument (_tmp150_, _tmp154_);
+++								_vala_ccode_node_unref0 (_tmp154_);
++ 							} else {
++-								ValaCCodeFunctionCall* _tmp153_;
++-								ValaCCodeConstant* _tmp154_;
++-								ValaCCodeConstant* _tmp155_;
++-								_tmp153_ = cspec;
++-								_tmp154_ = vala_ccode_constant_new ("0U");
++-								_tmp155_ = _tmp154_;
++-								vala_ccode_function_call_add_argument (_tmp153_, (ValaCCodeExpression*) _tmp155_);
++-								_vala_ccode_node_unref0 (_tmp155_);
+++								ValaCCodeFunctionCall* _tmp155_;
+++								ValaCCodeConstant* _tmp156_;
+++								ValaCCodeConstant* _tmp157_;
+++								_tmp155_ = cspec;
+++								_tmp156_ = vala_ccode_constant_new ("0U");
+++								_tmp157_ = _tmp156_;
+++								vala_ccode_function_call_add_argument (_tmp155_, (ValaCCodeExpression*) _tmp157_);
+++								_vala_ccode_node_unref0 (_tmp157_);
++ 							}
++ 						} else {
++-							const gchar* _tmp156_;
++-							_tmp156_ = type_id;
++-							if (g_strcmp0 (_tmp156_, "G_TYPE_INT64") == 0) {
++-								ValaCCodeFunctionCall* _tmp157_;
++-								ValaCCodeIdentifier* _tmp158_;
++-								ValaCCodeIdentifier* _tmp159_;
++-								ValaCCodeFunctionCall* _tmp160_;
++-								ValaCCodeConstant* _tmp161_;
++-								ValaCCodeConstant* _tmp162_;
++-								ValaCCodeFunctionCall* _tmp163_;
+++							const gchar* _tmp158_;
+++							_tmp158_ = type_id;
+++							if (g_strcmp0 (_tmp158_, "G_TYPE_INT64") == 0) {
+++								ValaCCodeFunctionCall* _tmp159_;
+++								ValaCCodeIdentifier* _tmp160_;
+++								ValaCCodeIdentifier* _tmp161_;
+++								ValaCCodeFunctionCall* _tmp162_;
+++								ValaCCodeConstant* _tmp163_;
++ 								ValaCCodeConstant* _tmp164_;
++-								ValaCCodeConstant* _tmp165_;
++-								ValaExpression* _tmp166_;
++-								ValaExpression* _tmp167_;
++-								_tmp157_ = cspec;
++-								_tmp158_ = vala_ccode_identifier_new ("g_param_spec_int64");
++-								_tmp159_ = _tmp158_;
++-								vala_ccode_function_call_set_call (_tmp157_, (ValaCCodeExpression*) _tmp159_);
++-								_vala_ccode_node_unref0 (_tmp159_);
++-								_tmp160_ = cspec;
++-								_tmp161_ = vala_ccode_constant_new ("G_MININT64");
++-								_tmp162_ = _tmp161_;
++-								vala_ccode_function_call_add_argument (_tmp160_, (ValaCCodeExpression*) _tmp162_);
++-								_vala_ccode_node_unref0 (_tmp162_);
++-								_tmp163_ = cspec;
++-								_tmp164_ = vala_ccode_constant_new ("G_MAXINT64");
++-								_tmp165_ = _tmp164_;
++-								vala_ccode_function_call_add_argument (_tmp163_, (ValaCCodeExpression*) _tmp165_);
++-								_vala_ccode_node_unref0 (_tmp165_);
++-								_tmp166_ = vala_property_get_initializer (prop);
+++								ValaCCodeFunctionCall* _tmp165_;
+++								ValaCCodeConstant* _tmp166_;
+++								ValaCCodeConstant* _tmp167_;
+++								ValaExpression* _tmp168_;
+++								ValaExpression* _tmp169_;
+++								_tmp159_ = cspec;
+++								_tmp160_ = vala_ccode_identifier_new ("g_param_spec_int64");
+++								_tmp161_ = _tmp160_;
+++								vala_ccode_function_call_set_call (_tmp159_, (ValaCCodeExpression*) _tmp161_);
+++								_vala_ccode_node_unref0 (_tmp161_);
+++								_tmp162_ = cspec;
+++								_tmp163_ = vala_ccode_constant_new ("G_MININT64");
+++								_tmp164_ = _tmp163_;
+++								vala_ccode_function_call_add_argument (_tmp162_, (ValaCCodeExpression*) _tmp164_);
+++								_vala_ccode_node_unref0 (_tmp164_);
+++								_tmp165_ = cspec;
+++								_tmp166_ = vala_ccode_constant_new ("G_MAXINT64");
++ 								_tmp167_ = _tmp166_;
++-								if (_tmp167_ != NULL) {
++-									ValaCCodeFunctionCall* _tmp168_;
++-									ValaExpression* _tmp169_;
++-									ValaExpression* _tmp170_;
++-									ValaCCodeExpression* _tmp171_;
++-									ValaCCodeExpression* _tmp172_;
++-									_tmp168_ = cspec;
++-									_tmp169_ = vala_property_get_initializer (prop);
++-									_tmp170_ = _tmp169_;
++-									_tmp171_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp170_);
++-									_tmp172_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp171_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-									vala_ccode_function_call_add_argument (_tmp168_, _tmp172_);
++-									_vala_ccode_node_unref0 (_tmp172_);
+++								vala_ccode_function_call_add_argument (_tmp165_, (ValaCCodeExpression*) _tmp167_);
+++								_vala_ccode_node_unref0 (_tmp167_);
+++								_tmp168_ = vala_property_get_initializer (prop);
+++								_tmp169_ = _tmp168_;
+++								if (_tmp169_ != NULL) {
+++									ValaCCodeFunctionCall* _tmp170_;
+++									ValaExpression* _tmp171_;
+++									ValaExpression* _tmp172_;
+++									ValaCCodeExpression* _tmp173_;
+++									ValaCCodeExpression* _tmp174_;
+++									_tmp170_ = cspec;
+++									_tmp171_ = vala_property_get_initializer (prop);
+++									_tmp172_ = _tmp171_;
+++									_tmp173_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp172_);
+++									_tmp174_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp173_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++									vala_ccode_function_call_add_argument (_tmp170_, _tmp174_);
+++									_vala_ccode_node_unref0 (_tmp174_);
++ 								} else {
++-									ValaCCodeFunctionCall* _tmp173_;
++-									ValaCCodeConstant* _tmp174_;
++-									ValaCCodeConstant* _tmp175_;
++-									_tmp173_ = cspec;
++-									_tmp174_ = vala_ccode_constant_new ("0");
++-									_tmp175_ = _tmp174_;
++-									vala_ccode_function_call_add_argument (_tmp173_, (ValaCCodeExpression*) _tmp175_);
++-									_vala_ccode_node_unref0 (_tmp175_);
+++									ValaCCodeFunctionCall* _tmp175_;
+++									ValaCCodeConstant* _tmp176_;
+++									ValaCCodeConstant* _tmp177_;
+++									_tmp175_ = cspec;
+++									_tmp176_ = vala_ccode_constant_new ("0");
+++									_tmp177_ = _tmp176_;
+++									vala_ccode_function_call_add_argument (_tmp175_, (ValaCCodeExpression*) _tmp177_);
+++									_vala_ccode_node_unref0 (_tmp177_);
++ 								}
++ 							} else {
++-								const gchar* _tmp176_;
++-								_tmp176_ = type_id;
++-								if (g_strcmp0 (_tmp176_, "G_TYPE_UINT64") == 0) {
++-									ValaCCodeFunctionCall* _tmp177_;
++-									ValaCCodeIdentifier* _tmp178_;
++-									ValaCCodeIdentifier* _tmp179_;
++-									ValaCCodeFunctionCall* _tmp180_;
++-									ValaCCodeConstant* _tmp181_;
++-									ValaCCodeConstant* _tmp182_;
++-									ValaCCodeFunctionCall* _tmp183_;
+++								const gchar* _tmp178_;
+++								_tmp178_ = type_id;
+++								if (g_strcmp0 (_tmp178_, "G_TYPE_UINT64") == 0) {
+++									ValaCCodeFunctionCall* _tmp179_;
+++									ValaCCodeIdentifier* _tmp180_;
+++									ValaCCodeIdentifier* _tmp181_;
+++									ValaCCodeFunctionCall* _tmp182_;
+++									ValaCCodeConstant* _tmp183_;
++ 									ValaCCodeConstant* _tmp184_;
++-									ValaCCodeConstant* _tmp185_;
++-									ValaExpression* _tmp186_;
++-									ValaExpression* _tmp187_;
++-									_tmp177_ = cspec;
++-									_tmp178_ = vala_ccode_identifier_new ("g_param_spec_uint64");
++-									_tmp179_ = _tmp178_;
++-									vala_ccode_function_call_set_call (_tmp177_, (ValaCCodeExpression*) _tmp179_);
++-									_vala_ccode_node_unref0 (_tmp179_);
++-									_tmp180_ = cspec;
++-									_tmp181_ = vala_ccode_constant_new ("0");
++-									_tmp182_ = _tmp181_;
++-									vala_ccode_function_call_add_argument (_tmp180_, (ValaCCodeExpression*) _tmp182_);
++-									_vala_ccode_node_unref0 (_tmp182_);
++-									_tmp183_ = cspec;
++-									_tmp184_ = vala_ccode_constant_new ("G_MAXUINT64");
++-									_tmp185_ = _tmp184_;
++-									vala_ccode_function_call_add_argument (_tmp183_, (ValaCCodeExpression*) _tmp185_);
++-									_vala_ccode_node_unref0 (_tmp185_);
++-									_tmp186_ = vala_property_get_initializer (prop);
+++									ValaCCodeFunctionCall* _tmp185_;
+++									ValaCCodeConstant* _tmp186_;
+++									ValaCCodeConstant* _tmp187_;
+++									ValaExpression* _tmp188_;
+++									ValaExpression* _tmp189_;
+++									_tmp179_ = cspec;
+++									_tmp180_ = vala_ccode_identifier_new ("g_param_spec_uint64");
+++									_tmp181_ = _tmp180_;
+++									vala_ccode_function_call_set_call (_tmp179_, (ValaCCodeExpression*) _tmp181_);
+++									_vala_ccode_node_unref0 (_tmp181_);
+++									_tmp182_ = cspec;
+++									_tmp183_ = vala_ccode_constant_new ("0");
+++									_tmp184_ = _tmp183_;
+++									vala_ccode_function_call_add_argument (_tmp182_, (ValaCCodeExpression*) _tmp184_);
+++									_vala_ccode_node_unref0 (_tmp184_);
+++									_tmp185_ = cspec;
+++									_tmp186_ = vala_ccode_constant_new ("G_MAXUINT64");
++ 									_tmp187_ = _tmp186_;
++-									if (_tmp187_ != NULL) {
++-										ValaCCodeFunctionCall* _tmp188_;
++-										ValaExpression* _tmp189_;
++-										ValaExpression* _tmp190_;
++-										ValaCCodeExpression* _tmp191_;
++-										ValaCCodeExpression* _tmp192_;
++-										_tmp188_ = cspec;
++-										_tmp189_ = vala_property_get_initializer (prop);
++-										_tmp190_ = _tmp189_;
++-										_tmp191_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp190_);
++-										_tmp192_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp191_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-										vala_ccode_function_call_add_argument (_tmp188_, _tmp192_);
++-										_vala_ccode_node_unref0 (_tmp192_);
+++									vala_ccode_function_call_add_argument (_tmp185_, (ValaCCodeExpression*) _tmp187_);
+++									_vala_ccode_node_unref0 (_tmp187_);
+++									_tmp188_ = vala_property_get_initializer (prop);
+++									_tmp189_ = _tmp188_;
+++									if (_tmp189_ != NULL) {
+++										ValaCCodeFunctionCall* _tmp190_;
+++										ValaExpression* _tmp191_;
+++										ValaExpression* _tmp192_;
+++										ValaCCodeExpression* _tmp193_;
+++										ValaCCodeExpression* _tmp194_;
+++										_tmp190_ = cspec;
+++										_tmp191_ = vala_property_get_initializer (prop);
+++										_tmp192_ = _tmp191_;
+++										_tmp193_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp192_);
+++										_tmp194_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp193_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++										vala_ccode_function_call_add_argument (_tmp190_, _tmp194_);
+++										_vala_ccode_node_unref0 (_tmp194_);
++ 									} else {
++-										ValaCCodeFunctionCall* _tmp193_;
++-										ValaCCodeConstant* _tmp194_;
++-										ValaCCodeConstant* _tmp195_;
++-										_tmp193_ = cspec;
++-										_tmp194_ = vala_ccode_constant_new ("0U");
++-										_tmp195_ = _tmp194_;
++-										vala_ccode_function_call_add_argument (_tmp193_, (ValaCCodeExpression*) _tmp195_);
++-										_vala_ccode_node_unref0 (_tmp195_);
+++										ValaCCodeFunctionCall* _tmp195_;
+++										ValaCCodeConstant* _tmp196_;
+++										ValaCCodeConstant* _tmp197_;
+++										_tmp195_ = cspec;
+++										_tmp196_ = vala_ccode_constant_new ("0U");
+++										_tmp197_ = _tmp196_;
+++										vala_ccode_function_call_add_argument (_tmp195_, (ValaCCodeExpression*) _tmp197_);
+++										_vala_ccode_node_unref0 (_tmp197_);
++ 									}
++ 								} else {
++-									const gchar* _tmp196_;
++-									_tmp196_ = type_id;
++-									if (g_strcmp0 (_tmp196_, "G_TYPE_LONG") == 0) {
++-										ValaCCodeFunctionCall* _tmp197_;
++-										ValaCCodeIdentifier* _tmp198_;
++-										ValaCCodeIdentifier* _tmp199_;
++-										ValaCCodeFunctionCall* _tmp200_;
++-										ValaCCodeConstant* _tmp201_;
++-										ValaCCodeConstant* _tmp202_;
++-										ValaCCodeFunctionCall* _tmp203_;
+++									const gchar* _tmp198_;
+++									_tmp198_ = type_id;
+++									if (g_strcmp0 (_tmp198_, "G_TYPE_LONG") == 0) {
+++										ValaCCodeFunctionCall* _tmp199_;
+++										ValaCCodeIdentifier* _tmp200_;
+++										ValaCCodeIdentifier* _tmp201_;
+++										ValaCCodeFunctionCall* _tmp202_;
+++										ValaCCodeConstant* _tmp203_;
++ 										ValaCCodeConstant* _tmp204_;
++-										ValaCCodeConstant* _tmp205_;
++-										ValaExpression* _tmp206_;
++-										ValaExpression* _tmp207_;
++-										_tmp197_ = cspec;
++-										_tmp198_ = vala_ccode_identifier_new ("g_param_spec_long");
++-										_tmp199_ = _tmp198_;
++-										vala_ccode_function_call_set_call (_tmp197_, (ValaCCodeExpression*) _tmp199_);
++-										_vala_ccode_node_unref0 (_tmp199_);
++-										_tmp200_ = cspec;
++-										_tmp201_ = vala_ccode_constant_new ("G_MINLONG");
++-										_tmp202_ = _tmp201_;
++-										vala_ccode_function_call_add_argument (_tmp200_, (ValaCCodeExpression*) _tmp202_);
++-										_vala_ccode_node_unref0 (_tmp202_);
++-										_tmp203_ = cspec;
++-										_tmp204_ = vala_ccode_constant_new ("G_MAXLONG");
++-										_tmp205_ = _tmp204_;
++-										vala_ccode_function_call_add_argument (_tmp203_, (ValaCCodeExpression*) _tmp205_);
++-										_vala_ccode_node_unref0 (_tmp205_);
++-										_tmp206_ = vala_property_get_initializer (prop);
+++										ValaCCodeFunctionCall* _tmp205_;
+++										ValaCCodeConstant* _tmp206_;
+++										ValaCCodeConstant* _tmp207_;
+++										ValaExpression* _tmp208_;
+++										ValaExpression* _tmp209_;
+++										_tmp199_ = cspec;
+++										_tmp200_ = vala_ccode_identifier_new ("g_param_spec_long");
+++										_tmp201_ = _tmp200_;
+++										vala_ccode_function_call_set_call (_tmp199_, (ValaCCodeExpression*) _tmp201_);
+++										_vala_ccode_node_unref0 (_tmp201_);
+++										_tmp202_ = cspec;
+++										_tmp203_ = vala_ccode_constant_new ("G_MINLONG");
+++										_tmp204_ = _tmp203_;
+++										vala_ccode_function_call_add_argument (_tmp202_, (ValaCCodeExpression*) _tmp204_);
+++										_vala_ccode_node_unref0 (_tmp204_);
+++										_tmp205_ = cspec;
+++										_tmp206_ = vala_ccode_constant_new ("G_MAXLONG");
++ 										_tmp207_ = _tmp206_;
++-										if (_tmp207_ != NULL) {
++-											ValaCCodeFunctionCall* _tmp208_;
++-											ValaExpression* _tmp209_;
++-											ValaExpression* _tmp210_;
++-											ValaCCodeExpression* _tmp211_;
++-											ValaCCodeExpression* _tmp212_;
++-											_tmp208_ = cspec;
++-											_tmp209_ = vala_property_get_initializer (prop);
++-											_tmp210_ = _tmp209_;
++-											_tmp211_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp210_);
++-											_tmp212_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp211_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-											vala_ccode_function_call_add_argument (_tmp208_, _tmp212_);
++-											_vala_ccode_node_unref0 (_tmp212_);
+++										vala_ccode_function_call_add_argument (_tmp205_, (ValaCCodeExpression*) _tmp207_);
+++										_vala_ccode_node_unref0 (_tmp207_);
+++										_tmp208_ = vala_property_get_initializer (prop);
+++										_tmp209_ = _tmp208_;
+++										if (_tmp209_ != NULL) {
+++											ValaCCodeFunctionCall* _tmp210_;
+++											ValaExpression* _tmp211_;
+++											ValaExpression* _tmp212_;
+++											ValaCCodeExpression* _tmp213_;
+++											ValaCCodeExpression* _tmp214_;
+++											_tmp210_ = cspec;
+++											_tmp211_ = vala_property_get_initializer (prop);
+++											_tmp212_ = _tmp211_;
+++											_tmp213_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp212_);
+++											_tmp214_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp213_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++											vala_ccode_function_call_add_argument (_tmp210_, _tmp214_);
+++											_vala_ccode_node_unref0 (_tmp214_);
++ 										} else {
++-											ValaCCodeFunctionCall* _tmp213_;
++-											ValaCCodeConstant* _tmp214_;
++-											ValaCCodeConstant* _tmp215_;
++-											_tmp213_ = cspec;
++-											_tmp214_ = vala_ccode_constant_new ("0L");
++-											_tmp215_ = _tmp214_;
++-											vala_ccode_function_call_add_argument (_tmp213_, (ValaCCodeExpression*) _tmp215_);
++-											_vala_ccode_node_unref0 (_tmp215_);
+++											ValaCCodeFunctionCall* _tmp215_;
+++											ValaCCodeConstant* _tmp216_;
+++											ValaCCodeConstant* _tmp217_;
+++											_tmp215_ = cspec;
+++											_tmp216_ = vala_ccode_constant_new ("0L");
+++											_tmp217_ = _tmp216_;
+++											vala_ccode_function_call_add_argument (_tmp215_, (ValaCCodeExpression*) _tmp217_);
+++											_vala_ccode_node_unref0 (_tmp217_);
++ 										}
++ 									} else {
++-										const gchar* _tmp216_;
++-										_tmp216_ = type_id;
++-										if (g_strcmp0 (_tmp216_, "G_TYPE_ULONG") == 0) {
++-											ValaCCodeFunctionCall* _tmp217_;
++-											ValaCCodeIdentifier* _tmp218_;
++-											ValaCCodeIdentifier* _tmp219_;
++-											ValaCCodeFunctionCall* _tmp220_;
++-											ValaCCodeConstant* _tmp221_;
++-											ValaCCodeConstant* _tmp222_;
++-											ValaCCodeFunctionCall* _tmp223_;
+++										const gchar* _tmp218_;
+++										_tmp218_ = type_id;
+++										if (g_strcmp0 (_tmp218_, "G_TYPE_ULONG") == 0) {
+++											ValaCCodeFunctionCall* _tmp219_;
+++											ValaCCodeIdentifier* _tmp220_;
+++											ValaCCodeIdentifier* _tmp221_;
+++											ValaCCodeFunctionCall* _tmp222_;
+++											ValaCCodeConstant* _tmp223_;
++ 											ValaCCodeConstant* _tmp224_;
++-											ValaCCodeConstant* _tmp225_;
++-											ValaExpression* _tmp226_;
++-											ValaExpression* _tmp227_;
++-											_tmp217_ = cspec;
++-											_tmp218_ = vala_ccode_identifier_new ("g_param_spec_ulong");
++-											_tmp219_ = _tmp218_;
++-											vala_ccode_function_call_set_call (_tmp217_, (ValaCCodeExpression*) _tmp219_);
++-											_vala_ccode_node_unref0 (_tmp219_);
++-											_tmp220_ = cspec;
++-											_tmp221_ = vala_ccode_constant_new ("0");
++-											_tmp222_ = _tmp221_;
++-											vala_ccode_function_call_add_argument (_tmp220_, (ValaCCodeExpression*) _tmp222_);
++-											_vala_ccode_node_unref0 (_tmp222_);
++-											_tmp223_ = cspec;
++-											_tmp224_ = vala_ccode_constant_new ("G_MAXULONG");
++-											_tmp225_ = _tmp224_;
++-											vala_ccode_function_call_add_argument (_tmp223_, (ValaCCodeExpression*) _tmp225_);
++-											_vala_ccode_node_unref0 (_tmp225_);
++-											_tmp226_ = vala_property_get_initializer (prop);
+++											ValaCCodeFunctionCall* _tmp225_;
+++											ValaCCodeConstant* _tmp226_;
+++											ValaCCodeConstant* _tmp227_;
+++											ValaExpression* _tmp228_;
+++											ValaExpression* _tmp229_;
+++											_tmp219_ = cspec;
+++											_tmp220_ = vala_ccode_identifier_new ("g_param_spec_ulong");
+++											_tmp221_ = _tmp220_;
+++											vala_ccode_function_call_set_call (_tmp219_, (ValaCCodeExpression*) _tmp221_);
+++											_vala_ccode_node_unref0 (_tmp221_);
+++											_tmp222_ = cspec;
+++											_tmp223_ = vala_ccode_constant_new ("0");
+++											_tmp224_ = _tmp223_;
+++											vala_ccode_function_call_add_argument (_tmp222_, (ValaCCodeExpression*) _tmp224_);
+++											_vala_ccode_node_unref0 (_tmp224_);
+++											_tmp225_ = cspec;
+++											_tmp226_ = vala_ccode_constant_new ("G_MAXULONG");
++ 											_tmp227_ = _tmp226_;
++-											if (_tmp227_ != NULL) {
++-												ValaCCodeFunctionCall* _tmp228_;
++-												ValaExpression* _tmp229_;
++-												ValaExpression* _tmp230_;
++-												ValaCCodeExpression* _tmp231_;
++-												ValaCCodeExpression* _tmp232_;
++-												_tmp228_ = cspec;
++-												_tmp229_ = vala_property_get_initializer (prop);
++-												_tmp230_ = _tmp229_;
++-												_tmp231_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp230_);
++-												_tmp232_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp231_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-												vala_ccode_function_call_add_argument (_tmp228_, _tmp232_);
++-												_vala_ccode_node_unref0 (_tmp232_);
+++											vala_ccode_function_call_add_argument (_tmp225_, (ValaCCodeExpression*) _tmp227_);
+++											_vala_ccode_node_unref0 (_tmp227_);
+++											_tmp228_ = vala_property_get_initializer (prop);
+++											_tmp229_ = _tmp228_;
+++											if (_tmp229_ != NULL) {
+++												ValaCCodeFunctionCall* _tmp230_;
+++												ValaExpression* _tmp231_;
+++												ValaExpression* _tmp232_;
+++												ValaCCodeExpression* _tmp233_;
+++												ValaCCodeExpression* _tmp234_;
+++												_tmp230_ = cspec;
+++												_tmp231_ = vala_property_get_initializer (prop);
+++												_tmp232_ = _tmp231_;
+++												_tmp233_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp232_);
+++												_tmp234_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp233_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++												vala_ccode_function_call_add_argument (_tmp230_, _tmp234_);
+++												_vala_ccode_node_unref0 (_tmp234_);
++ 											} else {
++-												ValaCCodeFunctionCall* _tmp233_;
++-												ValaCCodeConstant* _tmp234_;
++-												ValaCCodeConstant* _tmp235_;
++-												_tmp233_ = cspec;
++-												_tmp234_ = vala_ccode_constant_new ("0UL");
++-												_tmp235_ = _tmp234_;
++-												vala_ccode_function_call_add_argument (_tmp233_, (ValaCCodeExpression*) _tmp235_);
++-												_vala_ccode_node_unref0 (_tmp235_);
+++												ValaCCodeFunctionCall* _tmp235_;
+++												ValaCCodeConstant* _tmp236_;
+++												ValaCCodeConstant* _tmp237_;
+++												_tmp235_ = cspec;
+++												_tmp236_ = vala_ccode_constant_new ("0UL");
+++												_tmp237_ = _tmp236_;
+++												vala_ccode_function_call_add_argument (_tmp235_, (ValaCCodeExpression*) _tmp237_);
+++												_vala_ccode_node_unref0 (_tmp237_);
++ 											}
++ 										} else {
++-											const gchar* _tmp236_;
++-											_tmp236_ = type_id;
++-											if (g_strcmp0 (_tmp236_, "G_TYPE_BOOLEAN") == 0) {
++-												ValaCCodeFunctionCall* _tmp237_;
++-												ValaCCodeIdentifier* _tmp238_;
++-												ValaCCodeIdentifier* _tmp239_;
++-												ValaExpression* _tmp240_;
++-												ValaExpression* _tmp241_;
++-												_tmp237_ = cspec;
++-												_tmp238_ = vala_ccode_identifier_new ("g_param_spec_boolean");
++-												_tmp239_ = _tmp238_;
++-												vala_ccode_function_call_set_call (_tmp237_, (ValaCCodeExpression*) _tmp239_);
++-												_vala_ccode_node_unref0 (_tmp239_);
++-												_tmp240_ = vala_property_get_initializer (prop);
+++											const gchar* _tmp238_;
+++											_tmp238_ = type_id;
+++											if (g_strcmp0 (_tmp238_, "G_TYPE_BOOLEAN") == 0) {
+++												ValaCCodeFunctionCall* _tmp239_;
+++												ValaCCodeIdentifier* _tmp240_;
+++												ValaCCodeIdentifier* _tmp241_;
+++												ValaExpression* _tmp242_;
+++												ValaExpression* _tmp243_;
+++												_tmp239_ = cspec;
+++												_tmp240_ = vala_ccode_identifier_new ("g_param_spec_boolean");
++ 												_tmp241_ = _tmp240_;
++-												if (_tmp241_ != NULL) {
++-													ValaCCodeFunctionCall* _tmp242_;
++-													ValaExpression* _tmp243_;
++-													ValaExpression* _tmp244_;
++-													ValaCCodeExpression* _tmp245_;
++-													ValaCCodeExpression* _tmp246_;
++-													_tmp242_ = cspec;
++-													_tmp243_ = vala_property_get_initializer (prop);
++-													_tmp244_ = _tmp243_;
++-													_tmp245_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp244_);
++-													_tmp246_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp245_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-													vala_ccode_function_call_add_argument (_tmp242_, _tmp246_);
++-													_vala_ccode_node_unref0 (_tmp246_);
+++												vala_ccode_function_call_set_call (_tmp239_, (ValaCCodeExpression*) _tmp241_);
+++												_vala_ccode_node_unref0 (_tmp241_);
+++												_tmp242_ = vala_property_get_initializer (prop);
+++												_tmp243_ = _tmp242_;
+++												if (_tmp243_ != NULL) {
+++													ValaCCodeFunctionCall* _tmp244_;
+++													ValaExpression* _tmp245_;
+++													ValaExpression* _tmp246_;
+++													ValaCCodeExpression* _tmp247_;
+++													ValaCCodeExpression* _tmp248_;
+++													_tmp244_ = cspec;
+++													_tmp245_ = vala_property_get_initializer (prop);
+++													_tmp246_ = _tmp245_;
+++													_tmp247_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp246_);
+++													_tmp248_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp247_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++													vala_ccode_function_call_add_argument (_tmp244_, _tmp248_);
+++													_vala_ccode_node_unref0 (_tmp248_);
++ 												} else {
++-													ValaCCodeFunctionCall* _tmp247_;
++-													ValaCCodeConstant* _tmp248_;
++-													ValaCCodeConstant* _tmp249_;
++-													_tmp247_ = cspec;
++-													_tmp248_ = vala_ccode_constant_new ("FALSE");
++-													_tmp249_ = _tmp248_;
++-													vala_ccode_function_call_add_argument (_tmp247_, (ValaCCodeExpression*) _tmp249_);
++-													_vala_ccode_node_unref0 (_tmp249_);
+++													ValaCCodeFunctionCall* _tmp249_;
+++													ValaCCodeConstant* _tmp250_;
+++													ValaCCodeConstant* _tmp251_;
+++													_tmp249_ = cspec;
+++													_tmp250_ = vala_ccode_constant_new ("FALSE");
+++													_tmp251_ = _tmp250_;
+++													vala_ccode_function_call_add_argument (_tmp249_, (ValaCCodeExpression*) _tmp251_);
+++													_vala_ccode_node_unref0 (_tmp251_);
++ 												}
++ 											} else {
++-												const gchar* _tmp250_;
++-												_tmp250_ = type_id;
++-												if (g_strcmp0 (_tmp250_, "G_TYPE_CHAR") == 0) {
++-													ValaCCodeFunctionCall* _tmp251_;
++-													ValaCCodeIdentifier* _tmp252_;
++-													ValaCCodeIdentifier* _tmp253_;
++-													ValaCCodeFunctionCall* _tmp254_;
++-													ValaCCodeConstant* _tmp255_;
++-													ValaCCodeConstant* _tmp256_;
++-													ValaCCodeFunctionCall* _tmp257_;
+++												const gchar* _tmp252_;
+++												_tmp252_ = type_id;
+++												if (g_strcmp0 (_tmp252_, "G_TYPE_CHAR") == 0) {
+++													ValaCCodeFunctionCall* _tmp253_;
+++													ValaCCodeIdentifier* _tmp254_;
+++													ValaCCodeIdentifier* _tmp255_;
+++													ValaCCodeFunctionCall* _tmp256_;
+++													ValaCCodeConstant* _tmp257_;
++ 													ValaCCodeConstant* _tmp258_;
++-													ValaCCodeConstant* _tmp259_;
++-													ValaExpression* _tmp260_;
++-													ValaExpression* _tmp261_;
++-													_tmp251_ = cspec;
++-													_tmp252_ = vala_ccode_identifier_new ("g_param_spec_char");
++-													_tmp253_ = _tmp252_;
++-													vala_ccode_function_call_set_call (_tmp251_, (ValaCCodeExpression*) _tmp253_);
++-													_vala_ccode_node_unref0 (_tmp253_);
++-													_tmp254_ = cspec;
++-													_tmp255_ = vala_ccode_constant_new ("G_MININT8");
++-													_tmp256_ = _tmp255_;
++-													vala_ccode_function_call_add_argument (_tmp254_, (ValaCCodeExpression*) _tmp256_);
++-													_vala_ccode_node_unref0 (_tmp256_);
++-													_tmp257_ = cspec;
++-													_tmp258_ = vala_ccode_constant_new ("G_MAXINT8");
++-													_tmp259_ = _tmp258_;
++-													vala_ccode_function_call_add_argument (_tmp257_, (ValaCCodeExpression*) _tmp259_);
++-													_vala_ccode_node_unref0 (_tmp259_);
++-													_tmp260_ = vala_property_get_initializer (prop);
+++													ValaCCodeFunctionCall* _tmp259_;
+++													ValaCCodeConstant* _tmp260_;
+++													ValaCCodeConstant* _tmp261_;
+++													ValaExpression* _tmp262_;
+++													ValaExpression* _tmp263_;
+++													_tmp253_ = cspec;
+++													_tmp254_ = vala_ccode_identifier_new ("g_param_spec_char");
+++													_tmp255_ = _tmp254_;
+++													vala_ccode_function_call_set_call (_tmp253_, (ValaCCodeExpression*) _tmp255_);
+++													_vala_ccode_node_unref0 (_tmp255_);
+++													_tmp256_ = cspec;
+++													_tmp257_ = vala_ccode_constant_new ("G_MININT8");
+++													_tmp258_ = _tmp257_;
+++													vala_ccode_function_call_add_argument (_tmp256_, (ValaCCodeExpression*) _tmp258_);
+++													_vala_ccode_node_unref0 (_tmp258_);
+++													_tmp259_ = cspec;
+++													_tmp260_ = vala_ccode_constant_new ("G_MAXINT8");
++ 													_tmp261_ = _tmp260_;
++-													if (_tmp261_ != NULL) {
++-														ValaCCodeFunctionCall* _tmp262_;
++-														ValaExpression* _tmp263_;
++-														ValaExpression* _tmp264_;
++-														ValaCCodeExpression* _tmp265_;
++-														ValaCCodeExpression* _tmp266_;
++-														_tmp262_ = cspec;
++-														_tmp263_ = vala_property_get_initializer (prop);
++-														_tmp264_ = _tmp263_;
++-														_tmp265_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp264_);
++-														_tmp266_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp265_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-														vala_ccode_function_call_add_argument (_tmp262_, _tmp266_);
++-														_vala_ccode_node_unref0 (_tmp266_);
+++													vala_ccode_function_call_add_argument (_tmp259_, (ValaCCodeExpression*) _tmp261_);
+++													_vala_ccode_node_unref0 (_tmp261_);
+++													_tmp262_ = vala_property_get_initializer (prop);
+++													_tmp263_ = _tmp262_;
+++													if (_tmp263_ != NULL) {
+++														ValaCCodeFunctionCall* _tmp264_;
+++														ValaExpression* _tmp265_;
+++														ValaExpression* _tmp266_;
+++														ValaCCodeExpression* _tmp267_;
+++														ValaCCodeExpression* _tmp268_;
+++														_tmp264_ = cspec;
+++														_tmp265_ = vala_property_get_initializer (prop);
+++														_tmp266_ = _tmp265_;
+++														_tmp267_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp266_);
+++														_tmp268_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp267_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++														vala_ccode_function_call_add_argument (_tmp264_, _tmp268_);
+++														_vala_ccode_node_unref0 (_tmp268_);
++ 													} else {
++-														ValaCCodeFunctionCall* _tmp267_;
++-														ValaCCodeConstant* _tmp268_;
++-														ValaCCodeConstant* _tmp269_;
++-														_tmp267_ = cspec;
++-														_tmp268_ = vala_ccode_constant_new ("0");
++-														_tmp269_ = _tmp268_;
++-														vala_ccode_function_call_add_argument (_tmp267_, (ValaCCodeExpression*) _tmp269_);
++-														_vala_ccode_node_unref0 (_tmp269_);
+++														ValaCCodeFunctionCall* _tmp269_;
+++														ValaCCodeConstant* _tmp270_;
+++														ValaCCodeConstant* _tmp271_;
+++														_tmp269_ = cspec;
+++														_tmp270_ = vala_ccode_constant_new ("0");
+++														_tmp271_ = _tmp270_;
+++														vala_ccode_function_call_add_argument (_tmp269_, (ValaCCodeExpression*) _tmp271_);
+++														_vala_ccode_node_unref0 (_tmp271_);
++ 													}
++ 												} else {
++-													const gchar* _tmp270_;
++-													_tmp270_ = type_id;
++-													if (g_strcmp0 (_tmp270_, "G_TYPE_UCHAR") == 0) {
++-														ValaCCodeFunctionCall* _tmp271_;
++-														ValaCCodeIdentifier* _tmp272_;
++-														ValaCCodeIdentifier* _tmp273_;
++-														ValaCCodeFunctionCall* _tmp274_;
++-														ValaCCodeConstant* _tmp275_;
++-														ValaCCodeConstant* _tmp276_;
++-														ValaCCodeFunctionCall* _tmp277_;
+++													const gchar* _tmp272_;
+++													_tmp272_ = type_id;
+++													if (g_strcmp0 (_tmp272_, "G_TYPE_UCHAR") == 0) {
+++														ValaCCodeFunctionCall* _tmp273_;
+++														ValaCCodeIdentifier* _tmp274_;
+++														ValaCCodeIdentifier* _tmp275_;
+++														ValaCCodeFunctionCall* _tmp276_;
+++														ValaCCodeConstant* _tmp277_;
++ 														ValaCCodeConstant* _tmp278_;
++-														ValaCCodeConstant* _tmp279_;
++-														ValaExpression* _tmp280_;
++-														ValaExpression* _tmp281_;
++-														_tmp271_ = cspec;
++-														_tmp272_ = vala_ccode_identifier_new ("g_param_spec_uchar");
++-														_tmp273_ = _tmp272_;
++-														vala_ccode_function_call_set_call (_tmp271_, (ValaCCodeExpression*) _tmp273_);
++-														_vala_ccode_node_unref0 (_tmp273_);
++-														_tmp274_ = cspec;
++-														_tmp275_ = vala_ccode_constant_new ("0");
++-														_tmp276_ = _tmp275_;
++-														vala_ccode_function_call_add_argument (_tmp274_, (ValaCCodeExpression*) _tmp276_);
++-														_vala_ccode_node_unref0 (_tmp276_);
++-														_tmp277_ = cspec;
++-														_tmp278_ = vala_ccode_constant_new ("G_MAXUINT8");
++-														_tmp279_ = _tmp278_;
++-														vala_ccode_function_call_add_argument (_tmp277_, (ValaCCodeExpression*) _tmp279_);
++-														_vala_ccode_node_unref0 (_tmp279_);
++-														_tmp280_ = vala_property_get_initializer (prop);
+++														ValaCCodeFunctionCall* _tmp279_;
+++														ValaCCodeConstant* _tmp280_;
+++														ValaCCodeConstant* _tmp281_;
+++														ValaExpression* _tmp282_;
+++														ValaExpression* _tmp283_;
+++														_tmp273_ = cspec;
+++														_tmp274_ = vala_ccode_identifier_new ("g_param_spec_uchar");
+++														_tmp275_ = _tmp274_;
+++														vala_ccode_function_call_set_call (_tmp273_, (ValaCCodeExpression*) _tmp275_);
+++														_vala_ccode_node_unref0 (_tmp275_);
+++														_tmp276_ = cspec;
+++														_tmp277_ = vala_ccode_constant_new ("0");
+++														_tmp278_ = _tmp277_;
+++														vala_ccode_function_call_add_argument (_tmp276_, (ValaCCodeExpression*) _tmp278_);
+++														_vala_ccode_node_unref0 (_tmp278_);
+++														_tmp279_ = cspec;
+++														_tmp280_ = vala_ccode_constant_new ("G_MAXUINT8");
++ 														_tmp281_ = _tmp280_;
++-														if (_tmp281_ != NULL) {
++-															ValaCCodeFunctionCall* _tmp282_;
++-															ValaExpression* _tmp283_;
++-															ValaExpression* _tmp284_;
++-															ValaCCodeExpression* _tmp285_;
++-															ValaCCodeExpression* _tmp286_;
++-															_tmp282_ = cspec;
++-															_tmp283_ = vala_property_get_initializer (prop);
++-															_tmp284_ = _tmp283_;
++-															_tmp285_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp284_);
++-															_tmp286_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp285_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-															vala_ccode_function_call_add_argument (_tmp282_, _tmp286_);
++-															_vala_ccode_node_unref0 (_tmp286_);
+++														vala_ccode_function_call_add_argument (_tmp279_, (ValaCCodeExpression*) _tmp281_);
+++														_vala_ccode_node_unref0 (_tmp281_);
+++														_tmp282_ = vala_property_get_initializer (prop);
+++														_tmp283_ = _tmp282_;
+++														if (_tmp283_ != NULL) {
+++															ValaCCodeFunctionCall* _tmp284_;
+++															ValaExpression* _tmp285_;
+++															ValaExpression* _tmp286_;
+++															ValaCCodeExpression* _tmp287_;
+++															ValaCCodeExpression* _tmp288_;
+++															_tmp284_ = cspec;
+++															_tmp285_ = vala_property_get_initializer (prop);
+++															_tmp286_ = _tmp285_;
+++															_tmp287_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp286_);
+++															_tmp288_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp287_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++															vala_ccode_function_call_add_argument (_tmp284_, _tmp288_);
+++															_vala_ccode_node_unref0 (_tmp288_);
++ 														} else {
++-															ValaCCodeFunctionCall* _tmp287_;
++-															ValaCCodeConstant* _tmp288_;
++-															ValaCCodeConstant* _tmp289_;
++-															_tmp287_ = cspec;
++-															_tmp288_ = vala_ccode_constant_new ("0");
++-															_tmp289_ = _tmp288_;
++-															vala_ccode_function_call_add_argument (_tmp287_, (ValaCCodeExpression*) _tmp289_);
++-															_vala_ccode_node_unref0 (_tmp289_);
+++															ValaCCodeFunctionCall* _tmp289_;
+++															ValaCCodeConstant* _tmp290_;
+++															ValaCCodeConstant* _tmp291_;
+++															_tmp289_ = cspec;
+++															_tmp290_ = vala_ccode_constant_new ("0");
+++															_tmp291_ = _tmp290_;
+++															vala_ccode_function_call_add_argument (_tmp289_, (ValaCCodeExpression*) _tmp291_);
+++															_vala_ccode_node_unref0 (_tmp291_);
++ 														}
++ 													} else {
++-														const gchar* _tmp290_;
++-														_tmp290_ = type_id;
++-														if (g_strcmp0 (_tmp290_, "G_TYPE_FLOAT") == 0) {
++-															ValaCCodeFunctionCall* _tmp291_;
++-															ValaCCodeIdentifier* _tmp292_;
++-															ValaCCodeIdentifier* _tmp293_;
++-															ValaCCodeFunctionCall* _tmp294_;
++-															ValaCCodeConstant* _tmp295_;
++-															ValaCCodeConstant* _tmp296_;
++-															ValaCCodeFunctionCall* _tmp297_;
+++														const gchar* _tmp292_;
+++														_tmp292_ = type_id;
+++														if (g_strcmp0 (_tmp292_, "G_TYPE_FLOAT") == 0) {
+++															ValaCCodeFunctionCall* _tmp293_;
+++															ValaCCodeIdentifier* _tmp294_;
+++															ValaCCodeIdentifier* _tmp295_;
+++															ValaCCodeFunctionCall* _tmp296_;
+++															ValaCCodeConstant* _tmp297_;
++ 															ValaCCodeConstant* _tmp298_;
++-															ValaCCodeConstant* _tmp299_;
++-															ValaExpression* _tmp300_;
++-															ValaExpression* _tmp301_;
++-															_tmp291_ = cspec;
++-															_tmp292_ = vala_ccode_identifier_new ("g_param_spec_float");
++-															_tmp293_ = _tmp292_;
++-															vala_ccode_function_call_set_call (_tmp291_, (ValaCCodeExpression*) _tmp293_);
++-															_vala_ccode_node_unref0 (_tmp293_);
++-															_tmp294_ = cspec;
++-															_tmp295_ = vala_ccode_constant_new ("-G_MAXFLOAT");
++-															_tmp296_ = _tmp295_;
++-															vala_ccode_function_call_add_argument (_tmp294_, (ValaCCodeExpression*) _tmp296_);
++-															_vala_ccode_node_unref0 (_tmp296_);
++-															_tmp297_ = cspec;
++-															_tmp298_ = vala_ccode_constant_new ("G_MAXFLOAT");
++-															_tmp299_ = _tmp298_;
++-															vala_ccode_function_call_add_argument (_tmp297_, (ValaCCodeExpression*) _tmp299_);
++-															_vala_ccode_node_unref0 (_tmp299_);
++-															_tmp300_ = vala_property_get_initializer (prop);
+++															ValaCCodeFunctionCall* _tmp299_;
+++															ValaCCodeConstant* _tmp300_;
+++															ValaCCodeConstant* _tmp301_;
+++															ValaExpression* _tmp302_;
+++															ValaExpression* _tmp303_;
+++															_tmp293_ = cspec;
+++															_tmp294_ = vala_ccode_identifier_new ("g_param_spec_float");
+++															_tmp295_ = _tmp294_;
+++															vala_ccode_function_call_set_call (_tmp293_, (ValaCCodeExpression*) _tmp295_);
+++															_vala_ccode_node_unref0 (_tmp295_);
+++															_tmp296_ = cspec;
+++															_tmp297_ = vala_ccode_constant_new ("-G_MAXFLOAT");
+++															_tmp298_ = _tmp297_;
+++															vala_ccode_function_call_add_argument (_tmp296_, (ValaCCodeExpression*) _tmp298_);
+++															_vala_ccode_node_unref0 (_tmp298_);
+++															_tmp299_ = cspec;
+++															_tmp300_ = vala_ccode_constant_new ("G_MAXFLOAT");
++ 															_tmp301_ = _tmp300_;
++-															if (_tmp301_ != NULL) {
++-																ValaCCodeFunctionCall* _tmp302_;
++-																ValaExpression* _tmp303_;
++-																ValaExpression* _tmp304_;
++-																ValaCCodeExpression* _tmp305_;
++-																ValaCCodeExpression* _tmp306_;
++-																_tmp302_ = cspec;
++-																_tmp303_ = vala_property_get_initializer (prop);
++-																_tmp304_ = _tmp303_;
++-																_tmp305_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp304_);
++-																_tmp306_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp305_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-																vala_ccode_function_call_add_argument (_tmp302_, _tmp306_);
++-																_vala_ccode_node_unref0 (_tmp306_);
+++															vala_ccode_function_call_add_argument (_tmp299_, (ValaCCodeExpression*) _tmp301_);
+++															_vala_ccode_node_unref0 (_tmp301_);
+++															_tmp302_ = vala_property_get_initializer (prop);
+++															_tmp303_ = _tmp302_;
+++															if (_tmp303_ != NULL) {
+++																ValaCCodeFunctionCall* _tmp304_;
+++																ValaExpression* _tmp305_;
+++																ValaExpression* _tmp306_;
+++																ValaCCodeExpression* _tmp307_;
+++																ValaCCodeExpression* _tmp308_;
+++																_tmp304_ = cspec;
+++																_tmp305_ = vala_property_get_initializer (prop);
+++																_tmp306_ = _tmp305_;
+++																_tmp307_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp306_);
+++																_tmp308_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp307_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++																vala_ccode_function_call_add_argument (_tmp304_, _tmp308_);
+++																_vala_ccode_node_unref0 (_tmp308_);
++ 															} else {
++-																ValaCCodeFunctionCall* _tmp307_;
++-																ValaCCodeConstant* _tmp308_;
++-																ValaCCodeConstant* _tmp309_;
++-																_tmp307_ = cspec;
++-																_tmp308_ = vala_ccode_constant_new ("0.0F");
++-																_tmp309_ = _tmp308_;
++-																vala_ccode_function_call_add_argument (_tmp307_, (ValaCCodeExpression*) _tmp309_);
++-																_vala_ccode_node_unref0 (_tmp309_);
+++																ValaCCodeFunctionCall* _tmp309_;
+++																ValaCCodeConstant* _tmp310_;
+++																ValaCCodeConstant* _tmp311_;
+++																_tmp309_ = cspec;
+++																_tmp310_ = vala_ccode_constant_new ("0.0F");
+++																_tmp311_ = _tmp310_;
+++																vala_ccode_function_call_add_argument (_tmp309_, (ValaCCodeExpression*) _tmp311_);
+++																_vala_ccode_node_unref0 (_tmp311_);
++ 															}
++ 														} else {
++-															const gchar* _tmp310_;
++-															_tmp310_ = type_id;
++-															if (g_strcmp0 (_tmp310_, "G_TYPE_DOUBLE") == 0) {
++-																ValaCCodeFunctionCall* _tmp311_;
++-																ValaCCodeIdentifier* _tmp312_;
++-																ValaCCodeIdentifier* _tmp313_;
++-																ValaCCodeFunctionCall* _tmp314_;
++-																ValaCCodeConstant* _tmp315_;
++-																ValaCCodeConstant* _tmp316_;
++-																ValaCCodeFunctionCall* _tmp317_;
+++															const gchar* _tmp312_;
+++															_tmp312_ = type_id;
+++															if (g_strcmp0 (_tmp312_, "G_TYPE_DOUBLE") == 0) {
+++																ValaCCodeFunctionCall* _tmp313_;
+++																ValaCCodeIdentifier* _tmp314_;
+++																ValaCCodeIdentifier* _tmp315_;
+++																ValaCCodeFunctionCall* _tmp316_;
+++																ValaCCodeConstant* _tmp317_;
++ 																ValaCCodeConstant* _tmp318_;
++-																ValaCCodeConstant* _tmp319_;
++-																ValaExpression* _tmp320_;
++-																ValaExpression* _tmp321_;
++-																_tmp311_ = cspec;
++-																_tmp312_ = vala_ccode_identifier_new ("g_param_spec_double");
++-																_tmp313_ = _tmp312_;
++-																vala_ccode_function_call_set_call (_tmp311_, (ValaCCodeExpression*) _tmp313_);
++-																_vala_ccode_node_unref0 (_tmp313_);
++-																_tmp314_ = cspec;
++-																_tmp315_ = vala_ccode_constant_new ("-G_MAXDOUBLE");
++-																_tmp316_ = _tmp315_;
++-																vala_ccode_function_call_add_argument (_tmp314_, (ValaCCodeExpression*) _tmp316_);
++-																_vala_ccode_node_unref0 (_tmp316_);
++-																_tmp317_ = cspec;
++-																_tmp318_ = vala_ccode_constant_new ("G_MAXDOUBLE");
++-																_tmp319_ = _tmp318_;
++-																vala_ccode_function_call_add_argument (_tmp317_, (ValaCCodeExpression*) _tmp319_);
++-																_vala_ccode_node_unref0 (_tmp319_);
++-																_tmp320_ = vala_property_get_initializer (prop);
+++																ValaCCodeFunctionCall* _tmp319_;
+++																ValaCCodeConstant* _tmp320_;
+++																ValaCCodeConstant* _tmp321_;
+++																ValaExpression* _tmp322_;
+++																ValaExpression* _tmp323_;
+++																_tmp313_ = cspec;
+++																_tmp314_ = vala_ccode_identifier_new ("g_param_spec_double");
+++																_tmp315_ = _tmp314_;
+++																vala_ccode_function_call_set_call (_tmp313_, (ValaCCodeExpression*) _tmp315_);
+++																_vala_ccode_node_unref0 (_tmp315_);
+++																_tmp316_ = cspec;
+++																_tmp317_ = vala_ccode_constant_new ("-G_MAXDOUBLE");
+++																_tmp318_ = _tmp317_;
+++																vala_ccode_function_call_add_argument (_tmp316_, (ValaCCodeExpression*) _tmp318_);
+++																_vala_ccode_node_unref0 (_tmp318_);
+++																_tmp319_ = cspec;
+++																_tmp320_ = vala_ccode_constant_new ("G_MAXDOUBLE");
++ 																_tmp321_ = _tmp320_;
++-																if (_tmp321_ != NULL) {
++-																	ValaCCodeFunctionCall* _tmp322_;
++-																	ValaExpression* _tmp323_;
++-																	ValaExpression* _tmp324_;
++-																	ValaCCodeExpression* _tmp325_;
++-																	ValaCCodeExpression* _tmp326_;
++-																	_tmp322_ = cspec;
++-																	_tmp323_ = vala_property_get_initializer (prop);
++-																	_tmp324_ = _tmp323_;
++-																	_tmp325_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp324_);
++-																	_tmp326_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp325_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-																	vala_ccode_function_call_add_argument (_tmp322_, _tmp326_);
++-																	_vala_ccode_node_unref0 (_tmp326_);
+++																vala_ccode_function_call_add_argument (_tmp319_, (ValaCCodeExpression*) _tmp321_);
+++																_vala_ccode_node_unref0 (_tmp321_);
+++																_tmp322_ = vala_property_get_initializer (prop);
+++																_tmp323_ = _tmp322_;
+++																if (_tmp323_ != NULL) {
+++																	ValaCCodeFunctionCall* _tmp324_;
+++																	ValaExpression* _tmp325_;
+++																	ValaExpression* _tmp326_;
+++																	ValaCCodeExpression* _tmp327_;
+++																	ValaCCodeExpression* _tmp328_;
+++																	_tmp324_ = cspec;
+++																	_tmp325_ = vala_property_get_initializer (prop);
+++																	_tmp326_ = _tmp325_;
+++																	_tmp327_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp326_);
+++																	_tmp328_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp327_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++																	vala_ccode_function_call_add_argument (_tmp324_, _tmp328_);
+++																	_vala_ccode_node_unref0 (_tmp328_);
++ 																} else {
++-																	ValaCCodeFunctionCall* _tmp327_;
++-																	ValaCCodeConstant* _tmp328_;
++-																	ValaCCodeConstant* _tmp329_;
++-																	_tmp327_ = cspec;
++-																	_tmp328_ = vala_ccode_constant_new ("0.0");
++-																	_tmp329_ = _tmp328_;
++-																	vala_ccode_function_call_add_argument (_tmp327_, (ValaCCodeExpression*) _tmp329_);
++-																	_vala_ccode_node_unref0 (_tmp329_);
+++																	ValaCCodeFunctionCall* _tmp329_;
+++																	ValaCCodeConstant* _tmp330_;
+++																	ValaCCodeConstant* _tmp331_;
+++																	_tmp329_ = cspec;
+++																	_tmp330_ = vala_ccode_constant_new ("0.0");
+++																	_tmp331_ = _tmp330_;
+++																	vala_ccode_function_call_add_argument (_tmp329_, (ValaCCodeExpression*) _tmp331_);
+++																	_vala_ccode_node_unref0 (_tmp331_);
++ 																}
++ 															} else {
++-																const gchar* _tmp330_;
++-																_tmp330_ = type_id;
++-																if (g_strcmp0 (_tmp330_, "G_TYPE_GTYPE") == 0) {
++-																	ValaCCodeFunctionCall* _tmp331_;
++-																	ValaCCodeIdentifier* _tmp332_;
++-																	ValaCCodeIdentifier* _tmp333_;
++-																	ValaExpression* _tmp334_;
++-																	ValaExpression* _tmp335_;
++-																	_tmp331_ = cspec;
++-																	_tmp332_ = vala_ccode_identifier_new ("g_param_spec_gtype");
++-																	_tmp333_ = _tmp332_;
++-																	vala_ccode_function_call_set_call (_tmp331_, (ValaCCodeExpression*) _tmp333_);
++-																	_vala_ccode_node_unref0 (_tmp333_);
++-																	_tmp334_ = vala_property_get_initializer (prop);
+++																const gchar* _tmp332_;
+++																_tmp332_ = type_id;
+++																if (g_strcmp0 (_tmp332_, "G_TYPE_GTYPE") == 0) {
+++																	ValaCCodeFunctionCall* _tmp333_;
+++																	ValaCCodeIdentifier* _tmp334_;
+++																	ValaCCodeIdentifier* _tmp335_;
+++																	ValaExpression* _tmp336_;
+++																	ValaExpression* _tmp337_;
+++																	_tmp333_ = cspec;
+++																	_tmp334_ = vala_ccode_identifier_new ("g_param_spec_gtype");
++ 																	_tmp335_ = _tmp334_;
++-																	if (_tmp335_ != NULL) {
++-																		ValaCCodeFunctionCall* _tmp336_;
++-																		ValaExpression* _tmp337_;
++-																		ValaExpression* _tmp338_;
++-																		ValaCCodeExpression* _tmp339_;
++-																		ValaCCodeExpression* _tmp340_;
++-																		_tmp336_ = cspec;
++-																		_tmp337_ = vala_property_get_initializer (prop);
++-																		_tmp338_ = _tmp337_;
++-																		_tmp339_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp338_);
++-																		_tmp340_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp339_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
++-																		vala_ccode_function_call_add_argument (_tmp336_, _tmp340_);
++-																		_vala_ccode_node_unref0 (_tmp340_);
+++																	vala_ccode_function_call_set_call (_tmp333_, (ValaCCodeExpression*) _tmp335_);
+++																	_vala_ccode_node_unref0 (_tmp335_);
+++																	_tmp336_ = vala_property_get_initializer (prop);
+++																	_tmp337_ = _tmp336_;
+++																	if (_tmp337_ != NULL) {
+++																		ValaCCodeFunctionCall* _tmp338_;
+++																		ValaExpression* _tmp339_;
+++																		ValaExpression* _tmp340_;
+++																		ValaCCodeExpression* _tmp341_;
+++																		ValaCCodeExpression* _tmp342_;
+++																		_tmp338_ = cspec;
+++																		_tmp339_ = vala_property_get_initializer (prop);
+++																		_tmp340_ = _tmp339_;
+++																		_tmp341_ = vala_ccode_base_module_get_ccodenode ((ValaCCodeBaseModule*) self, _tmp340_);
+++																		_tmp342_ = G_TYPE_CHECK_INSTANCE_CAST (_tmp341_, VALA_TYPE_CCODE_EXPRESSION, ValaCCodeExpression);
+++																		vala_ccode_function_call_add_argument (_tmp338_, _tmp342_);
+++																		_vala_ccode_node_unref0 (_tmp342_);
++ 																	} else {
++-																		ValaCCodeFunctionCall* _tmp341_;
++-																		ValaCCodeConstant* _tmp342_;
++-																		ValaCCodeConstant* _tmp343_;
++-																		_tmp341_ = cspec;
++-																		_tmp342_ = vala_ccode_constant_new ("G_TYPE_NONE");
++-																		_tmp343_ = _tmp342_;
++-																		vala_ccode_function_call_add_argument (_tmp341_, (ValaCCodeExpression*) _tmp343_);
++-																		_vala_ccode_node_unref0 (_tmp343_);
+++																		ValaCCodeFunctionCall* _tmp343_;
+++																		ValaCCodeConstant* _tmp344_;
+++																		ValaCCodeConstant* _tmp345_;
+++																		_tmp343_ = cspec;
+++																		_tmp344_ = vala_ccode_constant_new ("G_TYPE_NONE");
+++																		_tmp345_ = _tmp344_;
+++																		vala_ccode_function_call_add_argument (_tmp343_, (ValaCCodeExpression*) _tmp345_);
+++																		_vala_ccode_node_unref0 (_tmp345_);
++ 																	}
++ 																} else {
++-																	ValaCCodeFunctionCall* _tmp344_;
++-																	ValaCCodeIdentifier* _tmp345_;
++-																	ValaCCodeIdentifier* _tmp346_;
++-																	ValaCCodeFunctionCall* _tmp347_;
++-																	const gchar* _tmp348_;
++-																	ValaCCodeIdentifier* _tmp349_;
++-																	ValaCCodeIdentifier* _tmp350_;
++-																	_tmp344_ = cspec;
++-																	_tmp345_ = vala_ccode_identifier_new ("g_param_spec_boxed");
++-																	_tmp346_ = _tmp345_;
++-																	vala_ccode_function_call_set_call (_tmp344_, (ValaCCodeExpression*) _tmp346_);
++-																	_vala_ccode_node_unref0 (_tmp346_);
++-																	_tmp347_ = cspec;
++-																	_tmp348_ = type_id;
++-																	_tmp349_ = vala_ccode_identifier_new (_tmp348_);
++-																	_tmp350_ = _tmp349_;
++-																	vala_ccode_function_call_add_argument (_tmp347_, (ValaCCodeExpression*) _tmp350_);
++-																	_vala_ccode_node_unref0 (_tmp350_);
+++																	ValaCCodeFunctionCall* _tmp346_;
+++																	ValaCCodeIdentifier* _tmp347_;
+++																	ValaCCodeIdentifier* _tmp348_;
+++																	ValaCCodeFunctionCall* _tmp349_;
+++																	const gchar* _tmp350_;
+++																	ValaCCodeIdentifier* _tmp351_;
+++																	ValaCCodeIdentifier* _tmp352_;
+++																	_tmp346_ = cspec;
+++																	_tmp347_ = vala_ccode_identifier_new ("g_param_spec_boxed");
+++																	_tmp348_ = _tmp347_;
+++																	vala_ccode_function_call_set_call (_tmp346_, (ValaCCodeExpression*) _tmp348_);
+++																	_vala_ccode_node_unref0 (_tmp348_);
+++																	_tmp349_ = cspec;
+++																	_tmp350_ = type_id;
+++																	_tmp351_ = vala_ccode_identifier_new (_tmp350_);
+++																	_tmp352_ = _tmp351_;
+++																	vala_ccode_function_call_add_argument (_tmp349_, (ValaCCodeExpression*) _tmp352_);
+++																	_vala_ccode_node_unref0 (_tmp352_);
++ 																}
++ 															}
++ 														}
++@@ -12523,193 +12531,193 @@
++ 					}
++ 					_g_free0 (type_id);
++ 				} else {
++-					gboolean _tmp351_ = FALSE;
++-					ValaDataType* _tmp352_;
++-					ValaDataType* _tmp353_;
++-					_tmp352_ = vala_property_get_property_type (prop);
++-					_tmp353_ = _tmp352_;
++-					if (G_TYPE_CHECK_INSTANCE_TYPE (_tmp353_, VALA_TYPE_ARRAY_TYPE)) {
++-						ValaDataType* _tmp354_;
++-						ValaDataType* _tmp355_;
+++					gboolean _tmp353_ = FALSE;
+++					ValaDataType* _tmp354_;
+++					ValaDataType* _tmp355_;
+++					_tmp354_ = vala_property_get_property_type (prop);
+++					_tmp355_ = _tmp354_;
+++					if (G_TYPE_CHECK_INSTANCE_TYPE (_tmp355_, VALA_TYPE_ARRAY_TYPE)) {
++ 						ValaDataType* _tmp356_;
++ 						ValaDataType* _tmp357_;
++-						ValaTypeSymbol* _tmp358_;
++-						ValaTypeSymbol* _tmp359_;
++-						ValaDataType* _tmp360_;
+++						ValaDataType* _tmp358_;
+++						ValaDataType* _tmp359_;
+++						ValaTypeSymbol* _tmp360_;
++ 						ValaTypeSymbol* _tmp361_;
++-						ValaTypeSymbol* _tmp362_;
++-						_tmp354_ = vala_property_get_property_type (prop);
++-						_tmp355_ = _tmp354_;
++-						_tmp356_ = vala_array_type_get_element_type (G_TYPE_CHECK_INSTANCE_CAST (_tmp355_, VALA_TYPE_ARRAY_TYPE, ValaArrayType));
+++						ValaDataType* _tmp362_;
+++						ValaTypeSymbol* _tmp363_;
+++						ValaTypeSymbol* _tmp364_;
+++						_tmp356_ = vala_property_get_property_type (prop);
++ 						_tmp357_ = _tmp356_;
++-						_tmp358_ = vala_data_type_get_type_symbol (_tmp357_);
+++						_tmp358_ = vala_array_type_get_element_type (G_TYPE_CHECK_INSTANCE_CAST (_tmp357_, VALA_TYPE_ARRAY_TYPE, ValaArrayType));
++ 						_tmp359_ = _tmp358_;
++-						_tmp360_ = ((ValaCCodeBaseModule*) self)->string_type;
++-						_tmp361_ = vala_data_type_get_type_symbol (_tmp360_);
++-						_tmp362_ = _tmp361_;
++-						_tmp351_ = _tmp359_ == _tmp362_;
+++						_tmp360_ = vala_data_type_get_type_symbol (_tmp359_);
+++						_tmp361_ = _tmp360_;
+++						_tmp362_ = ((ValaCCodeBaseModule*) self)->string_type;
+++						_tmp363_ = vala_data_type_get_type_symbol (_tmp362_);
+++						_tmp364_ = _tmp363_;
+++						_tmp353_ = _tmp361_ == _tmp364_;
++ 					} else {
++-						_tmp351_ = FALSE;
+++						_tmp353_ = FALSE;
++ 					}
++-					if (_tmp351_) {
++-						ValaCCodeFunctionCall* _tmp363_;
++-						ValaCCodeIdentifier* _tmp364_;
++-						ValaCCodeIdentifier* _tmp365_;
++-						ValaCCodeFunctionCall* _tmp366_;
+++					if (_tmp353_) {
+++						ValaCCodeFunctionCall* _tmp365_;
+++						ValaCCodeIdentifier* _tmp366_;
++ 						ValaCCodeIdentifier* _tmp367_;
++-						ValaCCodeIdentifier* _tmp368_;
++-						_tmp363_ = cspec;
++-						_tmp364_ = vala_ccode_identifier_new ("g_param_spec_boxed");
++-						_tmp365_ = _tmp364_;
++-						vala_ccode_function_call_set_call (_tmp363_, (ValaCCodeExpression*) _tmp365_);
++-						_vala_ccode_node_unref0 (_tmp365_);
++-						_tmp366_ = cspec;
++-						_tmp367_ = vala_ccode_identifier_new ("G_TYPE_STRV");
++-						_tmp368_ = _tmp367_;
++-						vala_ccode_function_call_add_argument (_tmp366_, (ValaCCodeExpression*) _tmp368_);
++-						_vala_ccode_node_unref0 (_tmp368_);
++-					} else {
++-						ValaCCodeFunctionCall* _tmp369_;
+++						ValaCCodeFunctionCall* _tmp368_;
+++						ValaCCodeIdentifier* _tmp369_;
++ 						ValaCCodeIdentifier* _tmp370_;
++-						ValaCCodeIdentifier* _tmp371_;
++-						_tmp369_ = cspec;
++-						_tmp370_ = vala_ccode_identifier_new ("g_param_spec_pointer");
++-						_tmp371_ = _tmp370_;
++-						vala_ccode_function_call_set_call (_tmp369_, (ValaCCodeExpression*) _tmp371_);
++-						_vala_ccode_node_unref0 (_tmp371_);
+++						_tmp365_ = cspec;
+++						_tmp366_ = vala_ccode_identifier_new ("g_param_spec_boxed");
+++						_tmp367_ = _tmp366_;
+++						vala_ccode_function_call_set_call (_tmp365_, (ValaCCodeExpression*) _tmp367_);
+++						_vala_ccode_node_unref0 (_tmp367_);
+++						_tmp368_ = cspec;
+++						_tmp369_ = vala_ccode_identifier_new ("G_TYPE_STRV");
+++						_tmp370_ = _tmp369_;
+++						vala_ccode_function_call_add_argument (_tmp368_, (ValaCCodeExpression*) _tmp370_);
+++						_vala_ccode_node_unref0 (_tmp370_);
+++					} else {
+++						ValaCCodeFunctionCall* _tmp371_;
+++						ValaCCodeIdentifier* _tmp372_;
+++						ValaCCodeIdentifier* _tmp373_;
+++						_tmp371_ = cspec;
+++						_tmp372_ = vala_ccode_identifier_new ("g_param_spec_pointer");
+++						_tmp373_ = _tmp372_;
+++						vala_ccode_function_call_set_call (_tmp371_, (ValaCCodeExpression*) _tmp373_);
+++						_vala_ccode_node_unref0 (_tmp373_);
++ 					}
++ 				}
++ 			}
++ 		}
++ 	}
++-	_tmp372_ = g_strdup ("G_PARAM_STATIC_STRINGS");
++-	pflags = _tmp372_;
++-	_tmp374_ = vala_property_get_get_accessor (prop);
++-	_tmp375_ = _tmp374_;
++-	if (_tmp375_ != NULL) {
++-		ValaPropertyAccessor* _tmp376_;
++-		ValaPropertyAccessor* _tmp377_;
++-		ValaSymbolAccessibility _tmp378_;
++-		ValaSymbolAccessibility _tmp379_;
++-		_tmp376_ = vala_property_get_get_accessor (prop);
++-		_tmp377_ = _tmp376_;
++-		_tmp378_ = vala_symbol_get_access ((ValaSymbol*) _tmp377_);
+++	_tmp374_ = g_strdup ("G_PARAM_STATIC_STRINGS");
+++	pflags = _tmp374_;
+++	_tmp376_ = vala_property_get_get_accessor (prop);
+++	_tmp377_ = _tmp376_;
+++	if (_tmp377_ != NULL) {
+++		ValaPropertyAccessor* _tmp378_;
+++		ValaPropertyAccessor* _tmp379_;
+++		ValaSymbolAccessibility _tmp380_;
+++		ValaSymbolAccessibility _tmp381_;
+++		_tmp378_ = vala_property_get_get_accessor (prop);
++ 		_tmp379_ = _tmp378_;
++-		_tmp373_ = _tmp379_ != VALA_SYMBOL_ACCESSIBILITY_PRIVATE;
+++		_tmp380_ = vala_symbol_get_access ((ValaSymbol*) _tmp379_);
+++		_tmp381_ = _tmp380_;
+++		_tmp375_ = _tmp381_ != VALA_SYMBOL_ACCESSIBILITY_PRIVATE;
++ 	} else {
++-		_tmp373_ = FALSE;
+++		_tmp375_ = FALSE;
++ 	}
++-	if (_tmp373_) {
++-		const gchar* _tmp380_;
++-		gchar* _tmp381_;
++-		_tmp380_ = pflags;
++-		_tmp381_ = g_strdup_printf ("%s%s", _tmp380_, " | G_PARAM_READABLE");
+++	if (_tmp375_) {
+++		const gchar* _tmp382_;
+++		gchar* _tmp383_;
+++		_tmp382_ = pflags;
+++		_tmp383_ = g_strdup_printf ("%s%s", _tmp382_, " | G_PARAM_READABLE");
++ 		_g_free0 (pflags);
++-		pflags = _tmp381_;
+++		pflags = _tmp383_;
++ 	}
++-	_tmp383_ = vala_property_get_set_accessor (prop);
++-	_tmp384_ = _tmp383_;
++-	if (_tmp384_ != NULL) {
++-		ValaPropertyAccessor* _tmp385_;
++-		ValaPropertyAccessor* _tmp386_;
++-		ValaSymbolAccessibility _tmp387_;
++-		ValaSymbolAccessibility _tmp388_;
++-		_tmp385_ = vala_property_get_set_accessor (prop);
++-		_tmp386_ = _tmp385_;
++-		_tmp387_ = vala_symbol_get_access ((ValaSymbol*) _tmp386_);
+++	_tmp385_ = vala_property_get_set_accessor (prop);
+++	_tmp386_ = _tmp385_;
+++	if (_tmp386_ != NULL) {
+++		ValaPropertyAccessor* _tmp387_;
+++		ValaPropertyAccessor* _tmp388_;
+++		ValaSymbolAccessibility _tmp389_;
+++		ValaSymbolAccessibility _tmp390_;
+++		_tmp387_ = vala_property_get_set_accessor (prop);
++ 		_tmp388_ = _tmp387_;
++-		_tmp382_ = _tmp388_ != VALA_SYMBOL_ACCESSIBILITY_PRIVATE;
+++		_tmp389_ = vala_symbol_get_access ((ValaSymbol*) _tmp388_);
+++		_tmp390_ = _tmp389_;
+++		_tmp384_ = _tmp390_ != VALA_SYMBOL_ACCESSIBILITY_PRIVATE;
++ 	} else {
++-		_tmp382_ = FALSE;
+++		_tmp384_ = FALSE;
++ 	}
++-	if (_tmp382_) {
++-		const gchar* _tmp389_;
++-		gchar* _tmp390_;
++-		ValaPropertyAccessor* _tmp391_;
++-		ValaPropertyAccessor* _tmp392_;
++-		gboolean _tmp393_;
++-		gboolean _tmp394_;
++-		_tmp389_ = pflags;
++-		_tmp390_ = g_strdup_printf ("%s%s", _tmp389_, " | G_PARAM_WRITABLE");
+++	if (_tmp384_) {
+++		const gchar* _tmp391_;
+++		gchar* _tmp392_;
+++		ValaPropertyAccessor* _tmp393_;
+++		ValaPropertyAccessor* _tmp394_;
+++		gboolean _tmp395_;
+++		gboolean _tmp396_;
+++		_tmp391_ = pflags;
+++		_tmp392_ = g_strdup_printf ("%s%s", _tmp391_, " | G_PARAM_WRITABLE");
++ 		_g_free0 (pflags);
++-		pflags = _tmp390_;
++-		_tmp391_ = vala_property_get_set_accessor (prop);
++-		_tmp392_ = _tmp391_;
++-		_tmp393_ = vala_property_accessor_get_construction (_tmp392_);
+++		pflags = _tmp392_;
+++		_tmp393_ = vala_property_get_set_accessor (prop);
++ 		_tmp394_ = _tmp393_;
++-		if (_tmp394_) {
++-			ValaPropertyAccessor* _tmp395_;
++-			ValaPropertyAccessor* _tmp396_;
++-			gboolean _tmp397_;
++-			gboolean _tmp398_;
++-			_tmp395_ = vala_property_get_set_accessor (prop);
++-			_tmp396_ = _tmp395_;
++-			_tmp397_ = vala_property_accessor_get_writable (_tmp396_);
+++		_tmp395_ = vala_property_accessor_get_construction (_tmp394_);
+++		_tmp396_ = _tmp395_;
+++		if (_tmp396_) {
+++			ValaPropertyAccessor* _tmp397_;
+++			ValaPropertyAccessor* _tmp398_;
+++			gboolean _tmp399_;
+++			gboolean _tmp400_;
+++			_tmp397_ = vala_property_get_set_accessor (prop);
++ 			_tmp398_ = _tmp397_;
++-			if (_tmp398_) {
++-				const gchar* _tmp399_;
++-				gchar* _tmp400_;
++-				_tmp399_ = pflags;
++-				_tmp400_ = g_strdup_printf ("%s%s", _tmp399_, " | G_PARAM_CONSTRUCT");
++-				_g_free0 (pflags);
++-				pflags = _tmp400_;
++-			} else {
+++			_tmp399_ = vala_property_accessor_get_writable (_tmp398_);
+++			_tmp400_ = _tmp399_;
+++			if (_tmp400_) {
++ 				const gchar* _tmp401_;
++ 				gchar* _tmp402_;
++ 				_tmp401_ = pflags;
++-				_tmp402_ = g_strdup_printf ("%s%s", _tmp401_, " | G_PARAM_CONSTRUCT_ONLY");
+++				_tmp402_ = g_strdup_printf ("%s%s", _tmp401_, " | G_PARAM_CONSTRUCT");
++ 				_g_free0 (pflags);
++ 				pflags = _tmp402_;
+++			} else {
+++				const gchar* _tmp403_;
+++				gchar* _tmp404_;
+++				_tmp403_ = pflags;
+++				_tmp404_ = g_strdup_printf ("%s%s", _tmp403_, " | G_PARAM_CONSTRUCT_ONLY");
+++				_g_free0 (pflags);
+++				pflags = _tmp404_;
++ 			}
++ 		}
++ 	}
++-	_tmp403_ = vala_property_get_notify (prop);
++-	_tmp404_ = _tmp403_;
++-	if (!_tmp404_) {
++-		const gchar* _tmp405_;
++-		gchar* _tmp406_;
++-		_tmp405_ = pflags;
++-		_tmp406_ = g_strdup_printf ("%s%s", _tmp405_, " | G_PARAM_EXPLICIT_NOTIFY");
+++	_tmp405_ = vala_property_get_notify (prop);
+++	_tmp406_ = _tmp405_;
+++	if (!_tmp406_) {
+++		const gchar* _tmp407_;
+++		gchar* _tmp408_;
+++		_tmp407_ = pflags;
+++		_tmp408_ = g_strdup_printf ("%s%s", _tmp407_, " | G_PARAM_EXPLICIT_NOTIFY");
++ 		_g_free0 (pflags);
++-		pflags = _tmp406_;
+++		pflags = _tmp408_;
++ 	}
++-	_tmp407_ = vala_symbol_get_version ((ValaSymbol*) prop);
++-	_tmp408_ = _tmp407_;
++-	_tmp409_ = vala_version_attribute_get_deprecated (_tmp408_);
+++	_tmp409_ = vala_symbol_get_version ((ValaSymbol*) prop);
++ 	_tmp410_ = _tmp409_;
++-	if (_tmp410_) {
++-		const gchar* _tmp411_;
++-		gchar* _tmp412_;
++-		_tmp411_ = pflags;
++-		_tmp412_ = g_strdup_printf ("%s%s", _tmp411_, " | G_PARAM_DEPRECATED");
+++	_tmp411_ = vala_version_attribute_get_deprecated (_tmp410_);
+++	_tmp412_ = _tmp411_;
+++	if (_tmp412_) {
+++		const gchar* _tmp413_;
+++		gchar* _tmp414_;
+++		_tmp413_ = pflags;
+++		_tmp414_ = g_strdup_printf ("%s%s", _tmp413_, " | G_PARAM_DEPRECATED");
++ 		_g_free0 (pflags);
++-		pflags = _tmp412_;
+++		pflags = _tmp414_;
++ 	}
++-	_tmp413_ = cspec;
++-	_tmp414_ = pflags;
++-	_tmp415_ = vala_ccode_constant_new (_tmp414_);
++-	_tmp416_ = _tmp415_;
++-	vala_ccode_function_call_add_argument (_tmp413_, (ValaCCodeExpression*) _tmp416_);
++-	_vala_ccode_node_unref0 (_tmp416_);
++-	_tmp417_ = vala_symbol_get_parent_symbol ((ValaSymbol*) prop);
+++	_tmp415_ = cspec;
+++	_tmp416_ = pflags;
+++	_tmp417_ = vala_ccode_constant_new (_tmp416_);
++ 	_tmp418_ = _tmp417_;
++-	if (G_TYPE_CHECK_INSTANCE_TYPE (_tmp418_, VALA_TYPE_INTERFACE)) {
+++	vala_ccode_function_call_add_argument (_tmp415_, (ValaCCodeExpression*) _tmp418_);
+++	_vala_ccode_node_unref0 (_tmp418_);
+++	_tmp419_ = vala_symbol_get_parent_symbol ((ValaSymbol*) prop);
+++	_tmp420_ = _tmp419_;
+++	if (G_TYPE_CHECK_INSTANCE_TYPE (_tmp420_, VALA_TYPE_INTERFACE)) {
++ 		result = (ValaCCodeExpression*) cspec;
++ 		_g_free0 (pflags);
++ 		return result;
++ 	} else {
++-		ValaCCodeExpression* _tmp419_;
++-		ValaCCodeExpression* _tmp420_;
++-		ValaCCodeFunctionCall* _tmp421_;
++-		ValaCCodeAssignment* _tmp422_;
++-		ValaCCodeExpression* _tmp423_;
++-		_tmp419_ = vala_ccode_base_module_get_param_spec_cexpression ((ValaCCodeBaseModule*) self, prop);
++-		_tmp420_ = _tmp419_;
++-		_tmp421_ = cspec;
++-		_tmp422_ = vala_ccode_assignment_new (_tmp420_, (ValaCCodeExpression*) _tmp421_, VALA_CCODE_ASSIGNMENT_OPERATOR_SIMPLE);
++-		_tmp423_ = (ValaCCodeExpression*) _tmp422_;
++-		_vala_ccode_node_unref0 (_tmp420_);
++-		result = _tmp423_;
+++		ValaCCodeExpression* _tmp421_;
+++		ValaCCodeExpression* _tmp422_;
+++		ValaCCodeFunctionCall* _tmp423_;
+++		ValaCCodeAssignment* _tmp424_;
+++		ValaCCodeExpression* _tmp425_;
+++		_tmp421_ = vala_ccode_base_module_get_param_spec_cexpression ((ValaCCodeBaseModule*) self, prop);
+++		_tmp422_ = _tmp421_;
+++		_tmp423_ = cspec;
+++		_tmp424_ = vala_ccode_assignment_new (_tmp422_, (ValaCCodeExpression*) _tmp423_, VALA_CCODE_ASSIGNMENT_OPERATOR_SIMPLE);
+++		_tmp425_ = (ValaCCodeExpression*) _tmp424_;
+++		_vala_ccode_node_unref0 (_tmp422_);
+++		result = _tmp425_;
++ 		_g_free0 (pflags);
++ 		_vala_ccode_node_unref0 (cspec);
++ 		return result;
+diff -ruN a/package/vala/vala.mk b/package/vala/vala.mk
+--- a/package/vala/vala.mk
++++ b/package/vala/vala.mk
+@@ -36,4 +36,9 @@
+ endef
+ HOST_VALA_POST_INSTALL_HOOKS += HOST_VALA_INSTALL_WRAPPER
+ 
++define HOST_VALA_KEEP_GENERATED_C
++	touch $(@D)/codegen/codegen.vapi $(@D)/codegen/codegen.vala.stamp
++endef
++HOST_VALA_POST_PATCH_HOOKS += HOST_VALA_KEEP_GENERATED_C
++
+ $(eval $(host-autotools-package))

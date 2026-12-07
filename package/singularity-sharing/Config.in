@@ -1,6 +1,6 @@
 config BR2_PACKAGE_SINGULARITY_SHARING
 	bool "singularity-sharing"
-	depends on BR2_PACKAGE_LIBGTK4
+	depends on BR2_PACKAGE_SIT
 	select BR2_PACKAGE_LIBSINGULARITY
 	select BR2_PACKAGE_LIBGEE
 	select BR2_PACKAGE_JSON_GLIB

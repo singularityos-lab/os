@@ -1,6 +1,6 @@
 config BR2_PACKAGE_SINGULARITY_PODCASTS
 	bool "singularity-podcasts"
-	depends on BR2_PACKAGE_LIBGTK4
+	depends on BR2_PACKAGE_SIT
 	select BR2_PACKAGE_LIBSINGULARITY
 	select BR2_PACKAGE_GDK_PIXBUF
 	select BR2_PACKAGE_LIBGEE

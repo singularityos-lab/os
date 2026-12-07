@@ -4,16 +4,15 @@
 #
 ################################################################################
 
-SINGULARITY_POLKIT_AGENT_VERSION = 2d968a1b8c8be7c1ffac4d55e72efa5407109606
+SINGULARITY_POLKIT_AGENT_VERSION = 82e948c8a2bca175c6538209c2f4c8ffd97ca1ed
 SINGULARITY_POLKIT_AGENT_SITE = $(call github,singularityos-lab,singularity-polkit-agent,$(SINGULARITY_POLKIT_AGENT_VERSION))
 SINGULARITY_POLKIT_AGENT_LICENSE = GPL-3.0+
 SINGULARITY_POLKIT_AGENT_LICENSE_FILES = LICENSE
 SINGULARITY_POLKIT_AGENT_DEPENDENCIES = \
 	host-pkgconf \
 	host-vala \
-	gtk4-layer-shell \
 	libsingularity \
-	libgtk4 \
+	sit \
 	polkit
 
 define SINGULARITY_POLKIT_AGENT_BIN_SYMLINK
