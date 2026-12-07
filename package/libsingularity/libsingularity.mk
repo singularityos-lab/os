@@ -6,7 +6,7 @@
 
 # Local dev builds from buildroot-build/local.mk _OVERRIDE_SRCDIR (build dir -custom),
 # which supersedes this github SITE. Keep the pin for RC/CI (no override present).
-LIBSINGULARITY_VERSION = f46bb42c2790d99844eed7c41af6009de5d3f5a3
+LIBSINGULARITY_VERSION = 25e6d8d161cdb0f5c336edd82fea759e237dd679
 LIBSINGULARITY_SITE = $(call github,singularityos-lab,libsingularity,$(LIBSINGULARITY_VERSION))
 
 define LIBSINGULARITY_ENSURE_SOURCE
@@ -17,6 +17,7 @@ LIBSINGULARITY_LICENSE_FILES = LICENSE
 LIBSINGULARITY_INSTALL_STAGING = YES
 LIBSINGULARITY_DEPENDENCIES = \
 	host-pkgconf \
+	host-python3 \
 	host-vala \
 	host-zig \
 	gobject-introspection \
