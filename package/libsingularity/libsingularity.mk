@@ -6,7 +6,7 @@
 
 # Local dev builds from buildroot-build/local.mk _OVERRIDE_SRCDIR (build dir -custom),
 # which supersedes this github SITE. Keep the pin for RC/CI (no override present).
-LIBSINGULARITY_VERSION = 3f3510d0ce674e8b3c6bcf19bc333c202cda468d
+LIBSINGULARITY_VERSION = 082cf99a9294b3144edbdbcdaedb22c32b4aebb4
 LIBSINGULARITY_SITE = $(call github,singularityos-lab,libsingularity,$(LIBSINGULARITY_VERSION))
 
 define LIBSINGULARITY_ENSURE_SOURCE
@@ -40,6 +40,7 @@ LIBSINGULARITY_DEPENDENCIES = \
 
 LIBSINGULARITY_CONF_OPTS = \
 	-Dsystem=true \
+	-Dxdg-open=true \
 	-Dzig=$(HOST_DIR)/bin/zig \
 	-Dzig-target=$(call qstrip,$(BR2_ARCH))-linux-gnu \
 	-Dzig-cpu=baseline
