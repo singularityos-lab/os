@@ -1,6 +1,8 @@
-skip-on-cmdline sing.portable=1 except stage-six,cancel-six,export-release
+skip-on-cmdline sing.portable=1 except stage-six,cancel-six,export-release,fetch-release,stage-from
 check,poll,serve@x86_64 --channels stable=https://updates.sinty.dev/stable,canary=https://updates.sinty.dev/canary --channel-file /var/lib/sinty/update-channel
 check,poll,serve@aarch64 --channels stable=https://updates.sinty.dev/stable/aarch64,canary=https://updates.sinty.dev/canary/aarch64 --channel-file /var/lib/sinty/update-channel
 poll,serve --policy /var/lib/sinty-it/policy.json
+serve --loader-auto /var/lib/sinty/loader-auto --neighbours-off /var/lib/sinty-updates/neighbours-off --network-kind /run/sinty-nm/network-kind --metered /run/sinty-nm/metered
 serve,apply-live --live-pcr 15
+fetch-release --feeds x86_64=https://updates.sinty.dev/stable,aarch64=https://updates.sinty.dev/stable/aarch64
 stage-six --manifest @/etc/six-bridge/manifest.url --revocation @/etc/six-bridge/revocation.url
