@@ -68,7 +68,7 @@ print(json.dumps({
 EOF
 cp $s/boot/rootfs/deployment.json $s/boot/rootfs/deployment.json.bak
 : > $s/.atom-var
-printf '[Unit]\nDescription=Sinty OS update status responder (live test feed)\n\n[Service]\nType=simple\nGroup=singularity-session\nExecStart=/usr/libexec/updated.real serve --feed %s --live-pcr 15\n' "$url" \
+printf '[Unit]\nDescription=Sinty OS update status responder (live test feed)\n\n[Service]\nType=simple\nGroup=singularity-session\nExecStart=/usr/libexec/updated serve --feed %s --live-pcr 15\n' "$url" \
 	> $s/etc-upper/systemd/system/updated.service
 printf '[Unit]\nDescription=Live update test driver\nAfter=updated.service\nWants=updated.service\n\n[Service]\nType=%s\nTimeoutStartSec=3600\nExecStart=/bin/sh /etc/live-vm-test.sh\n' "${session:+simple}" \
 	| sed 's/^Type=$/Type=oneshot/' > $s/etc-upper/systemd/system/live-vm-test.service

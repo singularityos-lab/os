@@ -1,0 +1,1 @@
+skip-on-cmdline sing.portable=1 except status,version,--version,-v

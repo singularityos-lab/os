@@ -6,7 +6,7 @@
 
 # SITE=local: build the Atom Loops OTA daemons from the local AtomLoops repo.
 # buildroot-build/local.mk _OVERRIDE_SRCDIR supersedes this for dev builds.
-ATOMLOOPS_VERSION = 9d9725eeaa65f28a0364130e914596dc91a12b27
+ATOMLOOPS_VERSION = 180f83d11f36a7d4b3864138285424a8f1299685
 ATOMLOOPS_SITE = $(call github,mirkobrombin,AtomLoops,$(ATOMLOOPS_VERSION))
 ATOMLOOPS_LICENSE = GPL-3.0-only
 ATOMLOOPS_LICENSE_FILES = LICENSE
@@ -33,13 +33,13 @@ define ATOMLOOPS_INJECT_ROOT
 endef
 ATOMLOOPS_PRE_BUILD_HOOKS += ATOMLOOPS_INJECT_ROOT
 
-# atomd + updated real binaries -> /usr/libexec/*.real; the rootfs overlay installs
-# portable-mode guards at their public paths. fw-verify -> /usr/bin
+# atomd + updated -> /usr/libexec; the image's channels, policy and portable-mode
+# rule come from /usr/share/atomloops/*.args in the rootfs overlay. fw-verify -> /usr/bin
 # (firmware-probe device-aware check + diagnostics). root.pub -> /etc/atom-fw-root.pub
 # is this image's trust root; package.sh bakes the same key into the initramfs.
 define ATOMLOOPS_INSTALL_TARGET_CMDS
-	$(INSTALL) -D -m 0755 $(@D)/bin/atomd     $(TARGET_DIR)/usr/libexec/atomd.real
-	$(INSTALL) -D -m 0755 $(@D)/bin/updated   $(TARGET_DIR)/usr/libexec/updated.real
+	$(INSTALL) -D -m 0755 $(@D)/bin/atomd     $(TARGET_DIR)/usr/libexec/atomd
+	$(INSTALL) -D -m 0755 $(@D)/bin/updated   $(TARGET_DIR)/usr/libexec/updated
 	$(INSTALL) -D -m 0755 $(@D)/bin/fw-verify $(TARGET_DIR)/usr/bin/fw-verify
 	$(INSTALL) -D -m 0755 $(@D)/bin/sealedlogd $(TARGET_DIR)/usr/libexec/sealedlogd
 	ln -sf ../libexec/sealedlogd $(TARGET_DIR)/usr/bin/sealedlogd

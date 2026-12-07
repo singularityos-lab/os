@@ -117,7 +117,7 @@ bzcat "${BUILD_DIR}/images/rootfs.tar.bz2" > "$ROOTFS_TAR"
 python3 - "${ATOM_ROOT_PUB}" "$ROOTFS_TAR" <<'PY' || exit 1
 import sys, tarfile
 key = open(sys.argv[1], 'rb').read()
-want = {'usr/libexec/updated.real': 'embed', 'etc/atom-fw-root.pub': 'equal'}
+want = {'usr/libexec/updated': 'embed', 'etc/atom-fw-root.pub': 'equal'}
 seen = set()
 with tarfile.open(sys.argv[2]) as tar:
     for m in tar:

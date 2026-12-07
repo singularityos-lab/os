@@ -30,7 +30,7 @@ elif [ -n "$key_esp" ]; then
 	mount --bind "$work/key-esp-part/EFI/atom" "$work/key-esp"
 fi
 
-/usr/libexec/updated.real export-release --out "$work/release" \
+/usr/libexec/updated export-release --out "$work/release" \
 	--wal "$work/key-rootfs/deployment.json" \
 	--rootfs-dir "$work/key-rootfs" --esp-dir "$work/key-esp"
 

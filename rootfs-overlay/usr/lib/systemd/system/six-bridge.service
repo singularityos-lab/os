@@ -6,7 +6,7 @@ ConditionPathExists=/etc/six-bridge/manifest.url
 
 [Service]
 Type=simple
-ExecStart=/usr/libexec/six-bridge-ota stage
+ExecStart=/usr/libexec/updated stage-six
 
 [Install]
 WantedBy=graphical.target
