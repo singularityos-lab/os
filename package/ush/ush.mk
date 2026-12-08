@@ -1,6 +1,6 @@
 ################################################################################
 # ush -- USH permission broker + dsh developer shell (Go, singularityos-lab/ush).
-# ush-broker is spawned from the SESSION launcher (singularity-labwc-session),
+# ush-broker is spawned from the desktop session (sinty-logind desktop-shell),
 # NOT a systemd-user unit (Sinty has no systemd --user); this package installs
 # only the binaries.
 ################################################################################

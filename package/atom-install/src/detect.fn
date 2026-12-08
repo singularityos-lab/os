@@ -80,7 +80,7 @@ fn installedGreetdConfig(live String) String {
             inInitial = trimmed == "[initial_session]"
         }
         if inInitial && text.StartsWith(trimmed, "command") {
-            out.Append("command = \"/usr/bin/atom-oobe-session\"")
+            out.Append("command = \"/usr/libexec/sinty-logind oobe\"")
         } else {
             out.Append(text.Copy(line))
         }

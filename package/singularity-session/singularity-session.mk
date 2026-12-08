@@ -4,23 +4,12 @@
 #
 ################################################################################
 
-SINGULARITY_SESSION_VERSION = d1d56b19324c334a715b9a80e67d53d1403db508
+SINGULARITY_SESSION_VERSION = 01123327173ae022084b43dc25daca87ad87ef77
 SINGULARITY_SESSION_SITE = $(call github,singularityos-lab,singularity-session,$(SINGULARITY_SESSION_VERSION))
 SINGULARITY_SESSION_LICENSE = GPL-3.0+
 SINGULARITY_SESSION_LICENSE_FILES = LICENSE
 SINGULARITY_SESSION_DEPENDENCIES = host-pkgconf
 
-define SINGULARITY_SESSION_POSIX_SHEBANG
-	$(SED) '1s,^#!/bin/bash,#!/bin/sh,' \
-		$(@D)/src/singularity-labwc-session \
-		$(@D)/src/singularity-desktop-session
-endef
-SINGULARITY_SESSION_POST_PATCH_HOOKS += SINGULARITY_SESSION_POSIX_SHEBANG
-
-define SINGULARITY_SESSION_RENDERER_OPTIN
-	$(SED) 's,^export GSK_RENDERER=gl$$,export GSK_RENDERER=$${GSK_RENDERER:-gl},' \
-		$(@D)/src/singularity-desktop-session
-endef
-SINGULARITY_SESSION_POST_PATCH_HOOKS += SINGULARITY_SESSION_RENDERER_OPTIN
+SINGULARITY_SESSION_CONF_OPTS = -Dlaunchers=false
 
 $(eval $(meson-package))

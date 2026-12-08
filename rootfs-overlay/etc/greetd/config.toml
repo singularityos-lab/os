@@ -17,5 +17,5 @@ command = "/usr/libexec/sinty-logind greeter-client"
 user = "greeter"
 
 [initial_session]
-command = "/usr/bin/atom-install-session"
+command = "/usr/libexec/sinty-logind install"
 user = "root"

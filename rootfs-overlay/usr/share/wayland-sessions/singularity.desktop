@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Sinty
 Comment=Sinty Desktop Environment
-Exec=/usr/bin/singularity-labwc-session
+Exec=/usr/libexec/sinty-logind desktop
 TryExec=/usr/bin/singularity-desktop
 Type=Application
 DesktopNames=Singularity
