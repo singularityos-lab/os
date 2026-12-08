@@ -1,0 +1,12 @@
+config BR2_PACKAGE_FOUNDATION_COREUTILS
+	bool "foundation-coreutils"
+	help
+	  One Foundation program in place of the shell scripts that
+	  gzip, bzip2, xz, zstd, openresolv, wireguard-tools, OpenSSH,
+	  curl, usbutils, xdg-user-dirs, GameMode and MangoHud install
+	  as commands. Installed as /usr/bin/foundation-coreutils, with
+	  a symbolic link for each command it replaces; the scripts it
+	  does not replace (znew, zforce, gzexe) and the openresolv
+	  subscribers are removed.
+
+	  https://github.com/mirkobrombin/foundation-coreutils
