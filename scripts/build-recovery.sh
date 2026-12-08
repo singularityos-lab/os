@@ -123,13 +123,13 @@ else
 	echo "  (signed loader missing from target, loader repair unavailable)"
 fi
 
-echo "[recovery] wifi firmware ONLY (no audio/gpu -- recovery just needs to get online)"
+echo "[recovery] network firmware ONLY (no audio/gpu -- recovery just needs to get online)"
 mkdir -p "$WORK/lib/firmware/mediatek"
 cp -a "$TARGET_DIR"/lib/firmware/iwlwifi-*.ucode "$TARGET_DIR"/lib/firmware/iwlwifi-*.ucode.xz "$WORK/lib/firmware/" 2>/dev/null || true
 cp -a "$TARGET_DIR"/lib/firmware/regulatory.db* "$WORK/lib/firmware/" 2>/dev/null || true
 cp -a "$TARGET_DIR"/lib/firmware/mediatek/mt76* "$TARGET_DIR"/lib/firmware/mediatek/mt79* \
       "$TARGET_DIR"/lib/firmware/mediatek/WIFI_* "$WORK/lib/firmware/mediatek/" 2>/dev/null || true
-for sub in rtw88 rtw89 ath10k ath11k ath12k brcm cypress; do
+for sub in rtl_nic rtw88 rtw89 ath10k ath11k ath12k brcm cypress; do
 	cp -a "$TARGET_DIR"/lib/firmware/$sub "$WORK/lib/firmware/" 2>/dev/null || true
 done
 sh "$REPO_DIR/scripts/slim-recovery.sh" "$WORK" "$TARGET_DIR/lib/firmware"
@@ -143,7 +143,8 @@ mount -t sysfs sys /sys 2>/dev/null
 mount -t devtmpfs dev /dev 2>/dev/null
 mount -t tmpfs tmp /run 2>/dev/null
 mkdir -p /run/probe /run/data-probe /var /boot /boot/efi
-for m in f2fs vfat efivarfs tpm tpm_tis tpm_crb simpledrm cfg80211 mac80211 iwlwifi mt7921e ath11k_pci; do
+for m in f2fs vfat efivarfs tpm tpm_tis tpm_crb simpledrm cfg80211 mac80211 iwlwifi mt7921e ath11k_pci \
+	e1000e igb igc r8169 tg3 atl1c alx; do
 	modprobe "$m" 2>/dev/null
 done
 
