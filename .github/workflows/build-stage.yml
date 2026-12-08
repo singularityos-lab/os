@@ -240,11 +240,11 @@ jobs:
           rec=buildroot-build/build/.source-patch-hashes
           mkdir -p buildroot-build/build
           touch "$rec"
-          for p in $(sed -n 's|^diff --git a/package/\([^/]*\)/.*|\1|p' buildroot-source-patches/*.patch | sort -u); do
-            h=$(grep -l "^diff --git a/package/$p/" buildroot-source-patches/*.patch | xargs cat | sha256sum | cut -c1-16)
+          for p in $(sed -n 's|^--- a/package/\([^/]*\)/.*|\1|p' buildroot-source-patches/*.patch | sort -u); do
+            h=$(grep -l "^--- a/package/$p/" buildroot-source-patches/*.patch | xargs cat | sha256sum | cut -c1-16)
             if ! grep -qx "$p $h" "$rec"; then
               echo "patch for $p changed: rebuilding it"
-              rm -rf buildroot-build/build/"$p"-*
+              rm -rf buildroot-build/build/"$p"-* buildroot-build/build/host-"$p"-*
               sed -i "/^$p /d" "$rec"
               echo "$p $h" >> "$rec"
             fi
