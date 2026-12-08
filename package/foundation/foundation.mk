@@ -7,7 +7,7 @@
 # The Foundation SDK, as released: the compiler runs on the build machine and
 # emits C, which each package then compiles for the target with the cross
 # toolchain and the runtime sources the SDK carries.
-FOUNDATION_VERSION = 1.4.0
+FOUNDATION_VERSION = 1.4.1
 FOUNDATION_HOST_ARCH = $(if $(filter aarch64 arm64,$(HOSTARCH)),aarch64,x86_64)
 FOUNDATION_SOURCE = foundation-$(FOUNDATION_VERSION)-linux-$(FOUNDATION_HOST_ARCH).tar.gz
 FOUNDATION_SITE = https://github.com/mirkobrombin/foundation-lang/releases/download/v$(FOUNDATION_VERSION)
