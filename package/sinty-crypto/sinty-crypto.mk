@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_CRYPTO_VERSION = c40ac738952467e19ffc97241aef7d41ae52d1e1
+SINTY_CRYPTO_VERSION = 5c7b47f46f44e0f85b1a632e9d0192eee7ef42fe
 SINTY_CRYPTO_SITE = $(call github,singularityos-lab,sinty-crypto,$(SINTY_CRYPTO_VERSION))
 SINTY_CRYPTO_LICENSE = GPL-3.0-only
 SINTY_CRYPTO_LICENSE_FILES = LICENSE
@@ -37,7 +37,7 @@ define SINTY_CRYPTO_INSTALL_STAGING_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/libsintykey.so.1 $(STAGING_DIR)/usr/lib/libsintykey.so.1
 	ln -sf libsintykey.so.1 $(STAGING_DIR)/usr/lib/libsintykey.so
 	$(INSTALL) -D -m 0644 $(@D)/libsintykey.a $(STAGING_DIR)/usr/lib/libsintykey.a
-	$(INSTALL) -D -m 0644 $(@D)/libsintykey/libsintykey.h $(STAGING_DIR)/usr/include/libsintykey.h
+	$(INSTALL) -D -m 0644 $(@D)/libsintykey/native/libsintykey.h $(STAGING_DIR)/usr/include/libsintykey.h
 	$(INSTALL) -D -m 0644 $(@D)/libsintykey/sintykey.vapi $(STAGING_DIR)/usr/share/vala/vapi/sintykey.vapi
 endef
 
