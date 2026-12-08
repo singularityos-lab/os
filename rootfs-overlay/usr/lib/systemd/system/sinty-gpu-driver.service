@@ -5,7 +5,7 @@ Before=sinty-devd.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/sinty-gpu-driver sync
+ExecStart=/usr/bin/sinty-devadm gpu-driver sync
 RemainAfterExit=yes
 
 [Install]

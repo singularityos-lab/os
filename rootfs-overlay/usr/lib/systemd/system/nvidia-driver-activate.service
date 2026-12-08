@@ -6,7 +6,7 @@ Before=basic.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/nvidia-driver-activate
+ExecStart=/usr/bin/sinty-devadm nvidia-activate
 RemainAfterExit=yes
 
 [Install]
