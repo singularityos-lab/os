@@ -298,6 +298,11 @@ runs:
           make -s -C buildroot-src O="$PWD/$BUILD_DIR" BR2_EXTERNAL="$PWD" printvars VARS="$vars" 2>/dev/null |
             sed -n 's/^[A-Z0-9_]*_DIR=//p' | while read -r dir; do
               [ -e "$dir/.stamp_staging_installed" ] || continue
+              if [ -e "$dir/.pkg-cache-asset" ]; then
+                echo "rebuilding $(basename "$dir") for $pkg: it came from the package cache"
+                rm -rf "$dir"
+                continue
+              fi
               echo "restaging $(basename "$dir") for $pkg"
               rm -f "$dir/.stamp_staging_installed" "$dir/.stamp_installed"
             done
