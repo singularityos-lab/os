@@ -271,9 +271,9 @@ done < "$SCRIPT_DIR/dropped-files.list"
 rmdir "$TARGET_DIR/etc/xdg/Xwayland-session.d" "$TARGET_DIR/usr/lib/tracker-3.0/trackertestutils" 2>/dev/null || true
 
 # Shell scripts left in the image: /bin/sh is fnsh-sh-compact, which runs single
-# commands and not scripts. Listed for now, blocking once the ush tools are ported.
+# commands and not scripts.
 _scripts="$BINARIES_DIR/shell-scripts.txt"
-find "$TARGET_DIR" -path "$TARGET_DIR/usr/share/ush/tools" -prune -o -type f -perm /111 -print0 |
+find "$TARGET_DIR" -type f -perm /111 -print0 |
     xargs -0 -r awk -v target="$TARGET_DIR" 'FNR == 1 { if ($0 ~ /^#![ \t]*(\/usr)?\/bin\/(env[ \t]+)?(sh|bash|dash)([ \t]|$)/) print substr(FILENAME, length(target) + 1); nextfile }' |
     sort > "$_scripts"
 if [ -s "$_scripts" ]; then
