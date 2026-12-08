@@ -21,7 +21,11 @@ done
 for c in poweroff reboot halt; do
 	ln -sf /usr/lib/sinit/sinit "$TARGET/usr/sbin/$c"
 done
-printf '/usr/bin/ush\n/usr/bin/dsh\n/usr/bin/gosh\n/bin/sh\n/usr/bin/sh\n/bin/bash\n/usr/bin/bash\n' > "$TARGET/etc/shells"
+for s in /usr/bin/ush /usr/bin/dsh /usr/bin/gosh /usr/bin/fnsh /bin/sh /usr/bin/sh /bin/bash /usr/bin/bash; do
+	if [ -e "$TARGET$s" ] || [ -L "$TARGET$s" ]; then
+		echo "$s"
+	fi
+done > "$TARGET/etc/shells"
 
 fail=0
 for need in sh test [ cat ls grep sed awk find xargs tar gzip ps kill mount umount; do
