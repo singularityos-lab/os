@@ -180,17 +180,22 @@ runs:
         rm -rf "$BUILD_DIR"/host/*/sysroot/usr/include/systemd 2>/dev/null || true
 
 
+    - name: Rebuild the external packages whose recipe changed
+      shell: bash
+      run: ./scripts/rebuild-changed-recipes.sh "$BUILD_DIR"
+
+
     - name: Rebuild the packages changed by the Buildroot source patches
       shell: bash
       run: |
         rec="$BUILD_DIR"/build/.source-patch-hashes
         mkdir -p "$BUILD_DIR"/build
         touch "$rec"
-        for p in $(sed -n 's|^diff --git a/package/\([^/]*\)/.*|\1|p' buildroot-source-patches/*.patch | sort -u); do
-          h=$(grep -l "^diff --git a/package/$p/" buildroot-source-patches/*.patch | xargs cat | sha256sum | cut -c1-16)
+        for p in $(sed -n 's|^--- a/package/\([^/]*\)/.*|\1|p' buildroot-source-patches/*.patch | sort -u); do
+          h=$(grep -l "^--- a/package/$p/" buildroot-source-patches/*.patch | xargs cat | sha256sum | cut -c1-16)
           if ! grep -qx "$p $h" "$rec"; then
             echo "patch for $p changed: rebuilding it"
-            rm -rf "$BUILD_DIR"/build/"$p"-*
+            rm -rf "$BUILD_DIR"/build/"$p"-* "$BUILD_DIR"/build/host-"$p"-*
             sed -i "/^$p /d" "$rec"
             echo "$p $h" >> "$rec"
           fi
@@ -207,7 +212,7 @@ runs:
           h=$(cat package/"$p"/*.patch | sha256sum | cut -c1-16)
           if ! grep -qx "$p $h" "$rec"; then
             echo "patches of $p changed: rebuilding it"
-            rm -rf "$BUILD_DIR"/build/"$p"-*
+            rm -rf "$BUILD_DIR"/build/"$p"-* "$BUILD_DIR"/build/host-"$p"-*
             sed -i "/^$p /d" "$rec"
             echo "$p $h" >> "$rec"
           fi
