@@ -6,6 +6,6 @@ Before=sinty-logind.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/singularity-render-setup
+ExecStart=/usr/bin/sinty-devadm render-setup
 [Install]
 WantedBy=multi-user.target

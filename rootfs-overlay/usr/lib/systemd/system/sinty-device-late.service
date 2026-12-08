@@ -4,7 +4,7 @@ After=sinty-device-setup.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/sinty-device-profile late
+ExecStart=/usr/bin/sinty-devadm device-profile late
 
 [Install]
 WantedBy=multi-user.target

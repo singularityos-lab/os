@@ -1,0 +1,326 @@
+{
+ "label": "gs201-cheetah",
+ "setup": [
+  {
+   "name": "vendor-firmware",
+   "steps": [
+    {
+     "run": [
+      "/usr/libexec/sinty-vendor-firmware"
+     ],
+     "note": "vendor firmware not installed",
+     "fix": "DEVICE-FIX(gs201): Google's Wi-Fi, Bluetooth, AoC and amplifier firmware is not ours to ship; it comes from the phone's own vendor partition"
+    }
+   ]
+  },
+  {
+   "name": "wifi",
+   "steps": [
+    {
+     "guard": "wifi"
+    },
+    {
+     "load": "phy-gs201-pcie",
+     "fail": "Wi-Fi PCIe link failed",
+     "fix": "DEVICE-FIX(gs201): coldplug never loads the Wi-Fi PHY, so the PCIe controller and brcmfmac find no BCM4389 unless they are loaded in this order"
+    },
+    {
+     "load": "pcie_gs201",
+     "fail": "Wi-Fi PCIe link failed"
+    },
+    {
+     "wait": {
+      "match": [
+       "/sys/bus/pci/devices",
+       "*"
+      ]
+     },
+     "ms": 5000,
+     "note": "no PCIe device after 5 s"
+    },
+    {
+     "load": "brcmfmac",
+     "note": "brcmfmac failed"
+    }
+   ]
+  },
+  {
+   "name": "aoc",
+   "steps": [
+    {
+     "require": {
+      "exists": "/sys/bus/platform/devices/181d0000.aoc"
+     }
+    },
+    {
+     "require": {
+      "not": {
+       "line": [
+        "/sys/bus/platform/devices/181d0000.aoc/services",
+        "Services : [1-9]*"
+       ]
+      }
+     }
+    },
+    {
+     "require": {
+      "missing": "/run/sinty/aoc-firmware-loaded"
+     },
+     "fail": "AoC already started this boot"
+    },
+    {
+     "require": {
+      "contains": [
+       "/proc/device-tree/trusty/status",
+       "okay"
+      ]
+     },
+     "fail": "Trusty is off in this DTB"
+    },
+    {
+     "require": {
+      "any": [
+       "/var/lib/sinty/firmware/aoc.bin",
+       "/usr/lib/firmware/updates/aoc.bin",
+       "/usr/lib/firmware/aoc.bin"
+      ]
+     },
+     "fail": "no aoc.bin: the gs201-cheetah firmware bundle is not installed"
+    },
+    {
+     "guard": "aoc"
+    },
+    {
+     "load": "trusty_core",
+     "fail": "trusty_core failed",
+     "fix": "DEVICE-FIX(gs201): the AoC only boots through Trusty, the GSA and its rails in the stock order; any other order hangs the phone"
+    },
+    {
+     "load": "trusty_log",
+     "fail": "trusty_log failed"
+    },
+    {
+     "load": "trusty_ipc",
+     "fail": "trusty_ipc failed"
+    },
+    {
+     "load": "trusty_virtio",
+     "fail": "trusty_virtio failed"
+    },
+    {
+     "wait": {
+      "exists": "/dev/trusty-ipc-dev0"
+     },
+     "ms": 10000,
+     "fail": "no /dev/trusty-ipc-dev0"
+    },
+    {
+     "load": "gsa",
+     "fail": "gsa failed"
+    },
+    {
+     "load": "gs201_aoc_rails",
+     "options": "enable=1 cycle=1",
+     "fail": "AoC rails failed"
+    },
+    {
+     "unload": "gs201_aoc_rails",
+     "continue": true
+    },
+    {
+     "load": "gs201_aoc_sysmmu",
+     "fail": "gs201_aoc_sysmmu failed"
+    },
+    {
+     "load": "mailbox_wc",
+     "fail": "mailbox_wc failed"
+    },
+    {
+     "load": "aoc_core",
+     "fail": "aoc_core failed"
+    },
+    {
+     "load": "aoc_channel_dev",
+     "fail": "aoc_channel_dev failed"
+    },
+    {
+     "load": "aoc_alsa_dev",
+     "fail": "aoc_alsa_dev failed"
+    },
+    {
+     "load": "aoc_char_dev",
+     "fail": "aoc_char_dev failed"
+    },
+    {
+     "require": {
+      "writable": "/sys/bus/platform/devices/181d0000.aoc/firmware"
+     },
+     "fail": "the AoC core did not bind"
+    },
+    {
+     "mark": "/run/sinty/aoc-firmware-loaded"
+    },
+    {
+     "write": [
+      "/sys/bus/platform/devices/181d0000.aoc/firmware",
+      "aoc.bin"
+     ],
+     "fail": "AoC firmware request failed"
+    },
+    {
+     "wait": {
+      "line": [
+       "/sys/bus/platform/devices/181d0000.aoc/services",
+       "Services : [1-9]*"
+      ]
+     },
+     "ms": 15000,
+     "fail": "no AoC services after 15 s"
+    },
+    {
+     "read": "/sys/bus/platform/devices/181d0000.aoc/services",
+     "as": "services"
+    },
+    {
+     "log": "AoC up: {services}"
+    }
+   ]
+  }
+ ],
+ "late": [
+  {
+   "name": "cameras",
+   "steps": [
+    {
+     "require": {
+      "match": [
+       "/sys/bus/platform/devices",
+       "*.csis"
+      ]
+     },
+     "fail": "no camera receiver is enabled in this DTB"
+    },
+    {
+     "guard": "camera"
+    },
+    {
+     "load": "gpio_s2mpg13",
+     "note": "gpio_s2mpg13 failed",
+     "fix": "DEVICE-FIX(gs201): the camera supplies, sensors and receiver hang the boot when they probe early or out of order, so they load here, after the regulator clean-up, supplies first"
+    },
+    {
+     "load": "slg51002_regulator",
+     "note": "slg51002_regulator failed"
+    },
+    {
+     "settle": "10",
+     "continue": true
+    },
+    {
+     "load": "imx386",
+     "note": "imx386 failed"
+    },
+    {
+     "load": "s5kgn1",
+     "note": "s5kgn1 failed"
+    },
+    {
+     "load": "ak7375",
+     "note": "ak7375 failed"
+    },
+    {
+     "load": "sem1215",
+     "note": "sem1215 failed"
+    },
+    {
+     "load": "phy_gs201_mipi_dcphy_rx",
+     "note": "phy_gs201_mipi_dcphy_rx failed"
+    },
+    {
+     "load": "gs201_csis",
+     "note": "gs201_csis failed"
+    },
+    {
+     "settle": "10",
+     "continue": true
+    },
+    {
+     "count": [
+      "/sys/bus/media/devices",
+      "media*"
+     ],
+     "as": "media"
+    },
+    {
+     "log": "camera drivers loaded, {media} media devices"
+    }
+   ]
+  }
+ ],
+ "events": {
+  "usb-switch": [
+   {
+    "name": "usb-switch",
+    "steps": [
+     {
+      "i2c-bus": "10d60000.i2c",
+      "as": "bus"
+     },
+     {
+      "require": {
+       "missing": "/sys/bus/i2c/devices/{bus}-0025/driver"
+      }
+     },
+     {
+      "i2c-read": {
+       "bus": "{bus}",
+       "chip": "0x69",
+       "reg": "0xb5"
+      },
+      "as": "vbus"
+     },
+     {
+      "require": {
+       "bits": {
+        "value": "{vbus}",
+        "shift": 5,
+        "mask": 3,
+        "equals": 3
+       }
+      }
+     },
+     {
+      "i2c-read": {
+       "bus": "{bus}",
+       "chip": "0x25",
+       "reg": "0x93"
+      },
+      "as": "switch"
+     },
+     {
+      "require": {
+       "not": {
+        "equals": [
+         "{switch}",
+         "0x09"
+        ]
+       }
+      }
+     },
+     {
+      "i2c-write": {
+       "bus": "{bus}",
+       "chip": "0x25",
+       "reg": "0x93",
+       "value": "0x09"
+      },
+      "fix": "DEVICE-FIX(gs201): the MAX77759 opens its USB2 data switch on unplug and with the Type-C driver off nothing closes it, so the phone stays off the bus after a replug"
+     },
+     {
+      "log": "VBUS back, USB data switch was {switch}: closed"
+     }
+    ]
+   }
+  ]
+ }
+}

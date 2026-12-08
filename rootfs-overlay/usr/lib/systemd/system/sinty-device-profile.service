@@ -5,7 +5,7 @@ Before=sinty-devd.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/sinty-device-profile apply
+ExecStart=/usr/bin/sinty-devadm device-profile apply
 RemainAfterExit=yes
 
 [Install]
