@@ -20,6 +20,16 @@ WEBKITGTK_PREBUILT_DEPENDENCIES = \
 	libsoup3 libtasn1 libxml2 libxslt sqlite webp woff2 \
 	libgtk4 libgbm libdrm libsystemd-shim
 
+WEBKITGTK_PREBUILT_FOREIGN = \
+	usr/include/loginui.h \
+	usr/lib/libloginui.a \
+	usr/lib/pkgconfig/singularity-loginui.pc
+
+define WEBKITGTK_PREBUILT_DROP_FOREIGN
+	$(foreach f,$(WEBKITGTK_PREBUILT_FOREIGN),rm -f $(@D)/staging/$(f) $(@D)/target/$(f)$(sep))
+endef
+WEBKITGTK_PREBUILT_POST_EXTRACT_HOOKS += WEBKITGTK_PREBUILT_DROP_FOREIGN
+
 define WEBKITGTK_PREBUILT_INSTALL_STAGING_CMDS
 	cp -a $(@D)/staging/. $(STAGING_DIR)/
 	mkdir -p $(HOST_DIR)/share/vala-0.56/vapi
