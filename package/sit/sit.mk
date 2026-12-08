@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SIT_VERSION = eac806b59728b51df9fe42c061b3f350725f5879
+SIT_VERSION = 25954e0808e87b67c820d781acd37a7536b8eeee
 SIT_SITE = $(call github,singularityos-lab,sit,$(SIT_VERSION))
 SIT_LICENSE = LGPL-2.0+
 SIT_LICENSE_FILES = COPYING
