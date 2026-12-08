@@ -291,6 +291,17 @@ runs:
         stale=$(sed -n 's|.*\*\*\* \[package/pkg-generic.mk:[0-9]*: .*/build/build/\([^/]*\)/\.stamp_.*|\1|p' build.log | tail -n 1)
         [ -n "$stale" ] && [ -d "$BUILD_DIR/build/$stale" ] || exit 1
         echo "rebuilding $stale from scratch after a failure in the cached tree"
+        pkg=$(sed -n 's/^\(.*\)-[^-]*$/\1/p' <<<"$stale")
+        deps=$(make -s -C buildroot-src O="$PWD/$BUILD_DIR" BR2_EXTERNAL="$PWD" "$pkg"-show-depends 2>/dev/null)
+        vars=$(for dep in $deps; do printf '%s_DIR ' "$(tr 'a-z-' 'A-Z_' <<<"$dep")"; done)
+        if [ -n "$vars" ]; then
+          make -s -C buildroot-src O="$PWD/$BUILD_DIR" BR2_EXTERNAL="$PWD" printvars VARS="$vars" 2>/dev/null |
+            sed -n 's/^[A-Z0-9_]*_DIR=//p' | while read -r dir; do
+              [ -e "$dir/.stamp_staging_installed" ] || continue
+              echo "restaging $(basename "$dir") for $pkg"
+              rm -f "$dir/.stamp_staging_installed" "$dir/.stamp_installed"
+            done
+        fi
         rm -rf "$BUILD_DIR/build/$stale"
         ./scripts/compile.sh 2>&1 | tee build.log
 
