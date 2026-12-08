@@ -191,5 +191,4 @@ menu "Singularity"
 	source "$BR2_EXTERNAL_SINGULARITY_PATH/package/accountsservice/Config.in"
 	source "$BR2_EXTERNAL_SINGULARITY_PATH/package/xdg-user-dirs/Config.in"
 	source "$BR2_EXTERNAL_SINGULARITY_PATH/package/appstream/Config.in"
-	source "$BR2_EXTERNAL_SINGULARITY_PATH/package/flatpak/Config.in"
 endmenu

@@ -264,6 +264,12 @@ rm -f "$TARGET_DIR/usr/bin/pulseaudio" \
       "$TARGET_DIR/usr/share/dbus-1/system.d/pulseaudio-system.conf" \
       "$TARGET_DIR/etc/pulse/system.pa" "$TARGET_DIR/etc/pulse/default.pa" 2>/dev/null || true
 
+while IFS= read -r _dropped; do
+    [ -n "$_dropped" ] || continue
+    rm -f "$TARGET_DIR$_dropped"
+done < "$SCRIPT_DIR/dropped-files.list"
+rmdir "$TARGET_DIR/etc/xdg/Xwayland-session.d" "$TARGET_DIR/usr/lib/tracker-3.0/trackertestutils" 2>/dev/null || true
+
 # RC hardening: the dev markers gate dev-only units -- /etc/atom/dev.enabled fences the
 # root-vt/diag-console root shells (ConditionPathExists) and the dev toolkit;
 # probe.enabled fences atom-probe. A release image must NOT ship them, or those gates are
