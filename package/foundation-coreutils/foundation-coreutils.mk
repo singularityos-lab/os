@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-FOUNDATION_COREUTILS_VERSION = b8ca2ef4847aacb003475557ad4060f5d3ecf509
+FOUNDATION_COREUTILS_VERSION = 7aca230fe305305451f5339465f648b3a4c61d5d
 FOUNDATION_COREUTILS_SITE = $(call github,mirkobrombin,foundation-coreutils,$(FOUNDATION_COREUTILS_VERSION))
 FOUNDATION_COREUTILS_LICENSE = MIT or Apache-2.0
 FOUNDATION_COREUTILS_LICENSE_FILES = LICENSE-MIT LICENSE-APACHE
@@ -18,6 +18,9 @@ FOUNDATION_COREUTILS_COMMANDS = \
 	zstdgrep zstdless \
 	resolvconf wg-quick ssh-copy-id wcurl usb-devices xdg-user-dir \
 	gamemoderun gamemodelist mangohud
+
+FOUNDATION_COREUTILS_FCC_DIR = $(TARGET_DIR)/usr/share/ModemManager/fcc-unlock.available.d
+FOUNDATION_COREUTILS_FCC_UNLOCK = 105b 1199 14c3 2c7c
 
 define FOUNDATION_COREUTILS_BUILD_CMDS
 	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
@@ -34,6 +37,11 @@ define FOUNDATION_COREUTILS_REPLACE_SCRIPTS
 	rm -rf $(TARGET_DIR)/usr/lib/resolvconf
 	for command in $(FOUNDATION_COREUTILS_COMMANDS); do \
 		ln -sf foundation-coreutils $(TARGET_DIR)/usr/bin/$$command; \
+	done
+	for method in $(FOUNDATION_COREUTILS_FCC_UNLOCK); do \
+		if [ -f $(FOUNDATION_COREUTILS_FCC_DIR)/$$method ]; then \
+			ln -sf /usr/bin/foundation-coreutils $(FOUNDATION_COREUTILS_FCC_DIR)/$$method; \
+		fi; \
 	done
 endef
 FOUNDATION_COREUTILS_TARGET_FINALIZE_HOOKS += FOUNDATION_COREUTILS_REPLACE_SCRIPTS
