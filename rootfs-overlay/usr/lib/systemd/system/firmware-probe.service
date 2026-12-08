@@ -5,7 +5,7 @@ DefaultDependencies=no
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/firmware-probe
+ExecStart=/usr/libexec/atomd firmware-confirm --probe-mounts
 RemainAfterExit=yes
 
 [Install]
