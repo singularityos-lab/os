@@ -28,6 +28,8 @@ XDG_DESKTOP_PORTAL_CONF_OPTS = \
 	-Ddocumentation=disabled \
 	-Dman-pages=disabled \
 	-Dtests=disabled \
-	-Dinstalled-tests=false
+	-Dinstalled-tests=false \
+	-Dsandboxed-image-validation=disabled \
+	-Dsandboxed-sound-validation=disabled
 
 $(eval $(meson-package))

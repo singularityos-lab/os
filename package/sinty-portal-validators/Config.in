@@ -1,0 +1,11 @@
+config BR2_PACKAGE_SINTY_PORTAL_VALIDATORS
+	bool "sinty-portal-validators"
+	depends on BR2_PACKAGE_XDG_DESKTOP_PORTAL
+	select BR2_PACKAGE_GST1_PLUGINS_BASE
+	help
+	  The icon and sound validators xdg-desktop-portal runs on what
+	  applications hand it, in Foundation. With --sandbox they run
+	  themselves again in a sandbox of their own, without
+	  bubblewrap.
+
+	  https://github.com/singularityos-lab/sinty-portal-validators

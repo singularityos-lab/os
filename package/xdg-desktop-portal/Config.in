@@ -10,7 +10,7 @@ config BR2_PACKAGE_XDG_DESKTOP_PORTAL
 	select BR2_PACKAGE_GDK_PIXBUF
 	select BR2_PACKAGE_LIBFUSE3
 	select BR2_PACKAGE_PIPEWIRE
-	select BR2_PACKAGE_BUBBLEWRAP
+	select BR2_PACKAGE_SINTY_PORTAL_VALIDATORS
 	help
 	  The freedesktop xdg-desktop-portal frontend
 	  (org.freedesktop.portal.Desktop). It routes portal requests from
