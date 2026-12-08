@@ -14,14 +14,17 @@ for l in dbclient dropbearconvert dropbearkey scp; do
 	[ -L "$TARGET/usr/bin/$l" ] && [ "$(readlink "$TARGET/usr/bin/$l")" = ../sbin/dropbear ] && [ ! -e "$TARGET/usr/sbin/dropbear" ] && rm -f "$TARGET/usr/bin/$l"
 done
 
-ln -sf sinty-sh "$TARGET/usr/bin/sh"
+if [ "$(readlink "$TARGET/usr/bin/sh")" != ../lib/foundation/bin/fnsh-sh-compact ]; then
+	echo "post-fakeroot: /usr/bin/sh is not fnsh-sh-compact" >&2
+	exit 1
+fi
 for c in kill uptime hostname more; do
 	ln -sf coreutils "$TARGET/usr/bin/$c"
 done
 for c in poweroff reboot halt; do
 	ln -sf /usr/lib/sinit/sinit "$TARGET/usr/sbin/$c"
 done
-for s in /usr/bin/ush /usr/bin/dsh /usr/bin/gosh /usr/bin/fnsh /bin/sh /usr/bin/sh /bin/bash /usr/bin/bash; do
+for s in /usr/bin/ush /usr/bin/dsh /usr/bin/fnsh; do
 	if [ -e "$TARGET$s" ] || [ -L "$TARGET$s" ]; then
 		echo "$s"
 	fi

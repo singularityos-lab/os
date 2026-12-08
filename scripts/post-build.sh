@@ -270,6 +270,17 @@ while IFS= read -r _dropped; do
 done < "$SCRIPT_DIR/dropped-files.list"
 rmdir "$TARGET_DIR/etc/xdg/Xwayland-session.d" "$TARGET_DIR/usr/lib/tracker-3.0/trackertestutils" 2>/dev/null || true
 
+# Shell scripts left in the image: /bin/sh is fnsh-sh-compact, which runs single
+# commands and not scripts. Listed for now, blocking once the ush tools are ported.
+_scripts="$BINARIES_DIR/shell-scripts.txt"
+find "$TARGET_DIR" -path "$TARGET_DIR/usr/share/ush/tools" -prune -o -type f -perm /111 -print0 |
+    xargs -0 -r awk -v target="$TARGET_DIR" 'FNR == 1 { if ($0 ~ /^#![ \t]*(\/usr)?\/bin\/(env[ \t]+)?(sh|bash|dash)([ \t]|$)/) print substr(FILENAME, length(target) + 1); nextfile }' |
+    sort > "$_scripts"
+if [ -s "$_scripts" ]; then
+    echo "post-build: $(wc -l < "$_scripts") shell scripts left in the image:" >&2
+    sed 's/^/  /' "$_scripts" >&2
+fi
+
 # RC hardening: the dev markers gate dev-only units -- /etc/atom/dev.enabled fences the
 # root-vt/diag-console root shells (ConditionPathExists) and the dev toolkit;
 # probe.enabled fences atom-probe. A release image must NOT ship them, or those gates are
