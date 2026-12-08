@@ -102,6 +102,7 @@ rm -f "$TARGET_DIR/usr/lib/systemd/system/systemd-udevd.service" "$TARGET_DIR/us
 rm -f "$TARGET_DIR"/etc/systemd/system/*.wants/seatd.service "$TARGET_DIR"/etc/systemd/system/*.wants/greetd.service
 rm -f "$TARGET_DIR"/etc/systemd/system/*.wants/systemd-udevd.service "$TARGET_DIR"/etc/systemd/system/*.wants/udev-coldplug.service
 rm -f "$TARGET_DIR/etc/systemd/system/sysinit.target.wants/sinty-logind.service"
+install -D -m 0644 "$TARGET_DIR/etc/greetd/config.toml" "$TARGET_DIR/usr/share/sinty/greetd.toml"
 rm -rf "$TARGET_DIR/etc/systemd/system/seatd.service.d"
 rm -f "$TARGET_DIR/usr/lib/systemd/system/polkit-agent-helper.socket" "$TARGET_DIR/usr/lib/systemd/system/polkit-agent-helper@.service"
 rm -f "$TARGET_DIR"/etc/systemd/system/*.wants/polkit-agent-helper.socket "$TARGET_DIR"/usr/lib/systemd/system/*.wants/polkit-agent-helper.socket

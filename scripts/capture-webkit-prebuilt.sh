@@ -36,10 +36,20 @@ trap 'rm -rf "$WORK"' EXIT
 TOP="webkitgtk-prebuilt-$WK_VERSION"
 mkdir -p "$WORK/$TOP/staging" "$WORK/$TOP/target"
 
+OTHERS="$WORK/others.txt"
+for f in "$BUILD_DIR"/build/*/.files-list*.txt; do
+	[ "$(dirname "$f")" = "$PKG_BUILD" ] && continue
+	cut -d, -f2- "$f"
+done | sort -u > "$OTHERS"
+
 copy_list() {
 	local list="$1" src_root="$2" dst_root="$3" n=0
 	while IFS=, read -r _pkg path; do
 		[ -n "$path" ] || continue
+		if grep -qxF -- "$path" "$OTHERS"; then
+			echo "[capture] skipping $path, another package installs it" >&2
+			continue
+		fi
 		local rel="${path#./}"
 		local src="$src_root/$rel"
 		if [ -e "$src" ] || [ -L "$src" ]; then
