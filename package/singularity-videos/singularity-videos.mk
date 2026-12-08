@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_VIDEOS_VERSION = 902ca4da984978ed52d15df28baab07ef2db7c4d
+SINGULARITY_VIDEOS_VERSION = 6b5660d018d6cb6c7fc501aff737359ee2afbb7d
 SINGULARITY_VIDEOS_SITE = $(call github,singularityos-lab,singularity-videos,$(SINGULARITY_VIDEOS_VERSION))
 SINGULARITY_VIDEOS_LICENSE = GPL-3.0+
 SINGULARITY_VIDEOS_LICENSE_FILES = LICENSE

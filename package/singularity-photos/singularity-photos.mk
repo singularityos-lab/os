@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_PHOTOS_VERSION = 3c485fa535b5d0d161604b033aa77669311fe4a7
+SINGULARITY_PHOTOS_VERSION = 30875d874e7d1803a3678ea6c83b7677b5f7fc8b
 SINGULARITY_PHOTOS_SITE = $(call github,singularityos-lab,singularity-photos,$(SINGULARITY_PHOTOS_VERSION))
 SINGULARITY_PHOTOS_LICENSE = GPL-3.0+
 SINGULARITY_PHOTOS_LICENSE_FILES = LICENSE

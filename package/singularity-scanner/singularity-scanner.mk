@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_SCANNER_VERSION = 667a4ebc7cce72a760ff1880d3381acb3f5c4a5a
+SINGULARITY_SCANNER_VERSION = 03f4c84466301a6fefd34a864dbade20d93c616d
 SINGULARITY_SCANNER_SITE = $(call github,singularityos-lab,singularity-scanner,$(SINGULARITY_SCANNER_VERSION))
 SINGULARITY_SCANNER_LICENSE = GPL-3.0+
 SINGULARITY_SCANNER_LICENSE_FILES = LICENSE

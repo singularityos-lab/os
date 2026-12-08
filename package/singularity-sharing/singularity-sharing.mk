@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_SHARING_VERSION = 34f332a5b669cdff83deaae035a018952d551cf4
+SINGULARITY_SHARING_VERSION = 7ebe5ffd0558fddb6ffaffa36b8f82dba1ffb0ba
 SINGULARITY_SHARING_SITE = $(call github,singularityos-lab,singularity-sharing,$(SINGULARITY_SHARING_VERSION))
 SINGULARITY_SHARING_LICENSE = LGPL-2.1+
 SINGULARITY_SHARING_LICENSE_FILES = LICENSE

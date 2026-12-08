@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_PUBLISH_VERSION = b59c3a72c54f237bc39d2639777ba9f2c0e31caf
+SINGULARITY_PUBLISH_VERSION = 43370062aa2f5f1e00ba37bd27d9646d9b3a6eb9
 SINGULARITY_PUBLISH_SITE = $(call github,singularityos-lab,singularity-publish,$(SINGULARITY_PUBLISH_VERSION))
 SINGULARITY_PUBLISH_LICENSE = GPL-3.0+
 SINGULARITY_PUBLISH_LICENSE_FILES = LICENSE

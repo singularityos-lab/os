@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_COMPUTE_VERSION = f0bd1e91f8c994c7544b92ac0f2dfed6797534bc
+SINTY_COMPUTE_VERSION = 5d304ed5b7688079aa4410446e1d17f12868a5c6
 SINTY_COMPUTE_SITE = $(call github,singularityos-lab,sinty-compute,$(SINTY_COMPUTE_VERSION))
 SINTY_COMPUTE_LICENSE = GPL-2.0
 SINTY_COMPUTE_LICENSE_FILES = LICENSE

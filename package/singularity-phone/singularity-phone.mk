@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_PHONE_VERSION = a51da440048f6ae1d3d9c5b005635c8401409b92
+SINGULARITY_PHONE_VERSION = e07cee2a006769da82a9ef545f7b4f73fb4426eb
 SINGULARITY_PHONE_SITE = $(call github,singularityos-lab,singularity-phone,$(SINGULARITY_PHONE_VERSION))
 SINGULARITY_PHONE_LICENSE = GPL-3.0+
 SINGULARITY_PHONE_LICENSE_FILES = LICENSE
