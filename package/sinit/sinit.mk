@@ -2,7 +2,7 @@
 # sinit
 ################################################################################
 # Pin the exact Atom revision used to validate this image.
-SINIT_VERSION = 2b96ece862c10bac2720cf919999271da52701c6
+SINIT_VERSION = 4bf7c7af7054fe304cd83e995fbcc64aa5522a59
 SINIT_SITE = https://github.com/singularityos-lab/atom.git
 SINIT_SITE_METHOD = git
 SINIT_GIT_SUBMODULES = YES
