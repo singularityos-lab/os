@@ -1,0 +1,12 @@
+config BR2_PACKAGE_SINTY_COREUTILS
+	bool "sinty-coreutils"
+	help
+	  The Foundation program SintyOS ships in place of the shell
+	  scripts that gzip, bzip2, xz, zstd, openresolv,
+	  wireguard-tools, OpenSSH, curl, usbutils, xdg-user-dirs,
+	  GameMode and MangoHud install as commands. Installed as
+	  /usr/bin/sinty-coreutils, with a symbolic link for each
+	  command it replaces; the scripts it does not replace (znew,
+	  zforce, gzexe) and the openresolv subscribers are removed.
+
+	  https://github.com/singularityos-lab/sinty-coreutils
