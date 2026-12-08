@@ -5,7 +5,7 @@ DefaultDependencies=no
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/atomd boot-success
+ExecStart=/usr/libexec/atomd boot-success --health-timeout 2m
 RemainAfterExit=yes
 
 [Install]
