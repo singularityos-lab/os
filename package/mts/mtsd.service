@@ -7,8 +7,7 @@ After=local-fs.target
 
 [Service]
 Type=simple
-ExecStartPre=/usr/libexec/mts-prepare
-ExecStart=/bin/sh -c 'if [ -f /var/lib/mts/mts.conf ]; then exec /usr/sbin/mtsd run /var/lib/mts/mts.conf; fi; exec /usr/sbin/mtsd run /etc/mts/mts.conf'
+ExecStart=/usr/sbin/mtsd run /etc/mts/mts.conf --state /var/lib/mts
 Restart=on-failure
 RestartSec=3s
 
