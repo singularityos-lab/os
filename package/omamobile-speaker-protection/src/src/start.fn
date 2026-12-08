@@ -1,0 +1,409 @@
+package omamobile.speaker
+
+import linux
+import std.text
+import texts
+
+fn stageFrom(speaker Speaker) String {
+    if speaker.Stage == "c9" && speaker.C9Source != "" return ", from " + c9SourceText(speaker)
+    ""
+}
+
+fn setStatusOk(speaker Speaker) void {
+    var calibration = "factory calibration"
+    if speaker.DefaultCal {
+        calibration = "the firmware's default calibration"
+    }
+    setStatus(
+        speaker,
+        "ok: stage " + speaker.Stage + ", protection firmware with " + calibration +
+        ", PCM Source DSP, held awake, digital/analog " + levelsText(speaker) + ", " +
+        cat(speaker.BoostFile) + stageFrom(speaker)
+    )
+}
+
+// Whether the amplifier driver has bound a device, as compgen -G DRIVER/spi*
+// finds one.
+fn driverBound(speaker Speaker) bool {
+    const names = entries(speaker.SpiDrv)
+    var index = 0
+    while index < names.Len() {
+        if text.StartsWith(names.At(index), "spi") return true
+        index += 1
+    }
+    false
+}
+
+fn modprobe(arguments texts.List) i32 {
+    foreground("modprobe", arguments)
+}
+
+fn controlSetOrFail(&speaker Speaker, name String, value String, why String) void {
+    if !controlSet(speaker, name, value) {
+        fail(&speaker, why)
+    }
+}
+
+// The boost converter: 1 when a level above 10 needs it, unless set.
+fn boostWanted(&speaker Speaker) String {
+    var boost = Setting("", "OMAMOBILE_SPK_BOOST", "")
+    if boost != "" && boost != "0" && boost != "1" {
+        fail(&speaker, "OMAMOBILE_SPK_BOOST=" + boost + ": 1 (on), 0 (off) or unset")
+    }
+    if boost == "" {
+        boost = "0"
+        var index u64 = 0
+        while index < 2 {
+            const analog = Arithmetic(level(speaker, amp(index), "ANALOG"))
+            index += 1
+            if analog.Ok && analog.Value > 10 {
+                boost = "1"
+            }
+        }
+    }
+    if boost == "1" return "Y"
+    "N"
+}
+
+fn loadDriver(&speaker Speaker, boost String, parameter String) void {
+    if exists(parameter) {
+        if !writeLine(parameter, boost) {
+            fail(&speaker, "writing the boost_en parameter failed")
+        }
+        return
+    }
+    if driverBound(speaker) return
+    var arguments = texts.NewList()
+    arguments.Append("snd_soc_cs35l41")
+    arguments.Append("boost_en=" + boost)
+    discard collectIn("modprobe", arguments, "")
+}
+
+fn startDriver(&speaker Speaker) void {
+    if driverBound(speaker) {
+        if findCard(&speaker) {
+            discard mute(&speaker)
+        }
+        if !rebind(&speaker) {
+            fail(&speaker, "rebinding the amplifiers failed")
+        }
+        return
+    }
+    if modprobe(list("snd_soc_cs35l41_spi")) != 0 {
+        fail(&speaker, "snd_soc_cs35l41_spi failed to load")
+    }
+}
+
+fn waitCard(&speaker Speaker) void {
+    var tries i64 = 0
+    while tries < speaker.CardWait * 5 {
+        if findCard(&speaker) break
+        pause(200)
+        tries += 1
+    }
+    if !findCard(&speaker) {
+        const line = "no AoC sound card after " + decimal(speaker.CardWait) +
+            " s (both amplifiers probed? the AoC up?)"
+        fail(&speaker, line)
+    }
+    const line = "AoC sound card " + speaker.Card
+    say(&speaker, line)
+}
+
+fn boostState(&speaker Speaker, boost String, parameter String) void {
+    var state = "boost converter on (kernel without boost_en)"
+    if exists(parameter) {
+        const reads = cat(parameter)
+        if reads != boost {
+            fail(&speaker, "boost_en reads " + reads + ", not " + boost)
+        }
+        state = "boost converter off (output from VP)"
+        if boost == "Y" {
+            state = "boost converter on"
+        }
+    }
+    say(&speaker, state)
+    discard writeLine(speaker.BoostFile, state)
+}
+
+fn stageReport(&speaker Speaker) void {
+    if speaker.Stage == "c9" {
+        if speaker.C9Source == "list" {
+            say(
+                &speaker,
+                "stage c9 chosen by the verified firmware list: the watchdog checks this phone " +
+                "at its first speaker stream"
+            )
+            if speaker.ClampedCount != 0 {
+                const line = "c9 from the verified firmware list is capped at the levels " +
+                    "verified with music (817, analog top " + decimal(listAnalogCeilTop()) +
+                    ", bottom " + decimal(listAnalogCeilBottom()) +
+                    "; above needs this phone's own stamp): " +
+                    "clamped " + speaker.Clamped
+                say(&speaker, line)
+            }
+        }
+        if speaker.C9Source != "list" {
+            say(&speaker, "stage c9 chosen by this phone's stamp")
+        }
+    }
+    if speaker.StageNote != "" {
+        const line = text.Copy(speaker.StageNote)
+        say(&speaker, line)
+    }
+}
+
+fn loadProtection(&speaker Speaker) void {
+    var index u64 = 0
+    while index < 2 {
+        const which = amp(index)
+        index += 1
+        discard controlSet(speaker, which + " DSP1 Firmware", "Protection")
+        if controlEnum(speaker, which + " DSP1 Firmware") != "Protection" {
+            fail(&speaker, which + " DSP1 Firmware is not Protection")
+        }
+        controlSetOrFail(
+            &speaker,
+            which + " DSP1 Preload Switch",
+            "on",
+            which + " DSP1 Preload Switch failed"
+        )
+    }
+    index = 0
+    while index < 2 {
+        const which = amp(index)
+        index += 1
+        var tries i64 = 0
+        while tries < speaker.CtlWait * 5 {
+            if dspControl(speaker, which, "CAL_R") != "" break
+            pause(200)
+            tries += 1
+        }
+        if dspControl(speaker, which, "CAL_R") == "" {
+            const line = which + ": no CAL_R control after " + decimal(speaker.CtlWait) +
+                " s (protection firmware not loaded; see dmesg)"
+            fail(&speaker, line)
+        }
+    }
+}
+
+
+fn calibrationName(position i32, stock bool) String {
+    var order = texts.NewList()
+    if !stock {
+        order.Append("CAL_AMBIENT")
+    }
+    order.Append("CAL_R")
+    order.Append("CAL_STATUS")
+    order.Append("CAL_CHECKSUM")
+    if stock {
+        order.Append("CAL_AMBIENT")
+    }
+    text.Copy(order.At(position))
+}
+
+fn calibrationValue(speaker Speaker, index u64, name String) u64 {
+    if index == 0 {
+        if name == "CAL_R" return speaker.CalR0
+        if name == "CAL_STATUS" return speaker.CalStatus0
+        if name == "CAL_CHECKSUM" return speaker.CalChecksum0
+        return speaker.CalAmbient0
+    }
+    if name == "CAL_R" return speaker.CalR1
+    if name == "CAL_STATUS" return speaker.CalStatus1
+    if name == "CAL_CHECKSUM" return speaker.CalChecksum1
+    speaker.CalAmbient1
+}
+
+// Writes the factory calibration into both DSPs and reads it back, or
+// reports the default calibration's status.
+fn writeCalibration(&speaker Speaker) void {
+    const stock = Setting("", "OMAMOBILE_SPK_CAL_ORDER", "mainline") == "stock"
+    var index u64 = 0
+    while index < 2 && !speaker.DefaultCal {
+        const which = amp(index)
+        var position = 0
+        while position < 4 {
+            const name = calibrationName(position, stock)
+            position += 1
+            const control = dspControl(speaker, which, name)
+            if control == "" {
+                fail(&speaker, which + ": no " + name + " control")
+            }
+            const wanted = BigEndianBytes(calibrationValue(speaker, index, name))
+            controlSetOrFail(&speaker, control, wanted, which + ": writing " + name + " failed")
+            if controlValues(speaker, control) != wanted {
+                fail(&speaker, which + ": " + name + " did not read back")
+            }
+        }
+        index += 1
+    }
+    if speaker.DefaultCal {
+        index = 0
+        while index < 2 {
+            const which = amp(index)
+            index += 1
+            const control = dspControl(speaker, which, "CAL_SET_STATUS")
+            if control == "" {
+                fail(&speaker, which + ": no CAL_SET_STATUS control (default calibration needs it)")
+            }
+            const line = which + " CAL_SET_STATUS: " + controlValues(speaker, control)
+            say(&speaker, line)
+        }
+        if !writeLine(speaker.CalState, "default calibration") {
+            const line = "writing " + speaker.CalState + " failed"
+            fail(&speaker, line)
+        }
+        return
+    }
+    say(&speaker, "calibration written to both DSPs and read back")
+    if !writeLine(speaker.CalState, "factory calibration") {
+        const line = "writing " + speaker.CalState + " failed"
+        fail(&speaker, line)
+    }
+}
+
+fn readsBack(speaker Speaker, name String, wanted String) bool {
+    controlValues(speaker, name) == wanted
+}
+
+// Routes both amplifiers through their DSPs at the analog levels.
+fn route(&speaker Speaker) void {
+    var index u64 = 0
+    while index < 2 {
+        const which = amp(index)
+        index += 1
+        controlSetOrFail(
+            &speaker,
+            which + " DSP RX1 Source",
+            "ASPRX1",
+            which + " DSP RX1 Source failed"
+        )
+        controlSetOrFail(
+            &speaker,
+            which + " DSP RX2 Source",
+            "ASPRX1",
+            which + " DSP RX2 Source failed"
+        )
+        controlSetOrFail(&speaker, which + " PCM Source", "DSP", which + " PCM Source failed")
+        if controlEnum(speaker, which + " PCM Source") != "DSP" {
+            fail(&speaker, which + " PCM Source is not DSP")
+        }
+        const dre = dreValue()
+        controlSetOrFail(&speaker, which + " DRE Switch", dre, which + " DRE Switch failed")
+        if !readsBack(speaker, which + " DRE Switch", dre) {
+            fail(&speaker, which + " DRE Switch did not read back")
+        }
+        if Setting("", "OMAMOBILE_SPK_NOISE_GATE", "1") == "1" {
+            const gate = which + " HW Noise Gate Enable"
+            controlSetOrFail(&speaker, gate, "63", gate + " failed")
+            if !readsBack(speaker, gate, "63") {
+                fail(&speaker, gate + " did not read back")
+            }
+        }
+        const volume = which + " Analog PCM Volume"
+        const value = level(speaker, which, "ANALOG")
+        controlSetOrFail(&speaker, volume, value, volume + " failed")
+        const reads = controlValues(speaker, volume)
+        const parsed = Arithmetic(reads)
+        if !Digits(reads) || !parsed.Ok || parsed.Value > analogCeil(speaker, which) {
+            fail(&speaker, volume + " reads " + orNothing(reads))
+        }
+    }
+}
+
+fn orNothing(value String) String {
+    if value == "" return "nothing"
+    text.Copy(value)
+}
+
+fn digitalLevels(&speaker Speaker) void {
+    var index u64 = 0
+    while index < 2 {
+        const which = amp(index)
+        index += 1
+        const volume = which + " Digital PCM Volume"
+        const value = level(speaker, which, "DIGITAL")
+        controlSetOrFail(&speaker, volume, value, volume + " failed")
+        const reads = controlValues(speaker, volume)
+        const parsed = Arithmetic(reads)
+        if !Digits(reads) || !parsed.Ok || parsed.Value > speaker.DigitalCeil {
+            fail(&speaker, volume + " reads " + orNothing(reads))
+        }
+    }
+}
+
+// Brings both amplifiers up behind the protection firmware: the checks,
+// the calibration, the routing and the levels, muting on any failure.
+fn start(&speaker Speaker) void {
+    if exists(speaker.Marker) {
+        const line = "the last start (" + cat(speaker.Marker) +
+            ") never finished; the amplifiers stay off this boot."
+        say(&speaker, line)
+        say(&speaker, "after checking the previous boot's log, retry with: " +
+            "omamobile-speaker-protection start --retry")
+        if findCard(&speaker) {
+            discard mute(&speaker)
+        }
+        setStatus(speaker, "off: the last start never finished")
+        leave(1)
+    }
+    discard makeDirectory(speaker.State)
+    discard writeLine(speaker.Marker, now())
+    sync()
+    remove(speaker.ModeFile)
+    remove(speaker.AckFile)
+    remove(speaker.BoostFile)
+    remove(speaker.CalState)
+    setStatus(speaker, "starting")
+    const since = Monotonic(linux.MonotonicMicroseconds())
+    const boost = boostWanted(&speaker)
+    const parameter = speaker.SysModule + "/snd_soc_cs35l41/parameters/boost_en"
+    loadDriver(&speaker, boost, parameter)
+    if makeDirectory(speaker.RunDir) {
+        discard writeLine(speaker.RunDir + "/speaker-protection-since", since)
+    }
+    startDriver(&speaker)
+    waitCard(&speaker)
+    boostState(&speaker, boost, parameter)
+    if !mute(&speaker) {
+        fail(&speaker, "muting failed")
+    }
+    if !holdAwake(&speaker) {
+        fail(&speaker, "stopped: the amplifiers could not be held awake")
+    }
+    if !checkLimits(&speaker) {
+        fail(&speaker, "stopped at the limits check")
+    }
+    stageReport(&speaker)
+    if !checkFirmware(&speaker) {
+        fail(&speaker, "stopped at the firmware check")
+    }
+    if !readCalibration(&speaker) {
+        fail(&speaker, "stopped at the calibration check")
+    }
+    if speaker.DefaultCal && speaker.Stage == "c9" {
+        fail(
+            &speaker,
+            "stage c9 needs the factory calibration: on the firmware's default calibration " +
+            "only media and c8 run"
+        )
+    }
+    loadProtection(&speaker)
+    writeCalibration(&speaker)
+    route(&speaker)
+    var health = texts.NewList()
+    health.Append("health")
+    health.Append("--since")
+    health.Append($since)
+    if dsp(speaker, health) != 0 {
+        fail(&speaker, "stopped at the health check")
+    }
+    digitalLevels(&speaker)
+    remove(speaker.C9Check)
+    setStatusOk(speaker)
+    const line = "speaker protection on (stage " + speaker.Stage + stageFrom(speaker) +
+        "): both amplifiers through the DSP, digital/analog " + levelsText(speaker)
+    say(&speaker, line)
+    finish(speaker)
+}

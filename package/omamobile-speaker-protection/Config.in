@@ -1,0 +1,6 @@
+config BR2_PACKAGE_OMAMOBILE_SPEAKER_PROTECTION
+	bool "omamobile-speaker-protection"
+	help
+	  The speaker protection of omamobile-audio, written in
+	  Foundation: loads the Cirrus amplifier firmware with the
+	  factory calibration before the speakers are ever unmuted.

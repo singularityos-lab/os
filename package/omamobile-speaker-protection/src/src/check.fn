@@ -1,0 +1,572 @@
+package omamobile.speaker
+
+import linux
+import std.bytes
+import std.text
+import texts
+
+fn firmwareName(speaker Speaker) String {
+    "cs35l41-dsp1-spk-prot-" + speaker.System
+}
+
+// The first firmware file of a name, compressed or not, in the firmware
+// directories, or nothing.
+fn firmwareFile(speaker Speaker, name String) String {
+    const directories = words(speaker.FwDirs)
+    var index = 0
+    while index < directories.Len() {
+        const directory = directories.At(index)
+        index += 1
+        var ending = 0
+        while ending < 3 {
+            var extension = ""
+            if ending == 1 {
+                extension = ".zst"
+            }
+            if ending == 2 {
+                extension = ".xz"
+            }
+            ending += 1
+            const path = directory + "/cirrus/" + name + extension
+            if exists(path) return path
+        }
+    }
+    ""
+}
+
+// The protection firmware and both tunings, or an empty list when one is
+// missing.
+fn firmwareFiles(speaker Speaker) texts.List {
+    var found = texts.NewList()
+    const name = firmwareName(speaker)
+    const program = firmwareFile(speaker, name + ".wmfw")
+    if program == "" return texts.NewList()
+    found.Append($program)
+    var index u64 = 0
+    while index < 2 {
+        const tuning = firmwareFile(speaker, name + "-" + suffix(index) + ".bin")
+        index += 1
+        if tuning == "" return texts.NewList()
+        found.Append($tuning)
+    }
+    found
+}
+
+fn hexDigest(digest bytes.Bytes) String {
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    while index < 32 {
+        const value = digest.At(index) else {
+            return ""
+        }
+        discard builder.Write(Hex(value))
+        index += 1
+    }
+    const joined = builder.Finish() else {
+        return ""
+    }
+    joined
+}
+
+// The SHA-256 of a file, in lowercase hexadecimal, or nothing.
+fn fileDigest(path String) String {
+    const descriptor = linux.OpenToRead(path) else {
+        return ""
+    }
+    var sum = bytes.NewSha256()
+    while true {
+        const chunk = linux.ReadSome(descriptor, 65536) else {
+            linux.CloseDescriptor(descriptor)
+            return ""
+        }
+        const size = chunk.Len() else {
+            break
+        }
+        if size == 0 break
+        sum.WriteBytes(chunk) else {
+            linux.CloseDescriptor(descriptor)
+            return ""
+        }
+    }
+    linux.CloseDescriptor(descriptor)
+    const digest = sum.Finish() else {
+        return ""
+    }
+    hexDigest(digest)
+}
+
+// One digest for the firmware and its tunings: the SHA-256 of the lines
+// sha256sum prints for each, as sha256sum FILES | awk | sha256sum gives it.
+fn firmwareDigest(speaker Speaker) String {
+    const files = firmwareFiles(speaker)
+    if files.Len() == 0 return ""
+    var lines = ""
+    var index = 0
+    while index < files.Len() {
+        const digest = fileDigest(files.At(index))
+        index += 1
+        if digest == "" return ""
+        lines = lines + digest + "\n"
+    }
+    var sum = bytes.NewSha256()
+    sum.WriteText(lines) else {
+        return ""
+    }
+    const digest = sum.Finish() else {
+        return ""
+    }
+    hexDigest(digest)
+}
+
+// Whether a text is 64 lowercase hexadecimal digits.
+fn IsDigest(value String) bool {
+    if text.ByteLen(value) != 64 return false
+    var index u64 = 0
+    while index < 64 {
+        const letter = texts.ByteAt(value, index)
+        index += 1
+        const digit = letter >= 48 && letter <= 57
+        const lower = letter >= 97 && letter <= 102
+        if !digit && !lower return false
+    }
+    true
+}
+
+// Whether a list has a line naming this system and digest, as
+// awk '$1 == s && $2 == d' finds it.
+fn Listed(content String, system String, digest String) bool {
+    const lines = texts.Lines(content)
+    var index = 0
+    while index < lines.Len() {
+        const fields = texts.Fields(lines.At(index))
+        index += 1
+        if fields.Len() < 2 continue
+        if fields.At(0) == system && fields.At(1) == digest return true
+    }
+    false
+}
+
+fn inVerifiedList(speaker Speaker, digest String) bool {
+    if !IsDigest(digest) || !readable(speaker.VerifiedList) return false
+    Listed(contentOf(speaker.VerifiedList), speaker.System, digest)
+}
+
+fn onWordList(list String, word String) bool {
+    const all = words(list)
+    var index = 0
+    while index < all.Len() {
+        if all.At(index) == word return true
+        index += 1
+    }
+    false
+}
+
+// Where stage c9's permission comes from: this phone's stamp or the
+// verified list, with the reason when neither gives it.
+fn c9Source(&speaker Speaker) bool {
+    speaker.C9Source = ""
+    speaker.C9Why = ""
+    if !onWordList(c9Systems(), speaker.System) {
+        speaker.C9Why = "stage c9 has no levels measured for " + speaker.System +
+            " (only for: " + c9Systems() + ")"
+        return false
+    }
+    const digest = firmwareDigest(speaker)
+    if digest == "" {
+        speaker.C9Why = "the protection firmware or a tuning is missing"
+        return false
+    }
+    if readable(speaker.Stamp) && Field(contentOf(speaker.Stamp), "firmware ") == digest {
+        speaker.C9Source = "stamp"
+        return true
+    }
+    if inVerifiedList(speaker, digest) {
+        var refusals = texts.NewList()
+        refusals.Append(text.Copy(speaker.Refused))
+        refusals.Append(text.Copy(speaker.RefusedBoot))
+        var index = 0
+        while index < refusals.Len() {
+            const file = refusals.At(index)
+            index += 1
+            if !isFile(file) || !readable(file) continue
+            const content = contentOf(file)
+            if Field(content, "firmware ") != digest continue
+            speaker.C9Why = "this firmware is in the verified list, but it failed this phone's " +
+                "first-stream check (" + Field(content, "reason ") + "; " + file + ")"
+            return false
+        }
+        speaker.C9Source = "list"
+        return true
+    }
+    if readable(speaker.Stamp) {
+        speaker.C9Why = "the verification stamp is for other firmware or tunings, and this " +
+            "firmware is not in the verified list: verify again (C9a)"
+        return false
+    }
+    speaker.C9Why = "no verification stamp (AOC-PLAN.md C9a: omamobile-speaker-protection " +
+        "verify), and this firmware is not in the verified list (" + speaker.VerifiedList + ")"
+    false
+}
+
+fn c9SourceText(speaker Speaker) String {
+    if speaker.C9Source == "stamp" return "this phone's stamp"
+    if speaker.C9Source == "list" return "the verified firmware list"
+    ""
+}
+
+// The block device of the persist partition, as the first uevent with
+// PARTNAME=persist names it.
+fn persistDevice(speaker Speaker) String {
+    const names = entries(speaker.SysBlock)
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        const uevent = readFile(speaker.SysBlock + "/" + name + "/uevent")
+        if !uevent.Ok continue
+        const lines = texts.Lines(uevent.Content)
+        var at = 0
+        while at < lines.Len() {
+            if lines.At(at) == "PARTNAME=persist" return speaker.DevDir + "/" + name
+            at += 1
+        }
+    }
+    ""
+}
+
+// The little-endian 32-bit word at a position of a byte string.
+fn word(data bytes.Bytes, index u64) u64 {
+    var value u64 = 0
+    var at u64 = 0
+    while at < 4 {
+        const part = data.At(index * 4 + at) else {
+            return 0
+        }
+        value = value | (part << (at * 8))
+        at += 1
+    }
+    value
+}
+
+fn writeRaw(path String, data bytes.Bytes) bool {
+    const flags = linux.WriteOnlyFlag() | linux.CreateFlag() | linux.TruncateFlag()
+    const descriptor = linux.OpenFile(path, flags, 384) else {
+        return false
+    }
+    const written = linux.WriteAll(descriptor, data)
+    linux.CloseDescriptor(descriptor)
+    match written {
+        Ok: true
+        Err(_): false
+    }
+}
+
+fn readRaw(path String) Result<own bytes.Bytes, String> {
+    const descriptor = linux.OpenToRead(path) else {
+        return .Err("cannot open")
+    }
+    const made = bytes.NewBuilder(16777216) else {
+        linux.CloseDescriptor(descriptor)
+        return .Err("no memory")
+    }
+    var builder = made
+    while true {
+        const chunk = linux.ReadSome(descriptor, 65536) else {
+            linux.CloseDescriptor(descriptor)
+            return .Err("cannot read")
+        }
+        const size = chunk.Len() else {
+            break
+        }
+        if size == 0 break
+        builder.Write(chunk) else {
+            linux.CloseDescriptor(descriptor)
+            return .Err("too large")
+        }
+    }
+    linux.CloseDescriptor(descriptor)
+    const data = builder.Finish() else {
+        return .Err("cannot read")
+    }
+    .Ok(data)
+}
+
+fn recordName(index u64) String {
+    "calibration record " + unsigned(index) + " (" + amp(index) + ")"
+}
+
+// Checks one calibration record and keeps its words.
+fn calibrationRecord(&speaker Speaker, data bytes.Bytes, index u64) bool {
+    const base = index * calWords()
+    const resistance = word(data, base)
+    const status = word(data, base + 1)
+    const checksum = word(data, base + 2)
+    const ambient = word(data, base + 3)
+    if index == 0 {
+        speaker.CalR0 = resistance
+        speaker.CalStatus0 = status
+        speaker.CalChecksum0 = checksum
+        speaker.CalAmbient0 = ambient
+    }
+    if index == 1 {
+        speaker.CalR1 = resistance
+        speaker.CalStatus1 = status
+        speaker.CalChecksum1 = checksum
+        speaker.CalAmbient1 = ambient
+    }
+    if status != 1 {
+        say(&speaker, recordName(index) + ": status is not 1 (not calibrated)")
+        return false
+    }
+    if checksum != resistance + status {
+        say(&speaker, recordName(index) + ": bad checksum")
+        return false
+    }
+    if resistance == 0 || resistance >= 16777216 {
+        say(&speaker, recordName(index) + ": resistance out of range")
+        return false
+    }
+    if ambient > 60 {
+        say(&speaker, recordName(index) + ": ambient temperature out of range")
+        return false
+    }
+    true
+}
+
+// Copies the factory calibration out of persist with debugfs, read-only,
+// and checks both records.
+fn readCalibration(&speaker Speaker) bool {
+    speaker.DefaultCal = false
+    const device = persistDevice(speaker)
+    if device == "" {
+        say(&speaker, "no persist partition")
+        return false
+    }
+    if program("debugfs") == "" {
+        say(&speaker, "no debugfs (e2fsprogs)")
+        return false
+    }
+    discard makeDirectory(speaker.RunDir)
+    var arguments = texts.NewList()
+    arguments.Append("-R")
+    arguments.Append("cat " + calPath())
+    arguments.Append(text.Copy(device))
+    const ran = collectIn("debugfs", arguments, "LC_ALL=C")
+    var complaint = Chomp(ran.Stderr)
+    if !writeRaw(speaker.Cal, ran.Raw) {
+        complaint = complaint + "\ncannot write " + speaker.Cal
+    }
+    const wanted = calWords() * 8
+    if fileSize(speaker.Cal) < wanted {
+        say(&speaker, "persist:" + calPath() + " is missing or short")
+        const missing = text.Contains(complaint, calPath() + ": File not found by ext2_lookup")
+        const empty = fileSize(speaker.Cal) == 0
+        if Setting("", "OMAMOBILE_SPK_DEFAULT_CAL", "0") == "1" && empty && missing {
+            say(
+                &speaker,
+                "OMAMOBILE_SPK_DEFAULT_CAL=1: using the protection firmware's default " +
+                "calibration, as stock without speaker.cal"
+            )
+            speaker.DefaultCal = true
+            return true
+        }
+        return false
+    }
+    const data = readRaw(speaker.Cal) else {
+        say(&speaker, "persist:" + calPath() + " is missing or short")
+        return false
+    }
+    var index u64 = 0
+    while index < 2 {
+        if !calibrationRecord(&speaker, data, index) return false
+        index += 1
+    }
+    say(&speaker, "factory calibration read from persist (read-only): both records valid")
+    true
+}
+
+fn lowerKind(kind String) String {
+    if kind == "DIGITAL" return "digital"
+    "analog"
+}
+
+fn maximumInForce(found String, ceiling i64) bool {
+    if found == "" return false
+    const parsed = Arithmetic(found)
+    parsed.Ok && parsed.Value <= ceiling
+}
+
+fn orMissing(value String) String {
+    if value == "" return "missing"
+    text.Copy(value)
+}
+
+// One amplifier's levels against the stage's ceilings and the kernel's.
+fn checkAmplifier(&speaker Speaker, which String, kernelMax i64) bool {
+    var kinds = texts.NewList()
+    kinds.Append("DIGITAL")
+    kinds.Append("ANALOG")
+    var index = 0
+    while index < kinds.Len() {
+        const kind = kinds.At(index)
+        index += 1
+        const value = level(speaker, which, kind)
+        if !Digits(value) {
+            say(&speaker, which + " " + lowerKind(kind) + " level '" + value + "' is not a number")
+            return false
+        }
+    }
+    const digital = level(speaker, which, "DIGITAL")
+    const parsedDigital = Arithmetic(digital)
+    if !parsedDigital.Ok || parsedDigital.Value < 1 || parsedDigital.Value > speaker.DigitalCeil {
+        const line = which + " digital level " + digital + " is outside 1.." +
+            decimal(speaker.DigitalCeil) + " (stage " + speaker.Stage + ")"
+        say(&speaker, line)
+        return false
+    }
+    const analog = level(speaker, which, "ANALOG")
+    const parsedAnalog = Arithmetic(analog)
+    const ceiling = analogCeil(speaker, which)
+    if !parsedAnalog.Ok || parsedAnalog.Value > ceiling || parsedAnalog.Value > kernelMax {
+        const line = which + " analog level " + analog + " is above " + decimal(ceiling) +
+            " (stage " + speaker.Stage + ") or the kernel's " + decimal(kernelMax)
+        say(&speaker, line)
+        return false
+    }
+    const digitalMax = controlMax(speaker, which + " Digital PCM Volume")
+    if !maximumInForce(digitalMax, kernelDigitalMax()) {
+        say(
+            &speaker,
+            "the kernel's limit on " + which + " Digital PCM Volume is not in force (max " +
+            orMissing(digitalMax) + ", want <= " + decimal(kernelDigitalMax()) + ")"
+        )
+        return false
+    }
+    const analogMax = controlMax(speaker, which + " Analog PCM Volume")
+    if !maximumInForce(analogMax, kernelMax) {
+        say(
+            &speaker,
+            "the kernel's limit on " + which + " Analog PCM Volume is not in force (max " +
+            orMissing(analogMax) + ", want <= " + decimal(kernelMax) + ")"
+        )
+        return false
+    }
+    true
+}
+
+fn checkLimits(&speaker Speaker) bool {
+    if speaker.DigitalCeil <= 0 {
+        const line = "OMAMOBILE_SPK_STAGE=" + speaker.Stage + " is not media, c8 or c9"
+        say(&speaker, line)
+        return false
+    }
+    const protection = cat(speaker.SysModule + "/aoc_alsa_dev/parameters/speaker_protection")
+    var kernelMax i64 = 10
+    if protection == "Y" {
+        kernelMax = 17
+    }
+    if speaker.Stage == "c9" {
+        if protection != "Y" {
+            say(
+                &speaker,
+                "stage c9 needs aoc_alsa_dev speaker_protection=1 (it reads '" +
+                orMissing(protection) + "')"
+            )
+            return false
+        }
+        if !c9Source(&speaker) {
+            const line = "stage c9 needs this firmware verified: " + speaker.C9Why
+            say(&speaker, line)
+            return false
+        }
+    }
+    var index u64 = 0
+    while index < 2 {
+        if !checkAmplifier(&speaker, amp(index), kernelMax) return false
+        index += 1
+    }
+    true
+}
+
+fn checkFirmware(&speaker Speaker) bool {
+    const name = firmwareName(speaker)
+    if firmwareFile(speaker, name + ".wmfw") == "" {
+        say(&speaker, "no cirrus/" + name + ".wmfw (tools/extract-vendor-firmware)")
+        return false
+    }
+    var index u64 = 0
+    while index < 2 {
+        const tuning = name + "-" + suffix(index) + ".bin"
+        index += 1
+        if firmwareFile(speaker, tuning) == "" {
+            say(&speaker, "no cirrus/" + tuning + " (tools/extract-vendor-firmware)")
+            return false
+        }
+    }
+    true
+}
+
+fn awake(speaker Speaker, device String) bool {
+    const base = speaker.SpiDevs + "/" + device + "/power/"
+    cat(base + "control") == "on" && cat(base + "runtime_status") == "active"
+}
+
+// Keeps both amplifiers out of runtime suspend.
+fn holdAwake(&speaker Speaker) bool {
+    var index u64 = 0
+    while index < 2 {
+        const device = ampDevice(speaker, index)
+        if device == "" {
+            say(&speaker, "no SPI device for " + amp(index) + " (" + node(index) + ")")
+            return false
+        }
+        const base = speaker.SpiDevs + "/" + device + "/power/"
+        discard writeLine(base + "control", "on")
+        var tries = 0
+        while tries < 25 {
+            if awake(speaker, device) break
+            pause(200)
+            tries += 1
+        }
+        if !awake(speaker, device) {
+            say(
+                &speaker,
+                amp(index) + " (" + device + ") not held awake: control " + cat(base + "control") +
+                ", runtime_status " + cat(base + "runtime_status")
+            )
+            return false
+        }
+        index += 1
+    }
+    say(&speaker, "both amplifiers held awake (power/control on, no runtime hibernate)")
+    true
+}
+
+// Unbinds and binds both amplifiers to reset them.
+fn rebind(&speaker Speaker) bool {
+    say(&speaker, "the amplifier driver is already bound: rebinding both amplifiers to reset them")
+    var index u64 = 0
+    while index < 2 {
+        const device = ampDevice(speaker, index)
+        index += 1
+        if device == "" return false
+        if exists(speaker.SpiDrv + "/" + device) && !writeLine(speaker.SpiDrv + "/unbind", device) {
+            return false
+        }
+    }
+    var tries i64 = 0
+    while tries < speaker.CardWait * 5 {
+        if !findCard(&speaker) break
+        pause(200)
+        tries += 1
+    }
+    index = 0
+    while index < 2 {
+        const device = ampDevice(speaker, index)
+        index += 1
+        if device == "" return false
+        if !writeLine(speaker.SpiDrv + "/bind", device) return false
+    }
+    speaker.Card = ""
+    true
+}

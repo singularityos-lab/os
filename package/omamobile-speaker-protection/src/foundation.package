@@ -1,0 +1,9 @@
+format foundation.package/v1
+name omamobile.speaker
+version 1.0.0
+sdk ^1.4.1
+source src
+test_source tests
+dependency linux ^0.2.18 registry foundation
+dependency sysfiles ^0.1.5 registry foundation
+dependency texts ^0.1.13 registry foundation

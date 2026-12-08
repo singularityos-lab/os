@@ -1,0 +1,479 @@
+package omamobile.speaker
+
+import linux
+import std.bytes
+import std.env
+import std.io
+import std.process
+import std.text
+import sysfiles
+import texts
+
+fn out(value String) void {
+    discard io.WriteStdoutText(value + "\n")
+}
+
+fn errorLine(value String) void {
+    discard io.WriteStderrText(value + "\n")
+}
+
+fn leave(code i32) void {
+    linux.ExitNow(code)
+}
+
+// Reads an environment variable, empty when it is not set.
+fn fromEnvironment(name String) String {
+    const found = env.Get(name)
+    match found {
+        Ok(value): match value {
+            Some(found): text.Copy(found)
+            None: ""
+        }
+        Err(_): ""
+    }
+}
+
+// Reads a variable as the shell would: a value set in this run first, then
+// the environment, then the fallback when both are empty.
+fn Setting(locals String, name String, fallback String) String {
+    const lines = texts.Lines(locals)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if text.StartsWith(line, name + "=") {
+            const value = texts.Slice(line, text.ByteLen(name) + 1, text.ByteLen(line))
+            if value != "" return value
+        }
+    }
+    const value = fromEnvironment(name)
+    if value != "" return value
+    text.Copy(fallback)
+}
+
+// Drops trailing newlines, as command substitution does.
+fn Chomp(value String) String {
+    var end = text.ByteLen(value)
+    while end > 0 && texts.ByteAt(value, end - 1) == 10 {
+        end -= 1
+    }
+    texts.Slice(value, 0, end)
+}
+
+// The whole content of a file, or nothing when it cannot be read.
+struct Read {
+    Ok bool
+    Content String
+}
+
+fn readFile(path String) Read {
+    const descriptor = linux.OpenToRead(path) else {
+        return Read { Ok = false Content = "" }
+    }
+    var builder = text.NewBuilder()
+    var ok = true
+    while true {
+        const chunk = linux.ReadSome(descriptor, 65536) else {
+            ok = false
+            break
+        }
+        const size = chunk.Len() else {
+            break
+        }
+        if size == 0 break
+        discard builder.Write(texts.Lossy(chunk))
+    }
+    linux.CloseDescriptor(descriptor)
+    const content = builder.Finish() else {
+        return Read { Ok = false Content = "" }
+    }
+    Read { Ok = ok Content = content }
+}
+
+// What $(cat FILE) gives: the content without trailing newlines.
+fn cat(path String) String {
+    Chomp(readFile(path).Content)
+}
+
+// Writes one line to a file the way echo LINE > FILE does.
+fn writeLine(path String, line String) bool {
+    const flags = linux.WriteOnlyFlag() | linux.CreateFlag() | linux.TruncateFlag()
+    const descriptor = linux.OpenFile(path, flags, 438) else {
+        return false
+    }
+    const written = linux.WriteAll(descriptor, bytes.FromText(line + "\n"))
+    linux.CloseDescriptor(descriptor)
+    match written {
+        Ok: true
+        Err(_): false
+    }
+}
+
+fn exists(path String) bool {
+    const found = linux.Status(path)
+    match found {
+        Ok(_): true
+        Err(_): false
+    }
+}
+
+fn readable(path String) bool {
+    const descriptor = linux.OpenToRead(path) else {
+        return false
+    }
+    linux.CloseDescriptor(descriptor)
+    true
+}
+
+fn isFile(path String) bool {
+    const found = linux.Status(path) else {
+        return false
+    }
+    (found.Mode & 61440) == 32768
+}
+
+fn fileSize(path String) u64 {
+    const found = linux.Status(path) else {
+        return 0
+    }
+    found.Size
+}
+
+fn remove(path String) void {
+    discard sysfiles.Remove(path)
+}
+
+fn makeDirectory(path String) bool {
+    sysfiles.MakeDirectories(path)
+}
+
+fn pause(milliseconds u64) void {
+    linux.Pause(milliseconds)
+}
+
+// The entries of a directory in the order a shell glob lists them.
+fn entries(directory String) texts.List {
+    sysfiles.Children(directory).Sorted()
+}
+
+// The path a symbolic link finally names, as readlink -f prints it.
+fn resolved(path String) String {
+    const found = linux.ResolvePath(path) else {
+        return ""
+    }
+    found
+}
+
+// Finds a program on the search path.
+fn program(name String) String {
+    if text.StartsWith(name, "/") return text.Copy(name)
+    var search = fromEnvironment("PATH")
+    if search == "" {
+        search = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    }
+    const directories = texts.Split(search, 58)
+    var index = 0
+    while index < directories.Len() {
+        const directory = directories.At(index)
+        index += 1
+        if directory == "" continue
+        const candidate = directory + "/" + name
+        if sysfiles.Exists(candidate) return candidate
+    }
+    ""
+}
+
+// What a program left: its exit code, what it printed on each stream.
+struct Ran {
+    Code i32
+    Stdout String
+    Stderr String
+    Raw own bytes.Bytes
+}
+
+fn opened(name String, arguments texts.List) Result<own process.Command, String> {
+    const path = program(name)
+    if path == "" return .Err(name + ": command not found")
+    const made = process.Open(path, process.DefaultOptions()) else {
+        return .Err(name + ": cannot run")
+    }
+    var command = made
+    var index = 0
+    while index < arguments.Len() {
+        command.AddArgument(text.Copy(arguments.At(index))) else {
+            return .Err(name + ": cannot run")
+        }
+        index += 1
+    }
+    .Ok(command)
+}
+
+// Runs a program and keeps everything it printed.
+fn collect(name String, arguments texts.List) Ran {
+    collectIn(name, arguments, "")
+}
+
+// Runs a program with one more environment entry, NAME=VALUE, and keeps
+// everything it printed.
+fn collectIn(name String, arguments texts.List, entry String) Ran {
+    const made = opened(name, arguments)
+    match made {
+        Ok(command): {
+            var running = command
+            if entry != "" {
+                running.AddEnvironment(entry) else {
+                    return failedRun(name + ": cannot run")
+                }
+            }
+            const finished = running.Capture() else {
+                return failedRun(name + ": cannot run")
+            }
+            var stdout = ""
+            match finished.StdoutText() {
+                Ok(value): {
+                    stdout = value
+                }
+                Err(_): {}
+            }
+            var stderr = ""
+            match finished.StderrText() {
+                Ok(value): {
+                    stderr = value
+                }
+                Err(_): {}
+            }
+            Ran {
+                Code = finished.ExitCode
+                Stdout = stdout
+                Stderr = stderr
+                Raw = copied(finished.Stdout)
+            }
+        }
+        Err(why): failedRun(why)
+    }
+}
+
+// Runs a program on this program's own standard streams.
+fn foreground(name String, arguments texts.List) i32 {
+    const made = opened(name, arguments)
+    match made {
+        Ok(command): {
+            var running = command
+            const code = running.RunForeground() else {
+                errorLine(name + ": cannot run")
+                return 126
+            }
+            code
+        }
+        Err(why): {
+            errorLine(why)
+            127
+        }
+    }
+}
+
+// Runs a program with both output streams sent to one file, in the order
+// it wrote them, as CMD > FILE 2>&1 does.
+fn combined(name String, arguments texts.List, file String) i32 {
+    const made = opened(name, arguments)
+    match made {
+        Ok(command): {
+            var running = command
+            const code = running.RunRedirected("", file, file, false) else {
+                return 126
+            }
+            code
+        }
+        Err(why): {
+            discard writeLine(file, why)
+            127
+        }
+    }
+}
+
+fn words(value String) texts.List {
+    texts.Fields(value)
+}
+
+fn list(first String) texts.List {
+    var made = texts.NewList()
+    made.Append(text.Copy(first))
+    made
+}
+
+fn sync() void {
+    linux.Sync()
+}
+
+// The output of a short program, as $(PROGRAM ARGS) gives it.
+fn outputOf(name String, arguments String) String {
+    Chomp(collect(name, words(arguments)).Stdout)
+}
+
+// Whether every byte is a decimal digit, as [[ $x =~ ^[0-9]+$ ]] checks.
+fn Digits(value String) bool {
+    const size = text.ByteLen(value)
+    if size == 0 return false
+    var index u64 = 0
+    while index < size {
+        const digit = texts.ByteAt(value, index)
+        if digit < 48 || digit > 57 return false
+        index += 1
+    }
+    true
+}
+
+// A number the way shell arithmetic reads it: a leading 0 means octal.
+struct Number {
+    Ok bool
+    Value i64
+}
+
+fn Arithmetic(value String) Number {
+    var digits = text.Copy(value)
+    var negative = false
+    if text.StartsWith(digits, "-") {
+        negative = true
+        digits = texts.Slice(digits, 1, text.ByteLen(digits))
+    }
+    if !Digits(digits) return Number { Ok = false Value = 0 }
+    var base u64 = 10
+    if text.ByteLen(digits) > 1 && texts.ByteAt(digits, 0) == 48 {
+        base = 8
+    }
+    var total i64 = 0
+    var index u64 = 0
+    while index < text.ByteLen(digits) {
+        const digit = i64.From(texts.ByteAt(digits, index) - 48) else {
+            return Number { Ok = false Value = 0 }
+        }
+        const scale = i64.From(base) else {
+            return Number { Ok = false Value = 0 }
+        }
+        if digit >= scale return Number { Ok = false Value = 0 }
+        total = total * scale + digit
+        index += 1
+    }
+    if negative {
+        total = 0 - total
+    }
+    Number { Ok = true Value = total }
+}
+
+fn decimal(value i64) String {
+    if value < 0 {
+        const positive = u64.From(value * -1) else {
+            return "0"
+        }
+        return "-" + texts.FormatUnsigned(positive, 10)
+    }
+    const positive = u64.From(value) else {
+        return "0"
+    }
+    texts.FormatUnsigned(positive, 10)
+}
+
+fn unsigned(value u64) String {
+    texts.FormatUnsigned(value, 10)
+}
+
+// Writes a byte as two lowercase hexadecimal digits.
+fn Hex(value u64) String {
+    const digits = "0123456789abcdef"
+    texts.Slice(digits, (value >> 4) & 15, ((value >> 4) & 15) + 1) +
+        texts.Slice(digits, value & 15, (value & 15) + 1)
+}
+
+// The value of a DSP bytes control: cs_dsp words are big-endian.
+fn BigEndianBytes(value u64) String {
+    "0x" + Hex((value >> 24) & 255) + ",0x" + Hex((value >> 16) & 255) + ",0x" +
+        Hex((value >> 8) & 255) + ",0x" + Hex(value & 255)
+}
+
+// The first lines of a file that start with a prefix, without it, as
+// sed -n 's/^PREFIX//p' prints them.
+fn Field(content String, prefix String) String {
+    const lines = texts.Lines(content)
+    var builder = text.NewBuilder()
+    var first = true
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if !text.StartsWith(line, prefix) continue
+        if !first {
+            discard builder.Write("\n")
+        }
+        first = false
+        discard builder.Write(texts.Slice(line, text.ByteLen(prefix), text.ByteLen(line)))
+    }
+    const joined = builder.Finish() else {
+        return ""
+    }
+    joined
+}
+
+// The last line of a text, as ${out##*$'\n'} keeps it.
+fn LastLine(value String) String {
+    const lines = texts.Split(value, 10)
+    if lines.Len() == 0 return ""
+    text.Copy(lines.At(lines.Len() - 1))
+}
+
+// The first bytes of a text, as cut -c1-N keeps them on each line.
+fn Head(value String, count u64) String {
+    const lines = texts.Split(value, 10)
+    var builder = text.NewBuilder()
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        if index > 0 {
+            discard builder.Write("\n")
+        }
+        index += 1
+        if text.ByteLen(line) <= count {
+            discard builder.Write(line)
+            continue
+        }
+        discard builder.Write(texts.Slice(line, 0, count))
+    }
+    const joined = builder.Finish() else {
+        return ""
+    }
+    joined
+}
+
+fn now() String {
+    outputOf("date", "-Is")
+}
+
+fn kernelRelease() String {
+    outputOf("uname", "-r")
+}
+
+// The kernel log's clock in seconds, as Python's time.monotonic prints it.
+fn Monotonic(microseconds u64) String {
+    const whole = microseconds / 1000000
+    var part = unsigned(microseconds % 1000000)
+    while text.ByteLen(part) < 6 {
+        part = "0" + part
+    }
+    unsigned(whole) + "." + part
+}
+
+fn copied(data bytes.Bytes) own bytes.Bytes {
+    const made = data.Copy() else {
+        return bytes.FromText("")
+    }
+    made
+}
+
+// The content of a file, or nothing.
+fn contentOf(path String) String {
+    const read = readFile(path)
+    text.Copy(read.Content)
+}
+
+fn failedRun(why String) Ran {
+    Ran { Code = 127 Stdout = "" Stderr = text.Copy(why) Raw = bytes.FromText("") }
+}

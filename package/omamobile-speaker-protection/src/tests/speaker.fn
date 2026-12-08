@@ -1,0 +1,24 @@
+package omamobile.speaker
+
+test "shell arithmetic reads a leading zero as octal" {
+    expect(Arithmetic("010").Value == 8)
+    expect(Arithmetic("737").Value == 737)
+    expect(!Arithmetic("08").Ok)
+    expect(!Arithmetic("1a").Ok)
+}
+
+test "DSP words read back big-endian, as the bytes control prints them" {
+    expect(BigEndianBytes(16909060) == "0x01,0x02,0x03,0x04")
+}
+
+test "the monotonic clock prints as Python's time.monotonic" {
+    expect(Monotonic(12000005) == "12.000005")
+}
+
+test "a field keeps every line that starts with its prefix" {
+    expect(Field("date x\nkernel y\nfirmware z", "kernel ") == "y")
+}
+
+test "head cuts each line" {
+    expect(Head("abcdef\n123456", 3) == "abc\n123")
+}

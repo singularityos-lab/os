@@ -1,0 +1,315 @@
+package omamobile.speaker
+
+import std.text
+import texts
+
+fn amixer(speaker Speaker, arguments texts.List) Ran {
+    var all = texts.NewList()
+    all.Append("-c")
+    all.Append(text.Copy(speaker.Card))
+    var index = 0
+    while index < arguments.Len() {
+        all.Append(text.Copy(arguments.At(index)))
+        index += 1
+    }
+    collect("amixer", all)
+}
+
+fn pair(first String, second String) texts.List {
+    var made = texts.NewList()
+    made.Append(text.Copy(first))
+    made.Append(text.Copy(second))
+    made
+}
+
+// ctl_set NAME VALUE: amixer -q cset name=NAME VALUE, true when it worked.
+fn controlSet(speaker Speaker, name String, value String) bool {
+    var arguments = texts.NewList()
+    arguments.Append("-q")
+    arguments.Append("cset")
+    arguments.Append("name=" + name)
+    arguments.Append(text.Copy(value))
+    amixer(speaker, arguments).Code == 0
+}
+
+fn controlGet(speaker Speaker, name String) Ran {
+    amixer(speaker, pair("cget", "name=" + name))
+}
+
+// The value lines of amixer cget, as sed -n 's/^ *: values=//p' prints them.
+fn Values(output String) String {
+    const lines = texts.Lines(output)
+    var found = ""
+    var first = true
+    var index = 0
+    while index < lines.Len() {
+        const line = leadingSpacesOff(lines.At(index))
+        index += 1
+        if !text.StartsWith(line, ": values=") continue
+        if !first {
+            found = found + "\n"
+        }
+        first = false
+        found = found + texts.Slice(line, 9, text.ByteLen(line))
+    }
+    found
+}
+
+fn controlValues(speaker Speaker, name String) String {
+    Values(controlGet(speaker, name).Stdout)
+}
+
+// The maximum amixer reports for a control, as
+// sed -n '/; type=/s/.*,max=\([0-9-]*\).*/\1/p' prints it.
+fn Maximum(output String) String {
+    const lines = texts.Lines(output)
+    var found = ""
+    var first = true
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if !text.Contains(line, "; type=") continue
+        const at = lastIndex(line, ",max=")
+        if at < 0 continue
+        const start = u64.From(at) else {
+            continue
+        }
+        var end = start + 5
+        while end < text.ByteLen(line) {
+            const letter = texts.ByteAt(line, end)
+            if (letter < 48 || letter > 57) && letter != 45 break
+            end += 1
+        }
+        if !first {
+            found = found + "\n"
+        }
+        first = false
+        found = found + texts.Slice(line, start + 5, end)
+    }
+    found
+}
+
+fn controlMax(speaker Speaker, name String) String {
+    Maximum(controlGet(speaker, name).Stdout)
+}
+
+// The selected item's name of an enumerated control.
+fn Item(output String) String {
+    const index = Values(output)
+    if index == "" return ""
+    const wanted = "; Item #" + index + " '"
+    const lines = texts.Lines(output)
+    var found = ""
+    var first = true
+    var at = 0
+    while at < lines.Len() {
+        const line = leadingSpacesOff(lines.At(at))
+        at += 1
+        if !text.StartsWith(line, wanted) || !text.EndsWith(line, "'") continue
+        if text.ByteLen(line) < text.ByteLen(wanted) + 1 continue
+        if !first {
+            found = found + "\n"
+        }
+        first = false
+        found = found + texts.Slice(line, text.ByteLen(wanted), text.ByteLen(line) - 1)
+    }
+    found
+}
+
+fn controlEnum(speaker Speaker, name String) String {
+    const got = controlGet(speaker, name)
+    if got.Code != 0 return ""
+    Item(got.Stdout)
+}
+
+// The full name of a DSP firmware control, "<amp> DSP1 <fw> <alg> <name>",
+// preferring the protection algorithm (cd) when another has the same name.
+fn DspControl(controls String, which String, name String) String {
+    const lines = texts.Lines(controls)
+    var all = texts.NewList()
+    var index = 0
+    while index < lines.Len() {
+        const found = controlName(lines.At(index))
+        index += 1
+        if found == "" continue
+        const head = which + " DSP1 "
+        const tail = " " + name
+        if !text.StartsWith(found, head) || !text.EndsWith(found, tail) continue
+        if text.ByteLen(found) < text.ByteLen(head) + text.ByteLen(tail) continue
+        all.Append($found)
+    }
+    if all.Len() == 0 return ""
+    index = 0
+    while index < all.Len() {
+        if text.EndsWith(all.At(index), " cd " + name) return text.Copy(all.At(index))
+        index += 1
+    }
+    text.Copy(all.At(0))
+}
+
+// The name in a line of amixer controls:
+// numid=N,iface=IFACE,name='NAME'.
+fn controlName(line String) String {
+    if !text.StartsWith(line, "numid=") return ""
+    var at u64 = 6
+    const size = text.ByteLen(line)
+    while at < size && texts.ByteAt(line, at) >= 48 && texts.ByteAt(line, at) <= 57 {
+        at += 1
+    }
+    if !text.StartsWith(texts.Slice(line, at, size), ",iface=") return ""
+    at += 7
+    while at < size && texts.ByteAt(line, at) >= 65 && texts.ByteAt(line, at) <= 90 {
+        at += 1
+    }
+    if !text.StartsWith(texts.Slice(line, at, size), ",name='") return ""
+    at += 7
+    if !text.EndsWith(line, "'") || size < at + 1 return ""
+    texts.Slice(line, at, size - 1)
+}
+
+fn dspControl(speaker Speaker, which String, name String) String {
+    DspControl(amixer(speaker, list("controls")).Stdout, which, name)
+}
+
+// find_card: the AoC sound card's index from /proc/asound/cards.
+fn findCard(&speaker Speaker) bool {
+    const cards = speaker.Asound + "/cards"
+    if !readable(cards) return false
+    speaker.Card = CardIndex(contentOf(cards))
+    speaker.Card != ""
+}
+
+fn CardIndex(cards String) String {
+    const lines = texts.Lines(cards)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if !text.Contains(line, "]: aoc-snd-card - ") continue
+        const fields = texts.Fields(line)
+        if fields.Len() == 0 return ""
+        return text.Copy(fields.At(0))
+    }
+    ""
+}
+
+// amp_dev INDEX: the SPI device of an amplifier, from its DT node.
+fn ampDevice(speaker Speaker, index u64) String {
+    const names = entries(speaker.SpiDevs)
+    var at = 0
+    while at < names.Len() {
+        const name = names.At(at)
+        at += 1
+        if text.EndsWith(resolved(speaker.SpiDevs + "/" + name + "/of_node"), "/" + node(index)) {
+            return text.Copy(name)
+        }
+    }
+    ""
+}
+
+fn setStatus(speaker Speaker, line String) void {
+    if !makeDirectory(speaker.RunDir) return
+    discard writeLine(speaker.StatusFile, line)
+}
+
+// Digital PCM Volume 0 is mute. False unless both amplifiers read back 0.
+fn mute(&speaker Speaker) bool {
+    if speaker.Card == "" && !findCard(&speaker) {
+        say(&speaker, "no AoC sound card: nothing to mute (no card, no sound)")
+        return true
+    }
+    var ok = true
+    var index u64 = 0
+    while index < 2 {
+        const which = amp(index)
+        index += 1
+        discard controlSet(speaker, which + " Digital PCM Volume", "0")
+        if controlValues(speaker, which + " Digital PCM Volume") != "0" {
+            say(&speaker, "could not mute the " + which + " amplifier")
+            ok = false
+        }
+    }
+    ok
+}
+
+fn finish(speaker Speaker) void {
+    remove(speaker.Marker)
+    sync()
+}
+
+fn fail(&speaker Speaker, why String) void {
+    say(&speaker, why)
+    const muted = mute(&speaker)
+    if muted {
+        say(&speaker, "speaker protection did not start: both amplifiers muted")
+        setStatus(speaker, "muted: " + why)
+    }
+    if !muted {
+        say(
+            &speaker,
+            "speaker protection did not start AND MUTING FAILED: unbind the amplifiers " +
+            "(see AOC-PLAN.md C8f)"
+        )
+        setStatus(speaker, "unprotected, mute failed: " + why)
+    }
+    finish(speaker)
+    leave(1)
+}
+
+fn dsp(speaker Speaker, arguments texts.List) i32 {
+    var all = texts.NewList()
+    all.Append("-I")
+    all.Append(speaker.Lib + "/speaker_dsp.py")
+    var index = 0
+    while index < arguments.Len() {
+        all.Append(text.Copy(arguments.At(index)))
+        index += 1
+    }
+    foreground("python3", all)
+}
+
+fn dspArguments(speaker Speaker, arguments texts.List) texts.List {
+    var all = texts.NewList()
+    all.Append("--card")
+    all.Append(text.Copy(speaker.Card))
+    var index = 0
+    while index < arguments.Len() {
+        all.Append(text.Copy(arguments.At(index)))
+        index += 1
+    }
+    all
+}
+
+fn upperName(which String) String {
+    if which == "Top" return "TOP"
+    "BOTTOM"
+}
+
+// A text without its leading spaces.
+fn leadingSpacesOff(value String) String {
+    var start u64 = 0
+    const size = text.ByteLen(value)
+    while start < size && texts.ByteAt(value, start) == 32 {
+        start += 1
+    }
+    texts.Slice(value, start, size)
+}
+
+// The byte offset of the last occurrence of a part, or -1.
+fn lastIndex(value String, part String) i64 {
+    const size = text.ByteLen(value)
+    const length = text.ByteLen(part)
+    if length > size return -1
+    var at = size - length + 1
+    while at > 0 {
+        at -= 1
+        if texts.Slice(value, at, at + length) == part {
+            const found = i64.From(at) else {
+                return -1
+            }
+            return found
+        }
+    }
+    - 1
+}

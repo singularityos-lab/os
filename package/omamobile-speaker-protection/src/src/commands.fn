@@ -1,0 +1,592 @@
+package omamobile.speaker
+
+import std.io
+import std.process
+import std.text
+import texts
+
+fn show(line String) void {
+    out(line)
+}
+
+fn usageLine(line String) void {
+    errorLine(line)
+}
+
+// mics: the card up with both amplifiers muted, for the microphones alone.
+fn mics(&speaker Speaker) void {
+    if exists(speaker.Marker) {
+        const line = "the last start (" + cat(speaker.Marker) +
+            ") never finished; the amplifiers stay off this boot."
+        say(&speaker, line)
+        say(&speaker, "after checking the previous boot's log, retry with: " +
+            "omamobile-speaker-protection mics --retry")
+        if findCard(&speaker) {
+            discard mute(&speaker)
+        }
+        setStatus(speaker, "off: the last start never finished")
+        leave(1)
+    }
+    discard makeDirectory(speaker.State)
+    discard writeLine(speaker.Marker, now())
+    sync()
+    if driverBound(speaker) {
+        if findCard(&speaker) {
+            discard mute(&speaker)
+        }
+    }
+    if !driverBound(speaker) && modprobe(list("snd_soc_cs35l41_spi")) != 0 {
+        fail(&speaker, "snd_soc_cs35l41_spi failed to load")
+    }
+    waitCardQuiet(&speaker)
+    var settle = texts.NewList()
+    settle.Append("settle")
+    settle.Append("-t")
+    settle.Append("10")
+    discard collect("udevadm", settle)
+    if !mute(&speaker) {
+        fail(&speaker, "muting failed")
+    }
+    pause(1000)
+    var index u64 = 0
+    while index < 2 {
+        const which = amp(index)
+        index += 1
+        if controlValues(speaker, which + " Digital PCM Volume") != "0" {
+            fail(&speaker, "the " + which + " amplifier was unmuted after the mute")
+        }
+    }
+    finish(speaker)
+    setStatus(speaker, "muted: microphones only, speakers off (no protection)")
+    const line = "AoC sound card " + speaker.Card +
+        ": microphones only, both amplifiers muted (no speaker protection)"
+    say(&speaker, line)
+}
+
+fn waitCardQuiet(&speaker Speaker) void {
+    var tries i64 = 0
+    while tries < speaker.CardWait * 5 {
+        if findCard(&speaker) break
+        pause(200)
+        tries += 1
+    }
+    if !findCard(&speaker) {
+        const line = "no AoC sound card after " + decimal(speaker.CardWait) +
+            " s (both amplifiers probed? the AoC up?)"
+        fail(&speaker, line)
+    }
+}
+
+fn twelve(value String) String {
+    Head(value, 12)
+}
+
+fn verifiedText(speaker Speaker, digest String) String {
+    if inVerifiedList(speaker, digest) return "in the verified firmware list"
+    "not in the verified firmware list"
+}
+
+fn currentMode(speaker Speaker) String {
+    const read = readFile(speaker.ModeFile)
+    if !read.Ok return "speaker"
+    const mode = Chomp(read.Content)
+    if mode == "" return "speaker"
+    mode
+}
+
+fn ackText(speaker Speaker, fallback String) String {
+    const read = readFile(speaker.AckFile)
+    if !read.Ok return text.Copy(fallback)
+    Chomp(read.Content)
+}
+
+fn statusLines(speaker Speaker) void {
+    const state = readFile(speaker.StatusFile)
+    if state.Ok {
+        discard io.WriteStdoutText(state.Content)
+    }
+    if !state.Ok {
+        show("no state (" + speaker.StatusFile + ")")
+    }
+    if exists(speaker.Marker) {
+        show("marker present: " + cat(speaker.Marker) + " (a start never finished)")
+    }
+    if readable(speaker.Stamp) {
+        const stamp = contentOf(speaker.Stamp)
+        show(
+            "verified: " + Field(stamp, "date ") + " (" + twelve(Field(stamp, "firmware ")) +
+            "…, current firmware " + twelve(firmwareDigest(speaker)) + "…)"
+        )
+    }
+    const digest = firmwareDigest(speaker)
+    if digest != "" {
+        show("firmware " + speaker.System + " " + digest + ": " + verifiedText(speaker, digest))
+    }
+    var refusals = texts.NewList()
+    refusals.Append(text.Copy(speaker.Refused))
+    refusals.Append(text.Copy(speaker.RefusedBoot))
+    var index = 0
+    while index < refusals.Len() {
+        const file = refusals.At(index)
+        index += 1
+        if !isFile(file) || !readable(file) continue
+        const content = contentOf(file)
+        var boot = ""
+        if file == speaker.RefusedBoot {
+            boot = " (this boot)"
+        }
+        show(
+            "c9 refused on this phone" + boot + ": " + Field(content, "date ") + ", " +
+            Field(content, "reason ") + " (firmware " + twelve(Field(content, "firmware ")) +
+            "…)"
+        )
+    }
+    if speaker.Stage == "c9" {
+        if speaker.C9Source == "list" {
+            const check = readFile(speaker.C9Check)
+            var first = "not yet (no speaker stream since the start)"
+            if check.Ok {
+                first = Chomp(check.Content)
+            }
+            show("stage c9 from the verified firmware list; first-stream check: " + first)
+        }
+        if speaker.C9Source != "list" {
+            show("stage c9 from this phone's stamp")
+        }
+    }
+    show(
+        "mode: " + currentMode(speaker) + " (the watchdog enforces: " +
+        ackText(speaker, "nothing reported") + ")"
+    )
+}
+
+fn amplifierLine(speaker Speaker, index u64) void {
+    const which = amp(index)
+    const device = ampDevice(speaker, index)
+    const power = speaker.SpiDevs + "/" + device + "/power/"
+    show(
+        which + " (" + device + ", power/control " + cat(power + "control") + ", " +
+        cat(power + "runtime_status") + "): PCM Source " +
+        controlEnum(speaker, which + " PCM Source") +
+        ", Digital " + controlValues(speaker, which + " Digital PCM Volume") + " (max " +
+        controlMax(speaker, which + " Digital PCM Volume") + "), Analog " +
+        controlValues(speaker, which + " Analog PCM Volume") + " (max " +
+        controlMax(speaker, which + " Analog PCM Volume") + "), DRE " +
+        controlValues(speaker, which + " DRE Switch") + ", DSP1 Firmware " +
+        controlEnum(speaker, which + " DSP1 Firmware") + ", Preload " +
+        controlValues(speaker, which + " DSP1 Preload Switch")
+    )
+}
+
+fn calibrationMatch(speaker Speaker, index u64) String {
+    const which = amp(index)
+    var names = texts.NewList()
+    names.Append("CAL_R")
+    names.Append("CAL_STATUS")
+    names.Append("CAL_CHECKSUM")
+    names.Append("CAL_AMBIENT")
+    var verdict = "match"
+    var at = 0
+    while at < names.Len() {
+        const name = names.At(at)
+        at += 1
+        const control = dspControl(speaker, which, name)
+        const persisted = BigEndianBytes(calibrationValue(speaker, index, name))
+        if control == "" || controlValues(speaker, control) != persisted {
+            verdict = "MISMATCH"
+        }
+    }
+    verdict
+}
+
+// status: what the last start left, the firmware, the stage, and every
+// amplifier's controls.
+fn status(&speaker Speaker) i32 {
+    statusLines(speaker)
+    if !findCard(&speaker) {
+        show("no AoC sound card")
+        return 1
+    }
+    speaker.Quiet = true
+    const calibrated = readCalibration(&speaker) && !speaker.DefaultCal
+    speaker.Quiet = false
+    speaker.Said = ""
+    var index u64 = 0
+    while index < 2 {
+        amplifierLine(speaker, index)
+        if calibrated && dspControl(speaker, amp(index), "CAL_R") != "" {
+            show("  calibration in the DSP vs persist: " + calibrationMatch(speaker, index))
+        }
+        index += 1
+    }
+    dsp(speaker, list("status"))
+}
+
+// verify: the attended check, then this phone's stamp for the firmware.
+fn verify(&speaker Speaker, arguments texts.List) i32 {
+    const digest = firmwareDigest(speaker)
+    if digest == "" {
+        show("no firmware")
+        return 1
+    }
+    if speaker.DefaultCal {
+        show(
+            "not verified: the DSPs run on the protection firmware's default calibration " +
+            "(no speaker.cal); a stamp needs the factory calibration"
+        )
+        return 1
+    }
+    var all = texts.NewList()
+    all.Append("verify")
+    var index = 0
+    while index < arguments.Len() {
+        all.Append(text.Copy(arguments.At(index)))
+        index += 1
+    }
+    if dsp(speaker, all) != 0 return 1
+    discard makeDirectory(speaker.State)
+    const stamp = "date " + now() + "\nkernel " + kernelRelease() + "\nfirmware " + digest
+    discard writeLine(speaker.Stamp, stamp)
+    sync()
+    show("stamp written: " + speaker.Stamp)
+    0
+}
+
+// refuse-c9: the watchdog's verdict on c9 from the list, recorded and
+// followed by a restart at stage media.
+fn refuseC9(&speaker Speaker, reason String, scope String) i32 {
+    if !mute(&speaker) {
+        say(&speaker, "c9 refused on this phone and MUTING FAILED")
+    }
+    var digest = firmwareDigest(speaker)
+    if digest == "" {
+        digest = "unknown"
+    }
+    const record = "date " + now() + "\nkernel " + kernelRelease() + "\nfirmware " + digest +
+        "\nreason " + reason
+    const savedBoot = makeDirectory(speaker.RunDir) && writeLine(speaker.RefusedBoot, record)
+    var savedState = false
+    if scope != "boot" {
+        savedState = makeDirectory(speaker.State) && writeLine(speaker.Refused, record)
+        if savedState {
+            sync()
+        }
+    }
+    say(&speaker, "stage c9 from the verified firmware list refused on this phone: " + reason)
+    if !savedState && !savedBoot {
+        setStatus(
+            speaker,
+            "muted: c9 refused on this phone (" + reason +
+            "), and the refusal could not be recorded: staying muted"
+        )
+        const line = "the refusal could not be written (" + speaker.Refused + ", " +
+            speaker.RefusedBoot + "): both amplifiers stay muted, no restart"
+        say(&speaker, line)
+        return 3
+    }
+    if scope == "boot" {
+        const line = "recorded for this boot (" + speaker.RefusedBoot +
+            "): the coil estimate can be out of the band on a hot or cold phone with nothing " +
+            "wrong"
+        say(&speaker, line)
+    }
+    if scope != "boot" && !savedState {
+        const line = "could not write " + speaker.Refused + ": recorded for this boot only (" +
+            speaker.RefusedBoot + ")"
+        say(&speaker, line)
+    }
+    setStatus(
+        speaker,
+        "muted: c9 refused on this phone (" + reason + "): restarting at stage media"
+    )
+    say(
+        &speaker,
+        "both amplifiers muted; restarting at stage media (an attended C9a verify, or removing " +
+        "the refusal, allows c9 again)"
+    )
+    var restart = texts.NewList()
+    restart.Append("--no-block")
+    restart.Append("restart")
+    restart.Append("omamobile-speaker-protection.service")
+    if foreground("systemctl", restart) != 0 {
+        say(&speaker, "the restart failed: systemctl restart omamobile-speaker-protection")
+    }
+    0
+}
+
+fn muteCommand(&speaker Speaker, reason String) i32 {
+    if mute(&speaker) {
+        setStatus(speaker, "muted: " + reason)
+        say(&speaker, "both amplifiers muted (" + reason + ")")
+        return 0
+    }
+    setStatus(speaker, "MUTE FAILED: " + reason)
+    1
+}
+
+// Picks the stage when it is auto: c9 when the firmware is verified and the
+// kernel's protection is on, media otherwise.
+fn resolveStage(&speaker Speaker) void {
+    speaker.StageNote = ""
+    if speaker.Stage != "auto" return
+    const protection = cat(speaker.SysModule + "/aoc_alsa_dev/parameters/speaker_protection")
+    speaker.Stage = "media"
+    if protection == "Y" && c9Source(&speaker) {
+        speaker.Stage = "c9"
+        if speaker.DefaultCal {
+            speaker.Stage = "media"
+            speaker.StageNote = "stage media, not c9: c9 needs the factory calibration, and this " +
+                "phone runs on the firmware's default"
+        }
+    }
+    setStage(&speaker)
+    const stage = text.Copy(speaker.Stage)
+    export(&speaker, "OMAMOBILE_SPK_STAGE", stage)
+}
+
+// Caps c9 from the verified list at the levels verified with music.
+fn clampToList(&speaker Speaker) void {
+    speaker.Clamped = ""
+    speaker.ClampedCount = 0
+    if speaker.Stage != "c9" || speaker.C9Source != "list" return
+    speaker.DigitalCeil = listDigitalCeil()
+    speaker.AnalogCeilTop = listAnalogCeilTop()
+    speaker.AnalogCeilBottom = listAnalogCeilBottom()
+    speaker.EarDigitalCeil = minimum(speaker.DigitalCeil, 737)
+    speaker.EarAnalogCeil = minimum(speaker.AnalogCeilTop, 6)
+    var index u64 = 0
+    while index < 2 {
+        const which = amp(index)
+        index += 1
+        var kinds = texts.NewList()
+        kinds.Append("DIGITAL")
+        kinds.Append("ANALOG")
+        var at = 0
+        while at < kinds.Len() {
+            const kind = kinds.At(at)
+            at += 1
+            const value = level(speaker, which, kind)
+            var ceiling = analogCeil(speaker, which)
+            if kind == "DIGITAL" {
+                ceiling = speaker.DigitalCeil
+            }
+            const parsed = Arithmetic(value)
+            if !Digits(value) || !parsed.Ok || parsed.Value <= ceiling continue
+            export(&speaker, "OMAMOBILE_SPK_" + upperName(which) + "_" + kind, decimal(ceiling))
+            if speaker.ClampedCount > 0 {
+                speaker.Clamped = speaker.Clamped + " "
+            }
+            speaker.Clamped = speaker.Clamped + which + " " + lowerKind(kind) + " " + value +
+                " -> " + decimal(ceiling)
+            speaker.ClampedCount += 1
+        }
+    }
+}
+
+fn argument(arguments [String], index usize) String {
+    if len(arguments) > index return text.Copy(arguments[index])
+    ""
+}
+
+fn rest(arguments [String], from usize) texts.List {
+    var found = texts.NewList()
+    var index = from
+    while index < len(arguments) {
+        found.Append(text.Copy(arguments[index]))
+        index += 1
+    }
+    found
+}
+
+fn withCard(speaker Speaker, arguments texts.List) texts.List {
+    var all = texts.NewList()
+    all.Append("--card")
+    all.Append(text.Copy(speaker.Card))
+    var index = 0
+    while index < arguments.Len() {
+        all.Append(text.Copy(arguments.At(index)))
+        index += 1
+    }
+    all
+}
+
+fn usage() i32 {
+    usageLine(
+        "Usage: omamobile-speaker-protection start [--retry] | mics [--retry] | watch | status | " +
+        "health | monitor [SECONDS [INTERVAL]]"
+    )
+    usageLine("       | earpiece on|off|status   (the top amplifier alone as the earpiece, " +
+        "AOC-PLAN C9k)")
+    usageLine("       | digest   (the installed firmware's digest, as a line of the verified list)")
+    usageLine(
+        "       | verify | signal tone|multitone FILE [--level DBFS --seconds S --channels " +
+        "both|left|right] | mute [--reason TEXT]"
+    )
+    usageLine(
+        "       | impedance [--rounds N] [--no-arm]   (during playback: the firmware's measured " +
+        "coil impedance / CAL_R)"
+    )
+    usageLine(
+        "       | feedback start [--seconds S]|stop|status   (the amplifiers' V/I stream to the " +
+        "AoC, AOC-PLAN C9d-7)"
+    )
+    2
+}
+
+fn prepare(&speaker Speaker, command String) void {
+    var script = Setting("", "OMAMOBILE_SPK_SCRIPT", "")
+    if script == "" {
+        match process.Executable() {
+            Ok(path): {
+                script = path
+            }
+            Err(_): {}
+        }
+    }
+    const stage = text.Copy(speaker.Stage)
+    export(&speaker, "OMAMOBILE_SPK_STAGE", stage)
+    export(&speaker, "OMAMOBILE_SPK_SCRIPT", script)
+    const starting = command == "start" || command == "restart" || command == "recover"
+    if starting && Setting("", "OMAMOBILE_SPK_DEFAULT_CAL", "0") == "1" {
+        speaker.Quiet = true
+        discard readCalibration(&speaker)
+        speaker.Quiet = false
+        speaker.Said = ""
+    }
+    if !starting && cat(speaker.CalState) == "default calibration" {
+        speaker.DefaultCal = true
+    }
+    resolveStage(&speaker)
+    speaker.C9Source = ""
+    if speaker.Stage == "c9" {
+        discard c9Source(&speaker)
+    }
+    const source = text.Copy(speaker.C9Source)
+    export(&speaker, "OMAMOBILE_SPK_C9_SOURCE", source)
+    clampToList(&speaker)
+}
+
+fn cardCommand(&speaker Speaker, arguments texts.List) i32 {
+    if !findCard(&speaker) {
+        show("no AoC sound card")
+        return 1
+    }
+    const all = withCard(speaker, arguments)
+    dsp(speaker, all)
+}
+
+fn withRest(first String, arguments [String]) texts.List {
+    var all = list(first)
+    const more = rest(arguments, 1)
+    var index = 0
+    while index < more.Len() {
+        all.Append(text.Copy(more.At(index)))
+        index += 1
+    }
+    all
+}
+
+fn watchCommand(&speaker Speaker) i32 {
+    if !findCard(&speaker) {
+        say(&speaker, "watchdog: no AoC sound card")
+        return 1
+    }
+    const watch = withCard(speaker, list("watch"))
+    dsp(speaker, watch)
+}
+
+fn monitorCommand(speaker Speaker, arguments [String]) i32 {
+    var monitor = list("monitor")
+    monitor.Append("--duration")
+    monitor.Append(orDefault(argument(arguments, 1), "10"))
+    monitor.Append("--interval")
+    monitor.Append(orDefault(argument(arguments, 2), "1"))
+    dsp(speaker, monitor)
+}
+
+fn digestCommand(speaker Speaker) i32 {
+    const digest = firmwareDigest(speaker)
+    if digest == "" {
+        errorLine(
+            "no protection firmware or tunings for " + speaker.System + " (in " +
+            speaker.FwDirs + ")"
+        )
+        return 1
+    }
+    show(speaker.System + " " + digest)
+    0
+}
+
+fn refuseCommand(&speaker Speaker, arguments [String]) i32 {
+    if argument(arguments, 1) != "--reason" {
+        errorLine(
+            "Usage: omamobile-speaker-protection refuse-c9 --reason TEXT [--boot]   " +
+            "(the watchdog)"
+        )
+        return 2
+    }
+    var scope = ""
+    if argument(arguments, 3) == "--boot" {
+        scope = "boot"
+    }
+    refuseC9(&speaker, orDefault(argument(arguments, 2), "unspecified"), scope)
+}
+
+fn muteRequest(&speaker Speaker, arguments [String]) i32 {
+    var reason = "by request"
+    if argument(arguments, 1) == "--reason" {
+        reason = argument(arguments, 2)
+    }
+    muteCommand(&speaker, reason)
+}
+
+// The commands that bring the amplifiers up, after an optional --retry
+// that clears the marker of a start that never finished.
+fn bringUp(&speaker Speaker, command String, arguments [String]) void {
+    if argument(arguments, 1) == "--retry" {
+        remove(speaker.Marker)
+    }
+    if command == "mics" {
+        mics(&speaker)
+        return
+    }
+    start(&speaker)
+}
+
+// The commands that only reach the DSP helper.
+fn dspRequest(&speaker Speaker, command String, arguments [String]) i32 {
+    if command == "health" return dsp(speaker, list("health"))
+    if command == "monitor" return monitorCommand(speaker, arguments)
+    if command == "signal" return dsp(speaker, withRest("signal", arguments))
+    if command == "impedance" || command == "feedback" {
+        return cardCommand(&speaker, withRest(command, arguments))
+    }
+    usage()
+}
+
+fn run(&speaker Speaker, arguments [String]) i32 {
+    const command = argument(arguments, 0)
+    if command == "start" || command == "restart" || command == "recover" || command == "mics" {
+        bringUp(&speaker, command, arguments)
+        return 0
+    }
+    if command == "watch" return watchCommand(&speaker)
+    if command == "status" return status(&speaker)
+    if command == "earpiece" return earpiece(&speaker, argument(arguments, 1))
+    if command == "verify" return verify(&speaker, rest(arguments, 1))
+    if command == "digest" return digestCommand(speaker)
+    if command == "refuse-c9" return refuseCommand(&speaker, arguments)
+    if command == "mute" return muteRequest(&speaker, arguments)
+    dspRequest(&speaker, command, arguments)
+}
+
+fn orDefault(value String, fallback String) String {
+    if value == "" return text.Copy(fallback)
+    text.Copy(value)
+}
+
+fn main(arguments [String]) i32 {
+    var speaker = NewSpeaker()
+    prepare(&speaker, argument(arguments, 0))
+    run(&speaker, arguments)
+}

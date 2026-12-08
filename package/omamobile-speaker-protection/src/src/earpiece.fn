@@ -1,0 +1,385 @@
+package omamobile.speaker
+
+import linux
+import std.bytes
+import std.text
+import texts
+
+fn earRefuse(&speaker Speaker, want String, why String) void {
+    say(&speaker, "earpiece " + want + " refused: " + why)
+    leave(1)
+}
+
+fn earFail(&speaker Speaker, why String) void {
+    say(&speaker, "earpiece: " + why)
+    if mute(&speaker) {
+        setStatus(speaker, "muted: earpiece: " + why)
+        say(&speaker, "both amplifiers muted; systemctl restart omamobile-speaker-protection")
+        leave(1)
+    }
+    setStatus(speaker, "MUTE FAILED: earpiece: " + why)
+    leave(1)
+}
+
+// A DSP run with both its output streams in one text, in the order it
+// wrote them, as $(dsp ... 2>&1) keeps them.
+fn dspCombined(speaker Speaker, arguments texts.List) Ran {
+    discard makeDirectory(speaker.RunDir)
+    const file = speaker.RunDir + "/speaker-dsp-output"
+    var all = texts.NewList()
+    all.Append("-I")
+    all.Append(speaker.Lib + "/speaker_dsp.py")
+    var index = 0
+    while index < arguments.Len() {
+        all.Append(text.Copy(arguments.At(index)))
+        index += 1
+    }
+    const code = combined("python3", all, file)
+    const output = cat(file)
+    remove(file)
+    Ran { Code = code Stdout = output Stderr = "" Raw = bytes.FromText("") }
+}
+
+fn healthArguments(speaker Speaker) texts.List {
+    var all = texts.NewList()
+    all.Append("--card")
+    all.Append(text.Copy(speaker.Card))
+    all.Append("health")
+    all
+}
+
+// Why the speaker protection is not in a state to switch modes, or nothing.
+fn notRunning(&speaker Speaker) String {
+    const card = text.Copy(speaker.Card)
+    const why = runningProblem(&speaker)
+    speaker.Card = card
+    why
+}
+
+fn runningProblem(&probe Speaker) String {
+    const state = cat(probe.StatusFile)
+    if !text.StartsWith(state, "ok:") {
+        var shown = text.Copy(state)
+        if shown == "" {
+            shown = "no state"
+        }
+        return "speaker protection is not running (" + shown +
+            "): systemctl restart omamobile-speaker-protection"
+    }
+    if exists(probe.Marker) return "a start never finished (the hang marker is there)"
+    if !findCard(&probe) return "no AoC sound card"
+    const health = dspCombined(probe, healthArguments(probe))
+    if health.Code != 0 return LastLine(health.Stdout)
+    ""
+}
+
+fn earRead(speaker Speaker, name String, enumerated bool) String {
+    if enumerated return controlEnum(speaker, name)
+    controlValues(speaker, name)
+}
+
+fn earIs(speaker Speaker, name String, wanted String, enumerated bool) bool {
+    earRead(speaker, name, enumerated) == wanted
+}
+
+fn earSet(&speaker Speaker, name String, value String, enumerated bool) void {
+    if !controlSet(speaker, name, value) {
+        earFail(&speaker, "writing " + name + " failed")
+    }
+    if !earIs(speaker, name, value, enumerated) {
+        const line = name + " reads " + earRead(speaker, name, enumerated) + ", not " + value
+        earFail(&speaker, line)
+    }
+}
+
+// What differs from earpiece mode, or nothing when every control is set.
+fn earpieceState(speaker Speaker) String {
+    if !earIs(speaker, "Top PCM Source", "ASP", true) {
+        return "Top PCM Source " + controlEnum(speaker, "Top PCM Source")
+    }
+    if !earIs(speaker, "Top Analog PCM Volume", speaker.EarAnalog, false) {
+        return "Top Analog PCM Volume " + controlValues(speaker, "Top Analog PCM Volume")
+    }
+    if !earIs(speaker, "Top DRE Switch", earDreValue(speaker), false) {
+        return "Top DRE Switch " + controlValues(speaker, "Top DRE Switch")
+    }
+    if !earIs(speaker, "Top Digital PCM Volume", speaker.EarDigital, false) {
+        return "Top Digital PCM Volume " + controlValues(speaker, "Top Digital PCM Volume")
+    }
+    if !earIs(speaker, "Bottom Digital PCM Volume", "0", false) {
+        return "Bottom Digital PCM Volume " + controlValues(speaker, "Bottom Digital PCM Volume")
+    }
+    if !earIs(speaker, "Bottom PCM Source", "DSP", true) {
+        return "Bottom PCM Source " + controlEnum(speaker, "Bottom PCM Source")
+    }
+    ""
+}
+
+// What differs from speaker mode, or nothing when every control is set.
+fn speakerState(speaker Speaker) String {
+    var index u64 = 0
+    while index < 2 {
+        const which = amp(index)
+        index += 1
+        var names = texts.NewList()
+        var values = texts.NewList()
+        names.Append("PCM Source")
+        values.Append("DSP")
+        names.Append("DSP RX1 Source")
+        values.Append("ASPRX1")
+        names.Append("DSP RX2 Source")
+        values.Append("ASPRX1")
+        var at = 0
+        while at < names.Len() {
+            const control = which + " " + names.At(at)
+            const wanted = values.At(at)
+            at += 1
+            if !earIs(speaker, control, wanted, true) return control + " " +
+                controlEnum(speaker, control)
+        }
+        var plain = texts.NewList()
+        var targets = texts.NewList()
+        plain.Append("DRE Switch")
+        targets.Append(dreValue())
+        plain.Append("Analog PCM Volume")
+        targets.Append(level(speaker, which, "ANALOG"))
+        plain.Append("Digital PCM Volume")
+        targets.Append(level(speaker, which, "DIGITAL"))
+        if Setting("", "OMAMOBILE_SPK_NOISE_GATE", "1") == "1" {
+            plain.Append("HW Noise Gate Enable")
+            targets.Append("63")
+        }
+        at = 0
+        while at < plain.Len() {
+            const control = which + " " + plain.At(at)
+            const wanted = targets.At(at)
+            at += 1
+            if !earIs(speaker, control, wanted, false) return control + " " +
+                controlValues(speaker, control)
+        }
+    }
+    ""
+}
+
+fn ackSeconds() String {
+    Setting("", "OMAMOBILE_SPK_ACK_WAIT", "5")
+}
+
+// Waits for the watchdog to report a mode in its acknowledgement file.
+fn waitAck(speaker Speaker, mode String) bool {
+    const seconds = Arithmetic(ackSeconds())
+    var limit i64 = 0
+    if seconds.Ok {
+        limit = seconds.Value * 10
+    }
+    var tries i64 = 0
+    while tries < limit {
+        const read = readFile(speaker.AckFile)
+        if read.Ok && Chomp(read.Content) == mode return true
+        pause(100)
+        tries += 1
+    }
+    false
+}
+
+// Holds the mode lock, waiting up to 20 seconds for another change.
+fn holdModeLock(speaker Speaker) bool {
+    const flags = linux.WriteOnlyFlag() | linux.CreateFlag() | linux.TruncateFlag()
+    const descriptor = linux.OpenFile(speaker.RunDir + "/speaker-mode.lock", flags, 438) else {
+        return false
+    }
+    var tries = 0
+    while tries < 200 {
+        const held = linux.TryLockDescriptor(descriptor) else {
+            return false
+        }
+        if held return true
+        pause(100)
+        tries += 1
+    }
+    false
+}
+
+// Runs the limits check without its log, keeping the last line it wrote.
+fn limitsCheck(&speaker Speaker) Read {
+    speaker.Quiet = true
+    speaker.Said = ""
+    const passed = checkLimits(&speaker)
+    const said = Chomp(speaker.Said)
+    speaker.Quiet = false
+    speaker.Said = ""
+    Read { Ok = passed Content = LastLine(said) }
+}
+
+fn earpieceOn(&speaker Speaker) i32 {
+    if !Digits(speaker.EarDigital) || !Digits(speaker.EarAnalog) {
+        const value = "earpiece levels '" + speaker.EarDigital + "/" + speaker.EarAnalog +
+            "' are not numbers"
+        earRefuse(&speaker, "on", value)
+    }
+    const digital = Arithmetic(speaker.EarDigital)
+    if !digital.Ok || digital.Value < 1 || digital.Value > speaker.EarDigitalCeil {
+        const value = "earpiece digital level " + speaker.EarDigital + " is outside 1.." +
+            decimal(speaker.EarDigitalCeil) + " (stage " + speaker.Stage + ")"
+        earRefuse(&speaker, "on", value)
+    }
+    const analog = Arithmetic(speaker.EarAnalog)
+    if !analog.Ok || analog.Value > speaker.EarAnalogCeil {
+        const value = "earpiece analog level " + speaker.EarAnalog + " is above " +
+            decimal(speaker.EarAnalogCeil)
+        earRefuse(&speaker, "on", value)
+    }
+    if speaker.EarDre != "0" && speaker.EarDre != "1" {
+        const value = "OMAMOBILE_SPK_EARPIECE_DRE=" + speaker.EarDre + ": 1 (on) or 0 (off)"
+        earRefuse(&speaker, "on", value)
+    }
+    var boost = cat(speaker.BoostFile)
+    if boost == "" {
+        boost = "boost converter state not recorded by the last start"
+    }
+    if currentMode(speaker) == "earpiece" && earpieceState(speaker) == "" {
+        remove(speaker.AckFile)
+        if !waitAck(speaker, "earpiece") {
+            earFail(
+                &speaker,
+                "the watchdog did not answer within " + ackSeconds() +
+                " s (omamobile-speaker-watch running?)"
+            )
+        }
+        const line = "earpiece mode already on: top " + speaker.EarDigital + "/" +
+            speaker.EarAnalog + " through ASP, bottom muted; the watchdog enforces it"
+        say(&speaker, line)
+        return 0
+    }
+    if !mute(&speaker) {
+        earFail(&speaker, "muting failed")
+    }
+    const analogLevel = text.Copy(speaker.EarAnalog)
+    earSet(&speaker, "Top Analog PCM Volume", analogLevel, false)
+    remove(speaker.AckFile)
+    discard writeLine(speaker.ModeFile, "earpiece")
+    if !waitAck(speaker, "earpiece") {
+        earFail(
+            &speaker,
+            "the watchdog did not take earpiece mode within " + ackSeconds() +
+            " s (omamobile-speaker-watch running?)"
+        )
+    }
+    earSet(&speaker, "Top PCM Source", "ASP", true)
+    const dre = earDreValue(speaker)
+    earSet(&speaker, "Top DRE Switch", dre, false)
+    if !earIs(speaker, "Bottom Digital PCM Volume", "0", false) {
+        earFail(&speaker, "the bottom amplifier is not muted")
+    }
+    const digitalLevel = text.Copy(speaker.EarDigital)
+    earSet(&speaker, "Top Digital PCM Volume", digitalLevel, false)
+    const after = earpieceState(speaker)
+    if after != "" {
+        earFail(&speaker, "after the change: " + after)
+    }
+    setStatus(
+        speaker,
+        "ok: stage " + speaker.Stage + ", mode earpiece: Top " + speaker.EarDigital + "/" +
+        speaker.EarAnalog + " through PCM Source ASP (DSP bypassed, stock's handset path), DRE " +
+        earDreValue(speaker) + "; Bottom muted (Digital PCM Volume 0); " + boost
+    )
+    const line = "earpiece mode on: the top amplifier alone at " + speaker.EarDigital + "/" +
+        speaker.EarAnalog + ", its DSP bypassed; the bottom muted; the watchdog enforces it"
+    say(&speaker, line)
+    0
+}
+
+fn earpieceOff(&speaker Speaker) i32 {
+    if currentMode(speaker) != "earpiece" && speakerState(speaker) == "" {
+        remove(speaker.AckFile)
+        if !waitAck(speaker, "speaker") {
+            earFail(
+                &speaker,
+                "the watchdog did not answer within " + ackSeconds() +
+                " s (omamobile-speaker-watch running?)"
+            )
+        }
+        const line = "earpiece mode already off: both amplifiers through their DSPs at " +
+            levelsText(speaker)
+        say(&speaker, line)
+        return 0
+    }
+    if !mute(&speaker) {
+        earFail(&speaker, "muting failed")
+    }
+    earSet(&speaker, "Top PCM Source", "DSP", true)
+    remove(speaker.AckFile)
+    remove(speaker.ModeFile)
+    if !waitAck(speaker, "speaker") {
+        earFail(
+            &speaker,
+            "the watchdog did not take speaker mode within " + ackSeconds() +
+            " s (omamobile-speaker-watch running?)"
+        )
+    }
+    const analog = level(speaker, "Top", "ANALOG")
+    earSet(&speaker, "Top Analog PCM Volume", analog, false)
+    earSet(&speaker, "Top DRE Switch", dreValue(), false)
+    if dspCombined(speaker, healthArguments(speaker)).Code != 0 {
+        const line = "health check: " +
+            LastLine(dspCombined(speaker, healthArguments(speaker)).Stdout)
+        earFail(&speaker, line)
+    }
+    var index u64 = 0
+    while index < 2 {
+        const which = amp(index)
+        index += 1
+        const digital = level(speaker, which, "DIGITAL")
+        earSet(&speaker, which + " Digital PCM Volume", digital, false)
+    }
+    const after = speakerState(speaker)
+    if after != "" {
+        earFail(&speaker, "after the change: " + after)
+    }
+    setStatusOk(speaker)
+    const line = "earpiece mode off: both amplifiers through their DSPs at " + levelsText(speaker) +
+        ", every control at the stage's value"
+    say(&speaker, line)
+    0
+}
+
+// earpiece on|off|status: the top amplifier alone as the earpiece.
+fn earpiece(&speaker Speaker, want String) i32 {
+    if want == "status" {
+        show(
+            "mode: " + currentMode(speaker) + "; the watchdog enforces: " +
+            ackText(speaker, "nothing reported")
+        )
+        return 0
+    }
+    if want != "on" && want != "off" {
+        errorLine("Usage: omamobile-speaker-protection earpiece on|off|status")
+        return 2
+    }
+    if want == "on" && !onWordList(earSystems(), speaker.System) {
+        const value = "no earpiece check for " + speaker.System + " yet (AOC-PLAN C9k ran on: " +
+            earSystems() + ")"
+        earRefuse(&speaker, "on", value)
+    }
+    discard makeDirectory(speaker.RunDir)
+    if !holdModeLock(speaker) {
+        earRefuse(&speaker, want, "another earpiece change still runs")
+    }
+    const why = notRunning(&speaker)
+    if why != "" {
+        earRefuse(&speaker, want, why)
+    }
+    if !findCard(&speaker) {
+        earRefuse(&speaker, want, "no AoC sound card")
+    }
+    const limits = limitsCheck(&speaker)
+    if !limits.Ok {
+        earRefuse(
+            &speaker,
+            want,
+            "the configured levels fail the limits check (" + limits.Content + ")"
+        )
+    }
+    if want == "on" return earpieceOn(&speaker)
+    earpieceOff(&speaker)
+}

@@ -1,0 +1,333 @@
+package omamobile.speaker
+
+import std.env
+import std.text
+import texts
+
+// Everything one run knows: the stage and its ceilings, the paths, the card
+// and the factory calibration it read.
+struct Speaker {
+    Stage String
+    DigitalCeil i64
+    AnalogCeilTop i64
+    AnalogCeilBottom i64
+    Digital String
+    Analog String
+    EarDigitalCeil i64
+    EarAnalogCeil i64
+    EarDigital String
+    EarAnalog String
+    EarDre String
+    System String
+    Asound String
+    SysBlock String
+    SpiDevs String
+    SpiDrv String
+    SysModule String
+    DevDir String
+    FwDirs String
+    State String
+    RunDir String
+    Lib String
+    CardWait i64
+    CtlWait i64
+    Marker String
+    Stamp String
+    VerifiedList String
+    Refused String
+    RefusedBoot String
+    C9Check String
+    StatusFile String
+    BoostFile String
+    ModeFile String
+    AckFile String
+    Cal String
+    CalState String
+    DefaultCal bool
+    Card String
+    C9Source String
+    C9Why String
+    StageNote String
+    Clamped String
+    ClampedCount i64
+    Locals String
+    Quiet bool
+    Said String
+    CalR0 u64
+    CalR1 u64
+    CalStatus0 u64
+    CalStatus1 u64
+    CalChecksum0 u64
+    CalChecksum1 u64
+    CalAmbient0 u64
+    CalAmbient1 u64
+}
+
+fn kernelDigitalMax() i64 {
+    817
+}
+
+fn c9Systems() String {
+    "cheetah"
+}
+
+fn earSystems() String {
+    "cheetah"
+}
+
+fn listDigitalCeil() i64 {
+    817
+}
+
+fn listAnalogCeilTop() i64 {
+    11
+}
+
+fn listAnalogCeilBottom() i64 {
+    14
+}
+
+fn calPath() String {
+    "/audio/speaker.cal"
+}
+
+fn calWords() u64 {
+    6
+}
+
+fn amp(index u64) String {
+    if index == 0 return "Top"
+    "Bottom"
+}
+
+fn suffix(index u64) String {
+    if index == 0 return "top"
+    "bottom"
+}
+
+fn node(index u64) String {
+    if index == 0 return "amplifier@0"
+    "amplifier@1"
+}
+
+// Writes a line of the log, or keeps it when a caller wants it quiet.
+fn say(&speaker Speaker, line String) void {
+    if speaker.Quiet {
+        speaker.Said = speaker.Said + "omamobile-speaker: " + line + "\n"
+        return
+    }
+    out("omamobile-speaker: " + line)
+}
+
+fn setting(speaker Speaker, name String, fallback String) String {
+    Setting(speaker.Locals, name, fallback)
+}
+
+// Sets a variable for this run only, as an unexported shell assignment.
+fn setLocal(&speaker Speaker, name String, value String) void {
+    speaker.Locals = speaker.Locals + name + "=" + value + "\n"
+}
+
+// Exports a variable, so the programs this one starts see it too.
+fn export(&speaker Speaker, name String, value String) void {
+    discard env.Set(name, value)
+    const lines = texts.Lines(speaker.Locals)
+    var kept = ""
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if text.StartsWith(line, name + "=") continue
+        kept = kept + line + "\n"
+    }
+    speaker.Locals = kept
+}
+
+fn minimum(first i64, second i64) i64 {
+    if first < second return first
+    second
+}
+
+// The ceilings and default levels of the chosen stage.
+fn setStage(&speaker Speaker) void {
+    speaker.DigitalCeil = 0
+    speaker.AnalogCeilTop = 0
+    speaker.AnalogCeilBottom = 0
+    if speaker.Stage == "media" {
+        speaker.DigitalCeil = 737
+        speaker.AnalogCeilTop = 10
+        speaker.AnalogCeilBottom = 10
+    }
+    if speaker.Stage == "c8" {
+        speaker.DigitalCeil = 657
+        speaker.AnalogCeilTop = 6
+        speaker.AnalogCeilBottom = 10
+    }
+    if speaker.Stage == "c9" {
+        speaker.DigitalCeil = 817
+        speaker.AnalogCeilTop = 17
+        speaker.AnalogCeilBottom = 17
+    }
+    speaker.Digital = setting(speaker, "OMAMOBILE_SPK_DIGITAL", "657")
+    speaker.Analog = setting(speaker, "OMAMOBILE_SPK_ANALOG", "6")
+    if speaker.Stage == "media" {
+        speaker.Digital = setting(speaker, "OMAMOBILE_SPK_DIGITAL", "737")
+        speaker.Analog = setting(speaker, "OMAMOBILE_SPK_ANALOG", "10")
+    }
+    if speaker.Stage == "c9" {
+        speaker.Digital = setting(speaker, "OMAMOBILE_SPK_DIGITAL", "817")
+        speaker.Analog = setting(speaker, "OMAMOBILE_SPK_ANALOG", "14")
+        if setting(speaker, "OMAMOBILE_SPK_TOP_ANALOG", "") == "" {
+            setLocal(&speaker, "OMAMOBILE_SPK_TOP_ANALOG", "11")
+        }
+    }
+    speaker.EarDigitalCeil = minimum(speaker.DigitalCeil, 737)
+    speaker.EarAnalogCeil = minimum(speaker.AnalogCeilTop, 6)
+}
+
+fn analogCeil(speaker Speaker, which String) i64 {
+    if which == "Top" return speaker.AnalogCeilTop
+    speaker.AnalogCeilBottom
+}
+
+// A level of one amplifier: level Top|Bottom DIGITAL|ANALOG.
+fn level(speaker Speaker, which String, kind String) String {
+    var fallback = text.Copy(speaker.Analog)
+    if kind == "DIGITAL" {
+        fallback = text.Copy(speaker.Digital)
+    }
+    setting(speaker, "OMAMOBILE_SPK_" + upperName(which) + "_" + kind, fallback)
+}
+
+fn levelsText(speaker Speaker) String {
+    "Top " + level(speaker, "Top", "DIGITAL") + "/" + level(speaker, "Top", "ANALOG") +
+        ", Bottom " + level(speaker, "Bottom", "DIGITAL") + "/" +
+        level(speaker, "Bottom", "ANALOG")
+}
+
+fn dreValue() String {
+    if Setting("", "OMAMOBILE_SPK_DRE", "1") == "1" return "on"
+    "off"
+}
+
+fn earDreValue(speaker Speaker) String {
+    if speaker.EarDre == "1" return "on"
+    "off"
+}
+
+fn waitSetting(name String, fallback i64) i64 {
+    const parsed = Arithmetic(Setting("", name, ""))
+    if parsed.Ok return parsed.Value
+    fallback
+}
+
+// The system id: the DT's cirrus,subsystem-id on the top amplifier's node.
+fn systemOf(spiDevs String) String {
+    const configured = Setting("", "OMAMOBILE_SPK_SYSTEM", "")
+    if configured != "" return configured
+    var found = ""
+    const names = entries(spiDevs)
+    var index = 0
+    while index < names.Len() {
+        const device = spiDevs + "/" + names.At(index)
+        index += 1
+        if !text.EndsWith(resolved(device + "/of_node"), "/amplifier@0") continue
+        if !readable(device + "/of_node/cirrus,subsystem-id") continue
+        const raw = contentOf(device + "/of_node/cirrus,subsystem-id")
+        found = Chomp(texts.Replace(raw, texts.FromCode(0), ""))
+        break
+    }
+    if LowerAlphanumeric(found) return found
+    "cheetah"
+}
+
+// Whether a text is only lowercase letters and digits, and not empty.
+fn LowerAlphanumeric(value String) bool {
+    const size = text.ByteLen(value)
+    if size == 0 return false
+    var index u64 = 0
+    while index < size {
+        const letter = texts.ByteAt(value, index)
+        const lower = letter >= 97 && letter <= 122
+        const digit = letter >= 48 && letter <= 57
+        if !lower && !digit return false
+        index += 1
+    }
+    true
+}
+
+fn NewSpeaker() Speaker {
+    const state = Setting("", "OMAMOBILE_STATE", "/var/lib/omamobile")
+    const run = Setting("", "OMAMOBILE_RUN", "/run/omamobile")
+    const spiDevs = Setting("", "OMAMOBILE_SPIDEVS", "/sys/bus/spi/devices")
+    var verified = "/usr/share/omamobile-audio/verified-firmware"
+    const listed = Setting("", "OMAMOBILE_SPK_VERIFIED_LIST", "")
+    if listed != "" && text.StartsWith(Setting("", "OMAMOBILE_CTL_BACKEND", ""), "json:") {
+        verified = listed
+    }
+    var speaker = Speaker {
+        Stage = Setting("", "OMAMOBILE_SPK_STAGE", "auto")
+        DigitalCeil = 0
+        AnalogCeilTop = 0
+        AnalogCeilBottom = 0
+        Digital = ""
+        Analog = ""
+        EarDigitalCeil = 0
+        EarAnalogCeil = 0
+        EarDigital = Setting("", "OMAMOBILE_SPK_EARPIECE_DIGITAL", "657")
+        EarAnalog = Setting("", "OMAMOBILE_SPK_EARPIECE_ANALOG", "6")
+        EarDre = Setting(
+            "",
+            "OMAMOBILE_SPK_EARPIECE_DRE",
+            Setting("", "OMAMOBILE_SPK_DRE", "1")
+        )
+        System = ""
+        Asound = Setting("", "OMAMOBILE_ASOUND", "/proc/asound")
+        SysBlock = Setting("", "OMAMOBILE_SYSBLOCK", "/sys/class/block")
+        SpiDevs = text.Copy(spiDevs)
+        SpiDrv = Setting("", "OMAMOBILE_SPIDRV", "/sys/bus/spi/drivers/cs35l41")
+        SysModule = Setting("", "OMAMOBILE_SYSMODULE", "/sys/module")
+        DevDir = Setting("", "OMAMOBILE_DEVDIR", "/dev")
+        FwDirs = Setting("", "OMAMOBILE_FW_DIRS", "/usr/lib/firmware/updates /usr/lib/firmware")
+        State = text.Copy(state)
+        RunDir = text.Copy(run)
+        Lib = Setting("", "OMAMOBILE_AUDIO_LIB", "/usr/lib/omamobile-audio")
+        CardWait = waitSetting("OMAMOBILE_CARD_WAIT", 20)
+        CtlWait = waitSetting("OMAMOBILE_CTL_WAIT", 10)
+        Marker = state + "/speaker-protection-started"
+        Stamp = state + "/speaker-protection-verified"
+        VerifiedList = text.Copy(verified)
+        Refused = state + "/speaker-protection-c9-refused"
+        RefusedBoot = run + "/speaker-protection-c9-refused"
+        C9Check = run + "/speaker-protection-c9-check"
+        StatusFile = run + "/speaker-protection"
+        BoostFile = run + "/speaker-protection-boost"
+        ModeFile = run + "/speaker-mode"
+        AckFile = run + "/speaker-watch-mode"
+        Cal = run + "/speaker.cal"
+        CalState = run + "/speaker-protection-calibration"
+        DefaultCal = false
+        Card = ""
+        C9Source = ""
+        C9Why = ""
+        StageNote = ""
+        Clamped = ""
+        ClampedCount = 0
+        Locals = ""
+        Quiet = false
+        Said = ""
+        CalR0 = 0
+        CalR1 = 0
+        CalStatus0 = 0
+        CalStatus1 = 0
+        CalChecksum0 = 0
+        CalChecksum1 = 0
+        CalAmbient0 = 0
+        CalAmbient1 = 0
+    }
+    if speaker.Stage != "auto" {
+        setStage(&speaker)
+    }
+    speaker.System = systemOf(speaker.SpiDevs)
+    speaker
+}

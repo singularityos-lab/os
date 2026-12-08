@@ -12,6 +12,7 @@ OMAMOBILE_AUDIO_LICENSE_FILES = packages/omamobile-audio/LICENSE
 define OMAMOBILE_AUDIO_INSTALL_TARGET_CMDS
 	bash $(@D)/packages/omamobile-audio/install $(TARGET_DIR)
 	rm -f $(TARGET_DIR)/usr/lib/modprobe.d/omamobile-audio.conf \
+		$(TARGET_DIR)/usr/bin/omamobile-speaker-protection \
 		$(TARGET_DIR)/usr/lib/udev/rules.d/70-omamobile-cs35l41.rules
 	$(SED) 's/omamobile-aoc\.service/sinty-device-setup.service/g' \
 		$(TARGET_DIR)/usr/lib/systemd/system/omamobile-speaker-protection.service \
