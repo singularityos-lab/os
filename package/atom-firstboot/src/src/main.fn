@@ -52,7 +52,7 @@ struct setup {
 
 fn loginShell() String {
     if sysfiles.Exists("/usr/bin/ush") return "/usr/bin/ush"
-    if sysfiles.Exists("/bin/bash") return "/bin/bash"
+    if sysfiles.Exists("/usr/bin/fnsh") return "/usr/bin/fnsh"
     "/bin/sh"
 }
 
@@ -433,6 +433,7 @@ fn main(args [String]) i32 {
     // The tools live in the system directories whatever started this.
     discard linux.SetEnvironment("PATH", "/usr/sbin:/sbin:/usr/bin:/bin")
     const log = openJournal()
+    if len(args) > 0 && args[0] == "shells" return moveLostShells(log)
     const done = provision(log)
     match done {
         Ok: 0

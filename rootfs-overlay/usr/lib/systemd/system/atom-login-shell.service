@@ -1,0 +1,13 @@
+[Unit]
+Description=Move accounts off login shells the image no longer has
+DefaultDependencies=no
+After=local-fs.target
+Before=sinty-logind.service greetd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/atom-firstboot shells
+
+[Install]
+WantedBy=sysinit.target

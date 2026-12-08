@@ -1,0 +1,43 @@
+package atom.firstboot
+
+import std.fs
+import std.text
+import sysfiles
+import texts
+
+// Moves every person's account whose login shell is no longer in the image
+// to the shell a new account gets, so an update that drops a shell never
+// locks anyone out.
+fn moveLostShells(log journal) i32 {
+    const content = fs.ReadTextSync("/etc/passwd", 4194304) else {
+        log.failure("cannot read /etc/passwd")
+        return 1
+    }
+    const shell = loginShell()
+    var failed = 0
+    const lines = texts.Lines(content)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        const fields = texts.Split(line, 58)
+        if fields.Len() < 7 continue
+        const uid = texts.ParseUnsigned(fields.At(2), 10, 32) else {
+            continue
+        }
+        if uid < 1000 || uid >= 60000 continue
+        const current = fields.At(6)
+        if current == "" || sysfiles.Exists(current) continue
+        const user = fields.At(0)
+        var arguments = list("--shell", shell)
+        arguments.Append(text.Copy(user))
+        const moved = run("usermod", arguments)
+        if !moved.ok() {
+            log.failure("usermod " + user + ": " + moved.reason + ": " + moved.output)
+            failed = 1
+            continue
+        }
+        log.note(user + ": login shell " + current + " is gone, now " + shell)
+    }
+    failed
+}

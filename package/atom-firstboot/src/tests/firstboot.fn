@@ -76,3 +76,8 @@ test "lines are found by how they start" {
     expect(!namesIcon("[User]\nSomeIcon=/x\n") && !namesIcon(""))
     expect(trimmedEnd("pin\r\n\n") == "pin" && trimmedEnd("\n") == "" && trimmedEnd("a b") == "a b")
 }
+
+test "a new account gets ush first, then fnsh, never bash" {
+    const shell = loginShell()
+    expect(shell != "/bin/bash")
+}
