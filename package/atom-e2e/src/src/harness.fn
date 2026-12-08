@@ -1,0 +1,132 @@
+package atom.e2e
+
+import linux
+import std.text
+import sysfiles
+import texts
+
+fn list(values String) texts.List {
+    texts.Fields(values)
+}
+
+// Drives the crypto chain of the image on a scratch disk and prints what it
+// observes next to what it expects.
+fn Harness() i32 {
+    say("===== ATOM E2E HARNESS START =====")
+    say("kernel: " + texts.TrimSpace(run("uname", list("-r"), "").Output))
+    if text.Contains(cat("/proc/filesystems"), "f2fs") {
+        say("ASSERT f2fs-in-kernel: PASS (exp PASS)")
+    }
+    if !text.Contains(cat("/proc/filesystems"), "f2fs") {
+        say("ASSERT f2fs-in-kernel: FAIL")
+    }
+    const disk = "/dev/vdb"
+    const scratch = "/mnt/t"
+    const formatted = run("mkfs.f2fs", list("-f -O encrypt " + disk), "")
+    if formatted.Code == 0 {
+        say("OBS mkfs.f2fs: ok")
+    }
+    if formatted.Code != 0 {
+        say("OBS mkfs.f2fs: FAIL")
+    }
+    discard sysfiles.MakeDirectories(scratch)
+    const mounted = mountF2FS(disk, scratch)
+    if mounted {
+        say("ASSERT mount-f2fs: PASS (" + mountedKind(scratch) + ")")
+    }
+    if !mounted {
+        say("ASSERT mount-f2fs: FAIL")
+    }
+    const name = "e2euser"
+    const home = scratch + "/home/" + name
+    if !accountOf(name).Found {
+        discard run("useradd", list("-M -d " + home + " -s /usr/bin/ush " + name), "")
+    }
+    discard run("usermod", list("-p * " + name), "")
+    const account = accountOf(name)
+    const uid = texts.FormatUnsigned(account.User, 10)
+    discard sysfiles.MakeDirectories(home)
+    const owner = i64.From(account.User) else {
+        return 1
+    }
+    discard linux.ChangeOwner(home, owner, owner)
+    const pin = "123456"
+    const provisioned = run(
+        "sintykey",
+        list("provision --user " + name + " --uid " + uid + " --home " + home),
+        pin
+    )
+    const recovery = texts.TrimSpace(provisioned.Output)
+    say("OBS provision-exit: " + code(provisioned) + " ; recovery code captured")
+    discard sysfiles.WriteAtomic(home + "/secret", "TOPSECRET\n", 420)
+    say("ASSERT with-key-readable: [" + cat(home + "/secret") + "] (exp TOPSECRET)")
+    const verify = list("verify-pin --uid " + uid)
+    say("ASSERT verify-RIGHT-exit: " + code(run("sintykey", verify, pin)) + " (exp 0)")
+    say(
+        "ASSERT lockscreen-user-direct-verify-exit: " +
+        code(runAs(account.User, account.Group, "sintykey", verify, pin)) +
+        " (exp non-zero: user cannot read root-only blobs)"
+    )
+    ensureDaemon()
+    say(
+        "ASSERT lockscreen-daemon-verify-RIGHT: [" + daemonAs(account, uid, pin) +
+        "] (exp OK: user unlocks via daemon)"
+    )
+    say(
+        "ASSERT lockscreen-daemon-peercred-otheruid: [" + daemonAs(account, "0", pin) +
+        "] (exp FAIL: user cannot verify uid 0)"
+    )
+    const released = unmount(scratch)
+    if released {
+        say("OBS umount: ok")
+    }
+    if !released {
+        say("OBS umount: FAIL (without-key block invalid)")
+    }
+    discard mountF2FS(disk, scratch)
+    const hidden = firstEntry(home)
+    say("ASSERT without-key-name-obfuscated: [" + hidden + "] (exp: NOT 'secret')")
+    say(
+        "ASSERT without-key-cat-plainname: [" + cat(home + "/secret") +
+        "] (exp: No such file [ENOENT])"
+    )
+    say(
+        "ASSERT without-key-cat-encname: [" + cat(home + "/" + hidden) +
+        "] (exp: Required key not available [ENOKEY])"
+    )
+    const login = list("greetd " + name + " authenticate acct_mgmt open_session")
+    var verbose = list("-v")
+    var item = 0
+    while item < login.Len() {
+        verbose.Append(text.Copy(login.At(item)))
+        item += 1
+    }
+    const loggedIn = run("pamtester", verbose, pin)
+    say(texts.TrimSpace(loggedIn.Output))
+    say("ASSERT pamtester-RIGHT-exit: " + code(loggedIn) + " (exp 0)")
+    say(
+        "ASSERT after-login-cat: [" + cat(home + "/secret") +
+        "] (exp TOPSECRET; before/after contrast = fscrypt real AND auth->session handle holds)"
+    )
+    const recover = run("sintykey", list("recover --uid " + uid), recovery + "\n5678")
+    say("ASSERT recover-exit: " + code(recover) + " (exp 0)")
+    say("ASSERT verify-NEWPIN-exit: " + code(run("sintykey", verify, "5678")) + " (exp 0)")
+    say("ASSERT verify-OLDPIN-exit: " + code(run("sintykey", verify, "123456")) + " (exp non-zero)")
+    discard unmount(scratch)
+    discard mountF2FS(disk, scratch)
+    say("ASSERT recover-login-exit: " + code(run("pamtester", login, "5678")) + " (exp 0)")
+    say(
+        "ASSERT recover-after-cat: [" + cat(home + "/secret") +
+        "] (exp TOPSECRET; recovery re-seal keeps data)"
+    )
+    say("ASSERT verify-WRONG-exit: " + code(run("sintykey", verify, "wrong0")) + " (exp non-zero)")
+    const wrong = run("pamtester", list("greetd " + name + " authenticate"), "wrong0")
+    say("ASSERT pamtester-WRONG-exit: " + code(wrong) + " (exp non-zero)")
+    say(
+        "ASSERT lockscreen-daemon-verify-WRONG: [" + daemonAs(account, uid, "wrong0") +
+        "] (exp FAIL)"
+    )
+    say("===== ATOM E2E HARNESS END =====")
+    powerOff()
+    0
+}

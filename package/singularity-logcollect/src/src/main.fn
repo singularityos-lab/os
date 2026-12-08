@@ -1,0 +1,608 @@
+package singularity.logcollect
+
+import linux
+import std.env
+import std.fs
+import std.process
+import std.text
+import sysfiles
+import texts
+
+// Finds a program on the search path, as the shell did.
+fn program(name String) String {
+    var search = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    const configured = env.Get("PATH")
+    match configured {
+        Ok(found): match found {
+            Some(value): {
+                search = text.Copy(value)
+            }
+            None: {}
+        }
+        Err(_): {}
+    }
+    const directories = texts.Split(search, 58)
+    var index = 0
+    while index < directories.Len() {
+        const directory = directories.At(index)
+        index += 1
+        if directory == "" continue
+        const candidate = directory + "/" + name
+        if sysfiles.Exists(candidate) return candidate
+    }
+    text.Copy(name)
+}
+
+fn readAll(path String) String {
+    const content = fs.ReadTextSync(path, 67108864) else {
+        return ""
+    }
+    content
+}
+
+fn exists(path String) bool {
+    sysfiles.Exists(path)
+}
+
+// Runs a program and returns what it printed; standard error is kept only
+// when asked, as the old 2>&1 did.
+fn output(program String, arguments [String], withErrors bool) String {
+    const ran = process.Run(program, arguments, [], process.DefaultOptions()) else {
+        return ""
+    }
+    var printed = ""
+    const stdout = ran.StdoutText() else {
+        return ""
+    }
+    printed = stdout
+    if !withErrors return printed
+    const stderr = ran.StderrText() else {
+        return printed
+    }
+    printed + stderr
+}
+
+fn outputOfList(program String, arguments texts.List, withErrors bool) String {
+    const opened = process.Open(program, process.DefaultOptions()) else {
+        return ""
+    }
+    var command = opened
+    var index = 0
+    while index < arguments.Len() {
+        command.AddArgument(text.Copy(arguments.At(index))) else {
+            return ""
+        }
+        index += 1
+    }
+    const ran = command.Capture() else {
+        return ""
+    }
+    var printed = ""
+    const stdout = ran.StdoutText() else {
+        return ""
+    }
+    printed = stdout
+    if !withErrors return printed
+    const stderr = ran.StderrText() else {
+        return printed
+    }
+    printed + stderr
+}
+
+// Lists the entries of a directory whose names start with a prefix, as the
+// shell expands dir/prefix*.
+fn matching(directory String, prefix String, suffix String) texts.List {
+    const names = sysfiles.ChildrenWith(directory, prefix).Sorted()
+    var out = texts.NewList()
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        if text.EndsWith(name, suffix) {
+            out.Append(directory + "/" + name)
+        }
+    }
+    out
+}
+
+fn put(&out text.Builder, value String) void {
+    discard out.Write(value)
+}
+
+fn line(&out text.Builder, value String) void {
+    discard out.Write(value + "\n")
+}
+
+fn uptime() String {
+    const fields = texts.Fields(readAll("/proc/uptime"))
+    if fields.Len() == 0 return ""
+    text.Copy(fields.At(0))
+}
+
+fn blockKinds() texts.List {
+    var out = texts.NewList()
+    const lines = texts.Lines(readAll("/proc/filesystems"))
+    var index = 0
+    while index < lines.Len() {
+        const entry = lines.At(index)
+        index += 1
+        if entry == "" || text.StartsWith(entry, "nodev") continue
+        out.Append(texts.TrimSpace(entry))
+    }
+    out
+}
+
+// Mounts a device with whichever kind the kernel recognises on it.
+fn mountAny(device String, target String, flags u64, data String) Result<void, String> {
+    const kinds = blockKinds()
+    var last = "no file system kind"
+    var index = 0
+    while index < kinds.Len() {
+        const mounted = linux.Mount(device, target, kinds.At(index), flags, data)
+        match mounted {
+            Ok: {
+                return .Ok
+            }
+            Err(error): {
+                last = linux.Describe(error)
+            }
+        }
+        index += 1
+    }
+    .Err("mount: " + device + ": " + last)
+}
+
+fn findLogDevice() String {
+    var attempt = 0
+    while attempt < 40 {
+        const found = texts.TrimSpace(output(program("blkid"), ["-L", "SINTYLOGS"], false))
+        if found != "" return found
+        attempt += 1
+        linux.Pause(1000)
+    }
+    ""
+}
+
+fn parentDisk(device String) String {
+    const name = sysfiles.Base(device)
+    const parent = fs.Canonicalize("/sys/class/block/" + name + "/..") else {
+        return ""
+    }
+    sysfiles.Base(parent)
+}
+
+fn partitionLabelled(label String, skipDisk String) String {
+    const blocks = sysfiles.Children("/sys/class/block").Sorted()
+    var index = 0
+    while index < blocks.Len() {
+        const name = blocks.At(index)
+        index += 1
+        if !exists("/sys/class/block/" + name + "/partition") continue
+        const device = "/dev/" + name
+        const found = texts.TrimSpace(
+            output(program("blkid"), ["-o", "value", "-s", "PARTLABEL", text.Copy(device)], false)
+        )
+        if texts.Lower(found) != label continue
+        if parentDisk(device) == skipDisk continue
+        return device
+    }
+    ""
+}
+
+fn mountLine(target String) String {
+    const lines = texts.Lines(readAll("/proc/mounts"))
+    var out = texts.NewList()
+    var index = 0
+    while index < lines.Len() {
+        if text.Contains(lines.At(index), " " + target + " ") {
+            out.Append(text.Copy(lines.At(index)))
+        }
+        index += 1
+    }
+    texts.Join(out, "\n")
+}
+
+fn deviceMounts() String {
+    const lines = texts.Lines(readAll("/proc/mounts"))
+    var out = texts.NewList()
+    var index = 0
+    while index < lines.Len() {
+        if text.StartsWith(lines.At(index), "/dev/") {
+            out.Append(text.Copy(lines.At(index)))
+        }
+        index += 1
+    }
+    if out.Len() == 0 return ""
+    texts.Join(out, "\n") + "\n"
+}
+
+fn collectLogs(root String, depth i32, &found texts.List) void {
+    if depth > 4 || found.Len() >= 20 return
+    const names = sysfiles.Children(root).Sorted()
+    var index = 0
+    while index < names.Len() && found.Len() < 20 {
+        const name = names.At(index)
+        index += 1
+        const path = root + "/" + name
+        const status = linux.Status(path) else {
+            continue
+        }
+        const kind = status.Mode & 61440
+        const wanted = name == "messages" || name == "boot-state" || text.EndsWith(name, ".log")
+        if kind == 32768 && wanted {
+            found.Append(text.Copy(path))
+        }
+        if kind == 16384 && depth < 4 {
+            collectLogs(path, depth + 1, &found)
+        }
+    }
+}
+
+fn installedReport(device String) String {
+    const base = "/run/sintyinst"
+    var out = text.NewBuilder()
+    line(&out, "===== INSTALLED DISK  uptime=" + uptime() + "s =====")
+    put(&out, output(program("lsblk"), ["-o", "NAME,SIZE,TYPE,MOUNTPOINTS"], false))
+    put(&out, output(program("blkid"), [], false))
+    line(&out, "-- mounts --")
+    put(&out, deviceMounts())
+    const logDisk = parentDisk(device)
+    var mounted = texts.NewList()
+    for label in ["esp", "atom-data"] {
+        const found = partitionLabelled(label, logDisk)
+        var shown = text.Copy(found)
+        if shown == "" {
+            shown = "absent"
+        }
+        line(&out, "-- " + label + ": " + shown + " --")
+        if found == "" continue
+        const target = base + "/" + label
+        discard sysfiles.MakeDirectories(target)
+        const first = mountAny(found, target, linux.ReadOnly(), "")
+        var ok = false
+        match first {
+            Ok: {
+                ok = true
+            }
+            Err(reason): {
+                line(&out, reason)
+                const second = mountAny(found, target, linux.ReadOnly(), "norecovery")
+                match second {
+                    Ok: {
+                        ok = true
+                    }
+                    Err(again): line(&out, again)
+                }
+            }
+        }
+        if ok {
+            line(&out, "mounted " + found + " on " + target + ": " + mountLine(target))
+            mounted.Append(text.Copy(label))
+        }
+    }
+    if mounted.Contains("esp") {
+        put(&out, FirstLines(output(program("ls"), ["-lR", base + "/esp/EFI"], false), 80))
+        var files = texts.NewList()
+        files.Append(base + "/esp/EFI/atom/boot-state")
+        files.Append(base + "/esp/EFI/atom/deployment.json")
+        const state = matching(base + "/esp/EFI/atom/state", "", "")
+        var index = 0
+        while index < state.Len() {
+            files.Append(text.Copy(state.At(index)))
+            index += 1
+        }
+        index = 0
+        while index < files.Len() {
+            const file = files.At(index)
+            index += 1
+            const status = linux.Status(file) else {
+                continue
+            }
+            if (status.Mode & 61440) != 32768 continue
+            const shown = texts.Slice(file, text.ByteLen(base + "/esp/"), text.ByteLen(file))
+            line(&out, "== " + shown + " ==")
+            put(&out, readAll(file))
+        }
+    }
+    if mounted.Contains("atom-data") {
+        const data = base + "/atom-data"
+        const listed = ["-la", text.Copy(data), data + "/boot", data + "/boot/rootfs"]
+        put(&out, output(program("ls"), listed, true))
+        put(&out, output(program("df"), ["-h", text.Copy(data)], false))
+        var logs = texts.NewList()
+        collectLogs(data, 1, &logs)
+        var index = 0
+        while index < logs.Len() {
+            line(&out, "== " + logs.At(index) + " ==")
+            put(&out, LastLines(readAll(logs.At(index)), 300))
+            index += 1
+        }
+    }
+    for label in ["esp", "atom-data"] {
+        discard linux.Unmount(base + "/" + label, 0)
+    }
+    const report = out.Finish() else {
+        return ""
+    }
+    report
+}
+
+fn tailFiles(&out text.Builder, files texts.List) void {
+    var index = 0
+    while index < files.Len() {
+        const file = files.At(index)
+        index += 1
+        const status = linux.Status(file) else {
+            continue
+        }
+        if (status.Mode & 61440) != 32768 continue
+        line(&out, "== " + file + " ==")
+        put(&out, LastLines(readAll(file), 300))
+    }
+}
+
+fn sessionLogs() texts.List {
+    var out = matching("/root/.local/state/singularity", "", ".log")
+    const homes = sysfiles.Children("/home").Sorted()
+    var index = 0
+    while index < homes.Len() {
+        const found = matching("/home/" + homes.At(index) + "/.local/state/singularity", "", ".log")
+        index += 1
+        var item = 0
+        while item < found.Len() {
+            out.Append(text.Copy(found.At(item)))
+            item += 1
+        }
+    }
+    out
+}
+
+fn runtimeLogs() texts.List {
+    var out = matching("/run/singularity", "", ".log")
+    const users = sysfiles.Children("/run/user").Sorted()
+    var index = 0
+    while index < users.Len() {
+        const found = matching("/run/user/" + users.At(index), "", ".log")
+        index += 1
+        var item = 0
+        while item < found.Len() {
+            out.Append(text.Copy(found.At(item)))
+            item += 1
+        }
+    }
+    out.Append("/run/atom/boot.log")
+    out.Append("/run/atom-firstboot.log")
+    out.Append("/var/log/messages")
+    out
+}
+
+fn drmCards(&out text.Builder) void {
+    const cards = matching("/sys/class/drm", "card", "")
+    var index = 0
+    while index < cards.Len() {
+        const card = cards.At(index)
+        index += 1
+        const driver = KeyValue(readAll(card + "/device/uevent"), "DRIVER")
+        const status = texts.TrimSpace(readAll(card + "/status"))
+        const bootVGA = texts.TrimSpace(readAll(card + "/device/boot_vga"))
+        line(&out, card + " " + driver + " " + status + " boot_vga=" + bootVGA)
+    }
+}
+
+fn remoteProcessors(&out text.Builder) void {
+    line(&out, "")
+    line(&out, "### REMOTEPROC/QRTR DIAG")
+    const processors = matching("/sys/class/remoteproc", "", "")
+    var index = 0
+    while index < processors.Len() {
+        const processor = processors.At(index)
+        index += 1
+        if !exists(processor + "/name") continue
+        line(
+            &out,
+            sysfiles.Base(processor) + " name=" + texts.TrimSpace(readAll(processor + "/name")) +
+            " state=" + texts.TrimSpace(readAll(processor + "/state")) + " firmware=" +
+            texts.TrimSpace(readAll(processor + "/firmware"))
+        )
+    }
+    line(&out, "-- rmtfs devices --")
+    var rmtfs = matching("/dev", "qcom_rmtfs_mem", "")
+    rmtfs.Append("/sys/class/rmtfs")
+    var arguments = texts.NewList()
+    arguments.Append("-l")
+    var item = 0
+    while item < rmtfs.Len() {
+        arguments.Append(text.Copy(rmtfs.At(item)))
+        item += 1
+    }
+    put(&out, outputOfList(program("ls"), arguments, true))
+    line(&out, "-- modem partitions --")
+    const partitions = output(program("ls"), ["-l", "/dev/disk/by-partlabel"], false)
+    put(&out, KeepLines(partitions, "modemst fsg fsc"))
+    line(&out, "-- qcom modules --")
+    put(
+        &out,
+        KeepLines(
+            output(program("lsmod"), [], false),
+            "qrtr rmtfs pd_mapper pdr qmi q6v5 sysmon ath10k glink smem socinfo"
+        )
+    )
+    line(&out, "-- qcom services --")
+    put(&out, QualcommDaemons(output(program("ps"), ["-eo", "pid,etime,args"], false)))
+}
+
+fn liveReport() String {
+    var out = text.NewBuilder()
+    line(&out, "===== SINTY LOGCOLLECT  uptime=" + uptime() + "s =====")
+    line(&out, "### /proc/cmdline")
+    put(&out, readAll("/proc/cmdline"))
+    line(&out, "")
+    line(&out, "### hostname / os-release")
+    put(&out, readAll("/etc/hostname"))
+    put(&out, readAll("/etc/os-release"))
+    line(&out, "")
+    line(&out, "### failed units")
+    const failed = process.Run(
+        program("systemctl"),
+        ["--failed", "--no-legend", "--no-pager"],
+        [],
+        process.DefaultOptions()
+    )
+    match failed {
+        Ok(ran): {
+            const printed = ran.StdoutText()
+            match printed {
+                Ok(value): put(&out, value)
+                Err(_): {}
+            }
+            if ran.ExitCode != 0 {
+                line(&out, "(systemctl n/a under sinit)")
+            }
+        }
+        Err(_): line(&out, "(systemctl n/a under sinit)")
+    }
+    line(&out, "")
+    line(&out, "### input udev tags")
+    const events = matching("/dev/input", "event", "")
+    var index = 0
+    while index < events.Len() {
+        const event = events.At(index)
+        index += 1
+        line(&out, "== " + event + " ==")
+        put(
+            &out,
+            InputProperties(
+                output(program("udevadm"), ["info", "--query=property", "--name=" + event], false)
+            )
+        )
+    }
+    line(&out, "")
+    line(&out, "### session logs")
+    tailFiles(&out, sessionLogs())
+    line(&out, "")
+    line(&out, "### runtime logs")
+    tailFiles(&out, runtimeLogs())
+    line(&out, "")
+    line(&out, "### environment")
+    put(&out, readAll("/etc/environment"))
+    line(&out, "")
+    line(&out, "### drm")
+    put(&out, output(program("ls"), ["-l", "/dev/dri"], false))
+    drmCards(&out)
+    line(&out, "")
+    line(&out, "### processes")
+    const columns = "pid,ppid,user,stat,etime,pcpu,rss,args"
+    const processes = output(program("ps"), ["-eo", columns], false)
+    if processes != "" {
+        put(&out, processes)
+    }
+    if processes == "" {
+        put(&out, output(program("ps"), [], false))
+    }
+    line(&out, "")
+    line(&out, "### NETWORK/WIFI DIAG")
+    line(&out, "-- ip link --")
+    put(&out, output(program("ip"), ["link"], false))
+    line(&out, "-- ip addr --")
+    put(&out, output(program("ip"), ["addr"], false))
+    line(&out, "-- /sys/class/net --")
+    put(&out, output(program("ls"), ["/sys/class/net"], false))
+    line(&out, "-- /sys/class/ieee80211 (wifi PHY) --")
+    put(&out, output(program("ls"), ["-l", "/sys/class/ieee80211/"], false))
+    line(&out, "-- lspci -nnk --")
+    put(&out, output(program("lspci"), ["-nnk"], false))
+    line(&out, "-- iwlwifi PCI uevent (exact chip id) --")
+    const chips = matching("/sys/bus/pci/drivers/iwlwifi", "0000:", "")
+    index = 0
+    while index < chips.Len() {
+        put(&out, readAll(chips.At(index) + "/uevent"))
+        index += 1
+    }
+    line(&out, "-- lsmod wifi --")
+    put(&out, KeepLines(output(program("lsmod"), [], false), "iwl cfg80211 mac80211 rfkill"))
+    line(&out, "-- rfkill --")
+    put(&out, output(program("rfkill"), ["list"], false))
+    line(&out, "-- lsusb --")
+    put(&out, output(program("lsusb"), [], false))
+    line(&out, "-- modinfo iwlwifi firmware --")
+    put(&out, KeepLines(output(program("modinfo"), ["iwlwifi"], false), "firmware"))
+    line(&out, "-- /lib/firmware/iwlwifi* present --")
+    const firmware = matching("/lib/firmware", "iwlwifi", "")
+    index = 0
+    while index < firmware.Len() {
+        line(&out, firmware.At(index))
+        index += 1
+    }
+    line(&out, "-- dmesg iwlwifi/firmware lines --")
+    const kernel = output(program("dmesg"), [], false)
+    put(&out, NetworkKernelLines(kernel))
+    if exists("/sys/class/remoteproc") {
+        remoteProcessors(&out)
+    }
+    line(&out, "")
+    line(&out, "### dmesg")
+    put(&out, kernel)
+    line(&out, "")
+    line(&out, "### journalctl -b")
+    const journal = process.Run(
+        program("journalctl"),
+        ["-b", "--no-pager"],
+        [],
+        process.DefaultOptions()
+    )
+    match journal {
+        Ok(ran): {
+            const printed = ran.StdoutText()
+            match printed {
+                Ok(value): put(&out, value)
+                Err(_): {}
+            }
+            if ran.ExitCode != 0 {
+                line(&out, "(journal n/a)")
+            }
+        }
+        Err(_): line(&out, "(journal n/a)")
+    }
+    const report = out.Finish() else {
+        return ""
+    }
+    report
+}
+
+fn main(arguments [String]) i32 {
+    discard arguments
+    const device = findLogDevice()
+    if device == "" return 0
+    const mountPoint = "/run/sintylogs"
+    discard sysfiles.MakeDirectories(mountPoint)
+    mountAny(device, mountPoint, 0, "") else {
+        return 0
+    }
+    const boot = BootName(readAll("/proc/sys/kernel/random/boot_id"))
+    const target = mountPoint + "/boot-" + boot + ".log"
+    if exists(mountPoint + "/SINTYRESCUE.txt") {
+        const copy = mountPoint + "/rescue-" + boot + ".txt"
+        const copied = fs.CopyFile(mountPoint + "/SINTYRESCUE.txt", copy)
+        match copied {
+            Ok: {
+                discard linux.ChangeMode(copy, 420)
+            }
+            Err(_): {}
+        }
+    }
+    if HasWord(readAll("/proc/cmdline"), "sing.live=1") {
+        discard sysfiles.WriteAtomic(
+            mountPoint + "/installed-" + boot + ".log",
+            installedReport(device),
+            420
+        )
+        linux.Sync()
+    }
+    while true {
+        discard sysfiles.WriteAtomic(target + ".tmp", liveReport(), 420)
+        discard fs.Replace(target + ".tmp", target)
+        linux.Sync()
+        linux.Pause(12000)
+    }
+    0
+}

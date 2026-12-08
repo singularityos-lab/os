@@ -7,7 +7,7 @@ After=multi-user.target
 
 [Service]
 Type=oneshot
-ExecStart=-/usr/libexec/atom-e2e-harness
+ExecStart=-/usr/libexec/atom-e2e harness
 StandardOutput=tty
 TTYPath=/dev/ttyS0
 RemainAfterExit=yes

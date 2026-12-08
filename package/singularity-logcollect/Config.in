@@ -1,0 +1,5 @@
+config BR2_PACKAGE_SINGULARITY_LOGCOLLECT
+	bool "singularity-logcollect"
+	help
+	  Mirrors the logs of every boot to a removable partition labelled
+	  SINTYLOGS, so a test machine can be diagnosed off-device.

@@ -4,7 +4,7 @@ Description=Diagnostic root shell on tty1
 
 [Service]
 Type=simple
-ExecStart=/bin/sh -i
+ExecStart=/usr/bin/fnsh
 StandardInput=tty
 TTYPath=/dev/tty1
 TTYReset=yes

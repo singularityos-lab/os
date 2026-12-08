@@ -1,0 +1,11 @@
+package atom.e2e
+
+fn main(arguments [String]) i32 {
+    if len(arguments) == 3 && arguments[0] == "ask-daemon" {
+        return askDaemon(arguments[1], arguments[2])
+    }
+    if len(arguments) == 1 && arguments[0] == "harness" return Harness()
+    if len(arguments) == 1 && arguments[0] == "integ" return Integrated()
+    say("usage: atom-e2e harness | integ")
+    2
+}

@@ -1,0 +1,108 @@
+package sinty.live
+
+import std.fs
+import std.text
+import sysfiles
+import texts
+
+test "only maps lines that name a file count" {
+    const line = "7f00-7f10 r-xp 00000000 08:01 1234 /old/usr/lib/libc.so.6"
+    expect(MappedPath(line) == "/old/usr/lib/libc.so.6")
+    expect(MappedPath("7f00-7f10 rw-p 00000000 00:00 0") == "")
+    expect(MappedPath("7f00-7f10 r--p 00000000 08:01 9 /usr/share/a b") == "")
+}
+
+test "files under the old root are listed once" {
+    const maps = "1-2 r-xp 0 08:01 1 /old/usr/bin/a\n" +
+        "2-3 r--p 0 08:01 1 /old/usr/bin/a\n" +
+        "3-4 r--p 0 08:01 2 /usr/lib/b.so\n" +
+        "4-5 r--p 0 08:01 3 /older/x\n"
+    const under = MappedUnder(maps, "/old")
+    expect(under.Len() == 1)
+    expect(under.At(0) == "/old/usr/bin/a")
+}
+
+test "the program a unit starts loses its systemd prefixes" {
+    const unit = "[Service]\nExecStartPre=/bin/x\nExecStart=-@/usr/libexec/a --flag\n"
+    expect(ExecStartProgram(unit) == "/usr/libexec/a")
+    expect(ExecStartProgram("[Service]\nType=oneshot\n") == "")
+}
+
+test "a process is matched by executable, by its real name, then by command words" {
+    var index = NewUnitIndex()
+    index.Add("/usr/libexec/a", "a.service")
+    index.Add("/usr/bin/b", "b.service")
+    index.Add("/usr/bin/python3", "py.service")
+    index.Add("/usr/libexec/a", "second.service")
+    var none = texts.NewList()
+    expect(UnitOf(index, "/old/usr/libexec/a (deleted)", none, "/old") == "a.service")
+    expect(UnitOf(index, "/usr/bin/b.real", none, "/old") == "b.service")
+    var words = texts.NewList()
+    words.Append("/old/usr/bin/python3")
+    expect(UnitOf(index, "/usr/bin/other", words, "/old") == "py.service")
+    expect(UnitOf(index, "/usr/bin/other", none, "/old") == "")
+}
+
+test "units that hold the system together are never restarted" {
+    expect(Kept("sinty-keyd.service"))
+    expect(Kept("greetd.service"))
+    expect(!Kept("sinty-powerd.service"))
+}
+
+fn stateName(state UnitState) String {
+    match state {
+        Running: "running"
+        Stopped: "stopped"
+        Settling: "settling"
+    }
+}
+
+test "the status of a unit is read from its first word" {
+    expect(stateName(StateOf("active (running)")) == "running")
+    expect(stateName(StateOf("failed")) == "stopped")
+    expect(stateName(StateOf("inactive (dead)")) == "stopped")
+    expect(stateName(StateOf("activating")) == "settling")
+}
+
+test "a command line splits on NUL" {
+    const words = CommandWords("/usr/bin/python3\0/usr/libexec/tool\0--x\0")
+    expect(words.At(0) == "/usr/bin/python3")
+    expect(words.At(1) == "/usr/libexec/tool")
+}
+
+fn scratch() String {
+    const made = fs.CreateTempDirectory("tests", "live-") else {
+        return ""
+    }
+    const absolute = fs.Canonicalize(made) else {
+        return ""
+    }
+    absolute
+}
+
+test "a switch lists only mapped files whose content changed" {
+    const root = scratch()
+    expect(root != "")
+    const old = root + "/old"
+    discard sysfiles.MakeDirectories(old + root + "/new")
+    discard sysfiles.MakeDirectories(root + "/new")
+    discard sysfiles.MakeDirectories(root + "/proc/42")
+    discard sysfiles.MakeDirectories(root + "/proc/self-not-a-pid")
+    discard sysfiles.WriteAtomic(old + root + "/new/same", "one", 420)
+    discard sysfiles.WriteAtomic(root + "/new/same", "one", 420)
+    discard sysfiles.WriteAtomic(old + root + "/new/edited", "one", 420)
+    discard sysfiles.WriteAtomic(root + "/new/edited", "two", 420)
+    discard sysfiles.WriteAtomic(old + root + "/new/gone", "one", 420)
+    const maps = "1-2 r-xp 0 08:01 1 " + old + root + "/new/same\n" +
+        "2-3 r-xp 0 08:01 2 " + old + root + "/new/edited\n" +
+        "3-4 r-xp 0 08:01 3 " + old + root + "/new/gone\n"
+    discard sysfiles.WriteAtomic(root + "/proc/42/maps", maps, 420)
+    var hook = hookFromEnvironment("switched")
+    hook.Old = text.Copy(old)
+    hook.Proc = root + "/proc"
+    const changed = changedFiles(hook)
+    expect(changed.Len() == 2)
+    expect(changed.At(0) == old + root + "/new/edited")
+    expect(changed.At(1) == old + root + "/new/gone")
+    discard fs.RemoveTree(root, 256, 64)
+}

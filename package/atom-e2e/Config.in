@@ -1,0 +1,5 @@
+config BR2_PACKAGE_ATOM_E2E
+	bool "atom-e2e"
+	help
+	  End-to-end harnesses for virtual machine tests, started only when
+	  the kernel command line asks for them with atom.e2e.

@@ -1,0 +1,23 @@
+package atom.e2e
+
+test "a phase marker keeps only its lowercase letters" {
+    expect(PhaseName("login\n") == "login")
+    expect(PhaseName(" First-Boot ") == "irstoot")
+    expect(PhaseName("") == "")
+}
+
+test "text is cut and joined the way the old pipes did" {
+    expect(first("abcdef", 3) == "abc")
+    expect(first("ab", 3) == "ab")
+    expect(barred("a\nb\n") == "a|b|")
+}
+
+test "a missing file is reported like cat" {
+    expect(cat("/nonexistent/atom-e2e") == "cat: /nonexistent/atom-e2e: No such file or directory")
+}
+
+test "errors start with a capital like the C library writes them" {
+    expect(Reason("required key not available") == "Required key not available")
+    expect(Reason("errno 300") == "Errno 300")
+    expect(Reason("") == "")
+}

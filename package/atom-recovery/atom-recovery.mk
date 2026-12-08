@@ -1,4 +1,4 @@
-ATOM_RECOVERY_VERSION = aa2013441d978ec28fd3bdc8a72303e81654cefc
+ATOM_RECOVERY_VERSION = 1525b771aaac37ff83e5c0b3a222e2846c1721fe
 ATOM_RECOVERY_SITE = https://github.com/singularityos-lab/sinty-recovery.git
 ATOM_RECOVERY_SITE_METHOD = git
 ATOM_RECOVERY_GIT_SUBMODULES = YES
@@ -16,7 +16,6 @@ endef
 define ATOM_RECOVERY_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/build/atom-recovery $(TARGET_DIR)/usr/bin/atom-recovery
 	$(INSTALL) -D -m 0755 $(@D)/build/sinty-pind $(TARGET_DIR)/usr/libexec/sinty-pind
-	$(INSTALL) -D -m 0755 $(ATOM_RECOVERY_PKGDIR)/sinty-policy-setup $(TARGET_DIR)/usr/libexec/sinty-policy-setup
 endef
 
 $(eval $(generic-package))

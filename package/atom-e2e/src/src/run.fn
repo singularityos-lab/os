@@ -1,0 +1,284 @@
+package atom.e2e
+
+import linux
+import std.bytes
+import std.env
+import std.process
+import std.text
+import sysfiles
+import texts
+
+fn say(message String) void {
+    print(message)
+}
+
+// Finds a program on the search path.
+fn program(name String) String {
+    if text.StartsWith(name, "/") return text.Copy(name)
+    var search = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    const configured = env.Get("PATH")
+    match configured {
+        Ok(found): match found {
+            Some(value): {
+                search = text.Copy(value)
+            }
+            None: {}
+        }
+        Err(_): {}
+    }
+    const directories = texts.Split(search, 58)
+    var index = 0
+    while index < directories.Len() {
+        const directory = directories.At(index)
+        index += 1
+        if directory == "" continue
+        const candidate = directory + "/" + name
+        if sysfiles.Exists(candidate) return candidate
+    }
+    text.Copy(name)
+}
+
+// What a program left: its exit code and everything it printed.
+struct Ran {
+    Code i32
+    Output String
+}
+
+fn inputFile() String {
+    "/run/atom-e2e-input"
+}
+
+// Runs a program with the given words, environment and standard input.
+fn runWith(name String, arguments texts.List, environment texts.List, input String) Ran {
+    var options = process.DefaultOptions()
+    const feeding = input != ""
+    if feeding {
+        discard sysfiles.WriteAtomic(inputFile(), input, 384)
+        options.Redirections = .Some(process.Redirections { Stdin = inputFile() })
+    }
+    const opened = process.Open(program(name), $options) else {
+        return Ran { Code = 127 Output = name + ": not found" }
+    }
+    var command = opened
+    var index = 0
+    while index < arguments.Len() {
+        command.AddArgument(text.Copy(arguments.At(index))) else {
+            return Ran { Code = 126 Output = "" }
+        }
+        index += 1
+    }
+    index = 0
+    while index < environment.Len() {
+        command.AddEnvironment(text.Copy(environment.At(index))) else {
+            return Ran { Code = 126 Output = "" }
+        }
+        index += 1
+    }
+    const captured = command.Capture()
+    if feeding {
+        discard sysfiles.Remove(inputFile())
+    }
+    const ran = captured else {
+        return Ran { Code = 127 Output = name + ": cannot run" }
+    }
+    var printed = ""
+    const stdout = ran.StdoutText()
+    match stdout {
+        Ok(value): {
+            printed = value
+        }
+        Err(_): {}
+    }
+    const stderr = ran.StderrText()
+    match stderr {
+        Ok(value): {
+            printed = printed + value
+        }
+        Err(_): {}
+    }
+    Ran { Code = ran.ExitCode Output = printed }
+}
+
+fn words(value String) texts.List {
+    texts.Fields(value)
+}
+
+fn run(name String, arguments texts.List, input String) Ran {
+    runWith(name, arguments, texts.NewList(), input)
+}
+
+fn code(ran Ran) String {
+    const value = u64.From(ran.Code & 255) else {
+        return "255"
+    }
+    texts.FormatUnsigned(value, 10)
+}
+
+// Runs a program as another user, with that user's groups.
+fn runAs(user u64, group u64, name String, arguments texts.List, input String) Ran {
+    var all = texts.NewList()
+    all.Append("--reuid=" + texts.FormatUnsigned(user, 10))
+    all.Append("--regid=" + texts.FormatUnsigned(group, 10))
+    all.Append("--init-groups")
+    all.Append("--")
+    all.Append(program(name))
+    var index = 0
+    while index < arguments.Len() {
+        all.Append(text.Copy(arguments.At(index)))
+        index += 1
+    }
+    run("setpriv", all, input)
+}
+
+// Writes an error the way the C library does, with a capital first letter.
+fn Reason(description String) String {
+    if description == "" return ""
+    const head = texts.ByteAt(description, 0)
+    if head < 97 || head > 122 return text.Copy(description)
+    texts.FromCode(head - 32) + texts.Slice(description, 1, text.ByteLen(description))
+}
+
+// Reads a file the way cat reports it: its content, or the error.
+fn cat(path String) String {
+    const descriptor = linux.OpenToRead(path) else error {
+        return "cat: " + path + ": " + Reason(linux.Describe(error))
+    }
+    var out = ""
+    while true {
+        const chunk = linux.ReadSome(descriptor, 65536) else error {
+            linux.CloseDescriptor(descriptor)
+            return out + "cat: " + path + ": " + Reason(linux.Describe(error))
+        }
+        const size = chunk.Len() else {
+            break
+        }
+        if size == 0 break
+        out = out + texts.Lossy(chunk)
+    }
+    linux.CloseDescriptor(descriptor)
+    texts.TrimSpace(out)
+}
+
+// Keeps at most a number of bytes of a text.
+fn first(value String, count u64) String {
+    if text.ByteLen(value) <= count return text.Copy(value)
+    texts.Slice(value, 0, count)
+}
+
+// Joins the lines of a text with bars, as tr '\n' '|' did.
+fn barred(value String) String {
+    texts.Replace(value, "\n", "|")
+}
+
+// The name of the first entry of a directory, as ls | head -1 shows it.
+fn firstEntry(directory String) String {
+    const names = sysfiles.Children(directory).Sorted()
+    if names.Len() == 0 return ""
+    text.Copy(names.At(0))
+}
+
+// Reads the numeric identity of a user from the account database.
+struct Account {
+    Found bool
+    User u64
+    Group u64
+}
+
+fn accountOf(name String) Account {
+    const lines = texts.Lines(cat("/etc/passwd"))
+    var index = 0
+    while index < lines.Len() {
+        const fields = texts.Split(lines.At(index), 58)
+        index += 1
+        if fields.Len() < 4 || fields.At(0) != name continue
+        const user = texts.ParseUnsigned(fields.At(2), 10, 32) else {
+            continue
+        }
+        const group = texts.ParseUnsigned(fields.At(3), 10, 32) else {
+            continue
+        }
+        return Account { Found = true User = user Group = group }
+    }
+    Account { Found = false User = 0 Group = 0 }
+}
+
+// Names the file system mounted on a directory.
+fn mountedKind(target String) String {
+    const lines = texts.Lines(cat("/proc/mounts"))
+    var index = 0
+    while index < lines.Len() {
+        const fields = texts.Fields(lines.At(index))
+        index += 1
+        if fields.Len() >= 3 && fields.At(1) == target {
+            return text.Copy(fields.At(2))
+        }
+    }
+    ""
+}
+
+fn mountF2FS(device String, target String) bool {
+    const mounted = linux.Mount(device, target, "f2fs", 0, "")
+    match mounted {
+        Ok: true
+        Err(_): false
+    }
+}
+
+fn unmount(target String) bool {
+    const done = linux.Unmount(target, 0)
+    match done {
+        Ok: true
+        Err(_): false
+    }
+}
+
+// Asks the recovery daemon to check a PIN, as the lock screen does, and
+// prints its answer.
+fn askDaemon(user String, pin String) i32 {
+    const socket = linux.ConnectLocal("/run/sinty-recoverd.sock", 5000) else error {
+        discard error
+        return 1
+    }
+    discard linux.WriteAll(socket, bytes.FromText("verify\n" + user + "\n" + pin + "\n"))
+    const answer = linux.ReadSome(socket, 16) else {
+        linux.CloseDescriptor(socket)
+        return 1
+    }
+    linux.CloseDescriptor(socket)
+    say(texts.TrimSpace(texts.Lossy(answer)))
+    0
+}
+
+// Asks the daemon as an unprivileged user, through this same program.
+fn daemonAs(account Account, user String, pin String) String {
+    const itself = process.Executable() else {
+        return ""
+    }
+    var arguments = texts.NewList()
+    arguments.Append("ask-daemon")
+    arguments.Append(text.Copy(user))
+    arguments.Append(text.Copy(pin))
+    texts.TrimSpace(runAs(account.User, account.Group, itself, arguments, "").Output)
+}
+
+fn ensureDaemon() void {
+    if sysfiles.Exists("/run/sinty-recoverd.sock") return
+    discard run("systemctl", words("start sinty-recoverd.service"), "")
+    var waited = 0
+    while waited < 10 && !sysfiles.Exists("/run/sinty-recoverd.sock") {
+        linux.Pause(100)
+        waited += 1
+    }
+}
+
+fn powerOff() void {
+    linux.Sync()
+    discard linux.WriteWhole("/proc/sys/kernel/sysrq", bytes.FromText("1\n"))
+    discard linux.WriteWhole("/proc/sysrq-trigger", bytes.FromText("o\n"))
+}
+
+fn stop() void {
+    linux.Sync()
+    discard run("poweroff", texts.NewList(), "")
+    linux.Pause(5000)
+}

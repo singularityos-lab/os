@@ -36,7 +36,7 @@
 3 /usr/libexec/atomd*
 3 /usr/libexec/updated*
 3 /usr/libexec/sealedlogd
-3 /usr/libexec/sinty-rescue
+3 /usr/bin/atom-recovery
 3 /usr/libexec/sinty-recoverd
 3 /usr/libexec/sinty-logind
 3 /usr/lib/security/**

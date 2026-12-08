@@ -1,0 +1,6 @@
+config BR2_PACKAGE_SINTY_LIVE
+	bool "sinty-live"
+	help
+	  The Sinty hook of live updates: restarts the services that still
+	  run files the update replaced, checks they come back, and undoes
+	  the restarts when the update is rolled back.

@@ -4,7 +4,7 @@ Description=Dev root shell on tty2
 
 [Service]
 Type=simple
-ExecStart=/bin/sh -i
+ExecStart=/usr/bin/fnsh
 StandardInput=tty
 TTYPath=/dev/tty2
 TTYReset=yes

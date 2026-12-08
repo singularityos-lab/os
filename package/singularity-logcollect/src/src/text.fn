@@ -1,0 +1,157 @@
+package singularity.logcollect
+
+import std.text
+import texts
+
+// Keeps the last lines of a text, as tail -n does.
+fn LastLines(value String, count i32) String {
+    const lines = texts.Lines(value)
+    var start = 0
+    var end = lines.Len()
+    if end > 0 && lines.At(end - 1) == "" {
+        end -= 1
+    }
+    if end > count {
+        start = end - count
+    }
+    var out = texts.NewList()
+    var index = start
+    while index < end {
+        out.Append(text.Copy(lines.At(index)))
+        index += 1
+    }
+    if out.Len() == 0 return ""
+    texts.Join(out, "\n") + "\n"
+}
+
+// Keeps the first lines of a text, as head -n does.
+fn FirstLines(value String, count i32) String {
+    const lines = texts.Lines(value)
+    var out = texts.NewList()
+    var index = 0
+    while index < lines.Len() && index < count {
+        if index == lines.Len() - 1 && lines.At(index) == "" break
+        out.Append(text.Copy(lines.At(index)))
+        index += 1
+    }
+    if out.Len() == 0 return ""
+    texts.Join(out, "\n") + "\n"
+}
+
+// Tells whether any of the words occurs in a line, ignoring case.
+fn ContainsAny(line String, words String) bool {
+    const lower = texts.Lower(line)
+    const all = texts.Fields(words)
+    var index = 0
+    while index < all.Len() {
+        if text.Contains(lower, texts.Lower(all.At(index))) return true
+        index += 1
+    }
+    false
+}
+
+// Keeps the lines a predicate picks, in order.
+fn KeepLines(value String, words String) String {
+    const lines = texts.Lines(value)
+    var out = texts.NewList()
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if line != "" && ContainsAny(line, words) {
+            out.Append(text.Copy(line))
+        }
+    }
+    if out.Len() == 0 return ""
+    texts.Join(out, "\n") + "\n"
+}
+
+// Tells whether a line holds "usb" with "net" somewhere after it.
+fn USBNetwork(line String) bool {
+    const lower = texts.Lower(line)
+    const found = text.Find(lower, "usb")
+    match found {
+        None: false
+        Some(at): text.Contains(texts.Slice(lower, at + 3, text.ByteLen(lower)), "net")
+    }
+}
+
+// The kernel lines about wireless and USB networking, as the old filter
+// picked them.
+fn NetworkKernelLines(value String) String {
+    const lines = texts.Lines(value)
+    var out = texts.NewList()
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if line == "" continue
+        if ContainsAny(line, "iwlwifi firmware wlan cfg80211 rndis cdc_ether cdc_ncm") ||
+            USBNetwork(line) {
+            out.Append(text.Copy(line))
+        }
+    }
+    if out.Len() == 0 return ""
+    texts.Join(out, "\n") + "\n"
+}
+
+// The udev properties that say how an input device is seen.
+fn InputProperties(value String) String {
+    const lines = texts.Lines(value)
+    var out = texts.NewList()
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if line == "" continue
+        if ContainsAny(line, "ID_INPUT ID_SEAT") || text.StartsWith(texts.Lower(line), "name=") {
+            out.Append(text.Copy(line))
+        }
+    }
+    if out.Len() == 0 return ""
+    texts.Join(out, "\n") + "\n"
+}
+
+// Lines naming one of the Qualcomm helper daemons.
+fn QualcommDaemons(value String) String {
+    const lines = texts.Lines(value)
+    var out = texts.NewList()
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if text.Contains(line, "grep") continue
+        if text.Contains(line, "rmtfs") || text.Contains(line, "tqftpserv") {
+            out.Append(text.Copy(line))
+        }
+    }
+    if out.Len() == 0 return ""
+    texts.Join(out, "\n") + "\n"
+}
+
+// Takes the dashes out of a boot id.
+fn BootName(id String) String {
+    const trimmed = texts.TrimSpace(texts.Replace(id, "-", ""))
+    if trimmed == "" return "unknown"
+    trimmed
+}
+
+// Tells whether the kernel command line holds a word.
+fn HasWord(cmdline String, word String) bool {
+    texts.Fields(cmdline).Contains(word)
+}
+
+// Reads the value of one KEY=value line.
+fn KeyValue(content String, key String) String {
+    const lines = texts.Lines(content)
+    const prefix = key + "="
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if text.StartsWith(line, prefix) {
+            return texts.Slice(line, text.ByteLen(prefix), text.ByteLen(line))
+        }
+    }
+    ""
+}

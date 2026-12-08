@@ -1,0 +1,416 @@
+package sinty.live
+
+import linux
+import std.bytes
+import std.env
+import std.format
+import std.fs
+import std.process
+import std.text
+import sysfiles
+import texts
+
+fn variable(name String) String {
+    const found = env.Get(name) else {
+        return ""
+    }
+    match found {
+        None: ""
+        Some(value): text.Copy(value)
+    }
+}
+
+// What one run of the hook works with.
+struct Hook {
+    Phase String
+    Old String
+    From String
+    To String
+    Class String
+    State String
+    Proc String
+    EtcUnits String
+    LibUnits String
+}
+
+fn hookFromEnvironment(phase String) Hook {
+    Hook {
+        Phase = text.Copy(phase)
+        Old = variable("ATOM_OLD_ROOT")
+        From = variable("ATOM_FROM")
+        To = variable("ATOM_TO")
+        Class = variable("ATOM_APPLY_CLASS")
+        State = "/run/sinty/live"
+        Proc = "/proc"
+        EtcUnits = "/etc/systemd/system"
+        LibUnits = "/usr/lib/systemd/system"
+    }
+}
+
+// Finds a program on the search path, as the shell did.
+fn program(name String) String {
+    var search = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    const configured = env.Get("PATH")
+    match configured {
+        Ok(found): match found {
+            Some(value): {
+                search = text.Copy(value)
+            }
+            None: {}
+        }
+        Err(_): {}
+    }
+    const directories = texts.Split(search, 58)
+    var index = 0
+    while index < directories.Len() {
+        const directory = directories.At(index)
+        index += 1
+        if directory == "" continue
+        const candidate = directory + "/" + name
+        if sysfiles.Exists(candidate) return candidate
+    }
+    text.Copy(name)
+}
+
+fn readAll(path String) String {
+    const content = fs.ReadTextSync(path, 16777216) else {
+        return ""
+    }
+    content
+}
+
+fn appendLine(path String, line String) void {
+    const descriptor = linux.OpenToAppend(path) else {
+        return
+    }
+    discard linux.WriteAll(descriptor, bytes.FromText(line + "\n"))
+    linux.CloseDescriptor(descriptor)
+}
+
+fn writeLines(path String, lines texts.List) void {
+    var content = ""
+    var index = 0
+    while index < lines.Len() {
+        content = content + lines.At(index) + "\n"
+        index += 1
+    }
+    discard sysfiles.WriteAtomic(path, content, 420)
+}
+
+fn readLines(path String) texts.List {
+    var out = texts.NewList()
+    const lines = texts.Lines(readAll(path))
+    var index = 0
+    while index < lines.Len() {
+        if lines.At(index) != "" {
+            out.Append(text.Copy(lines.At(index)))
+        }
+        index += 1
+    }
+    out
+}
+
+fn note(hook Hook, message String) void {
+    appendLine(hook.State + "/log", hook.Phase + " " + message)
+    const arguments = ["-t", "sinty-live", hook.Phase + ": " + message]
+    discard process.Run(
+        program("logger"),
+        arguments,
+        [],
+        process.DefaultOptions()
+    )
+}
+
+fn processIDs(proc String) texts.List {
+    var out = texts.NewList()
+    const names = sysfiles.Children(proc)
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        const parsed = texts.ParseUnsigned(name, 10, 64) else {
+            continue
+        }
+        discard parsed
+        out.Append(text.Copy(name))
+    }
+    out
+}
+
+// Tells whether two files hold the same bytes; a missing file differs.
+fn sameFile(left String, right String) bool {
+    const a = linux.Status(left) else {
+        return false
+    }
+    const b = linux.Status(right) else {
+        return false
+    }
+    if a.Size != b.Size return false
+    const first = linux.OpenToRead(left) else {
+        return false
+    }
+    const second = linux.OpenToRead(right) else {
+        linux.CloseDescriptor(first)
+        return false
+    }
+    var same = true
+    var finished = false
+    while same && !finished {
+        const x = linux.ReadSome(first, 1048576) else {
+            same = false
+            break
+        }
+        const y = linux.ReadSome(second, 1048576) else {
+            same = false
+            break
+        }
+        const xs = x.Len() else {
+            same = false
+            break
+        }
+        const ys = y.Len() else {
+            same = false
+            break
+        }
+        if xs != ys || !SameChunk(x, y) {
+            same = false
+        }
+        finished = xs == 0
+    }
+    linux.CloseDescriptor(first)
+    linux.CloseDescriptor(second)
+    same
+}
+
+fn changedFiles(hook Hook) texts.List {
+    var mapped = texts.NewList()
+    const pids = processIDs(hook.Proc)
+    var index = 0
+    while index < pids.Len() {
+        const maps = readAll(hook.Proc + "/" + pids.At(index) + "/maps")
+        index += 1
+        const under = MappedUnder(maps, hook.Old)
+        var item = 0
+        while item < under.Len() {
+            if !mapped.Contains(under.At(item)) {
+                mapped.Append(text.Copy(under.At(item)))
+            }
+            item += 1
+        }
+    }
+    const sorted = mapped.Sorted()
+    var out = texts.NewList()
+    index = 0
+    while index < sorted.Len() {
+        const old = sorted.At(index)
+        index += 1
+        if !sameFile(old, WithoutPrefix(old, hook.Old)) {
+            out.Append(text.Copy(old))
+        }
+    }
+    out
+}
+
+fn stalePIDs(hook Hook, changed texts.List) texts.List {
+    var out = texts.NewList()
+    if changed.Len() == 0 return out
+    const current = format.U64(process.CurrentID())
+    const pids = processIDs(hook.Proc)
+    var index = 0
+    while index < pids.Len() {
+        const pid = pids.At(index)
+        index += 1
+        if pid == "1" || pid == current continue
+        if MapsAny(readAll(hook.Proc + "/" + pid + "/maps"), changed) {
+            out.Append(text.Copy(pid))
+        }
+    }
+    out
+}
+
+fn addUnits(&index UnitIndex, directory String) void {
+    const names = sysfiles.Children(directory).Sorted()
+    var item = 0
+    while item < names.Len() {
+        const name = names.At(item)
+        item += 1
+        if !text.EndsWith(name, ".service") continue
+        const path = directory + "/" + name
+        const kind = fs.IsDirectory(path) else {
+            continue
+        }
+        if kind continue
+        index.Add(ExecStartProgram(readAll(path)), name)
+    }
+}
+
+fn unitIndex(hook Hook) UnitIndex {
+    var index = NewUnitIndex()
+    addUnits(&index, hook.EtcUnits)
+    addUnits(&index, hook.LibUnits)
+    index
+}
+
+fn unitOfProcess(hook Hook, index UnitIndex, pid String) String {
+    const base = hook.Proc + "/" + pid
+    const exe = linux.ReadLink(base + "/exe") else {
+        return UnitOf(index, "", CommandWords(readAll(base + "/cmdline")), hook.Old)
+    }
+    UnitOf(index, exe, CommandWords(readAll(base + "/cmdline")), hook.Old)
+}
+
+// What a systemctl call left: its exit code and everything it printed.
+struct Ran {
+    Code i32
+    Text String
+}
+
+fn systemctl(verb String, unit String) Ran {
+    const arguments = [text.Copy(verb), text.Copy(unit)]
+    const ran = process.Run(
+        program("systemctl"),
+        arguments,
+        [],
+        process.DefaultOptions()
+    ) else {
+        return Ran { Code = -1 Text = "" }
+    }
+    var printed = ""
+    const stdout = ran.StdoutText() else {
+        return Ran { Code = ran.ExitCode Text = "" }
+    }
+    printed = stdout
+    const stderr = ran.StderrText() else {
+        return Ran { Code = ran.ExitCode Text = texts.TrimSpace(printed) }
+    }
+    Ran { Code = ran.ExitCode Text = texts.TrimSpace(printed + stderr) }
+}
+
+fn restart(hook Hook, unit String, suffix String) bool {
+    note(hook, "restart " + unit + suffix)
+    const ran = systemctl("restart", unit)
+    if ran.Code != 0 {
+        note(hook, "restart " + unit + " failed")
+        return false
+    }
+    true
+}
+
+fn restartUnits(hook Hook, changed texts.List) void {
+    var restarted = texts.NewList()
+    const index = unitIndex(hook)
+    const stale = stalePIDs(hook, changed)
+    var item = 0
+    while item < stale.Len() {
+        const unit = unitOfProcess(hook, index, stale.At(item))
+        item += 1
+        if unit == "" || Kept(unit) || restarted.Contains(unit) continue
+        restarted.Append(text.Copy(unit))
+    }
+    writeLines(hook.State + "/restarted", restarted)
+    item = 0
+    while item < restarted.Len() {
+        discard restart(hook, restarted.At(item), "")
+        item += 1
+    }
+}
+
+fn healthy(hook Hook) bool {
+    const restarted = readLines(hook.State + "/restarted")
+    if restarted.Len() == 0 return true
+    var rounds = 0
+    var streak = 0
+    while streak < 15 {
+        var all = true
+        var item = 0
+        while item < restarted.Len() {
+            const unit = restarted.At(item)
+            item += 1
+            const ran = systemctl("status", unit)
+            const status = text.Copy(ran.Text)
+            match StateOf(status) {
+                Running: {}
+                Stopped: {
+                    note(hook, unit + " stopped after the switch")
+                    return false
+                }
+                Settling: {
+                    all = false
+                }
+            }
+        }
+        if all {
+            streak += 1
+        }
+        if !all {
+            streak = 0
+        }
+        rounds += 1
+        if rounds >= 100 {
+            note(hook, "services did not settle after the switch")
+            return false
+        }
+        linux.Pause(200)
+    }
+    true
+}
+
+fn switched(hook Hook) i32 {
+    if hook.Old == "" return 1
+    discard sysfiles.WriteAtomic(hook.State + "/log", "", 420)
+    note(hook, hook.From + " to " + hook.To + " (" + hook.Class + ")")
+    const changed = changedFiles(hook)
+    writeLines(hook.State + "/changed", changed)
+    note(hook, format.I64(i64.From(changed.Len())) + " mapped files changed")
+    restartUnits(hook, changed)
+    0
+}
+
+fn rolledBack(hook Hook) i32 {
+    discard sysfiles.WriteAtomic(hook.State + "/failed", hook.To + "\n", 420)
+    if !sysfiles.Exists(hook.State + "/restarted") return 0
+    const restarted = readLines(hook.State + "/restarted")
+    var item = 0
+    while item < restarted.Len() {
+        discard restart(hook, restarted.At(item), " on " + hook.From)
+        item += 1
+    }
+    0
+}
+
+fn committed(hook Hook) i32 {
+    discard sysfiles.WriteAtomic(hook.State + "/applied", hook.To + " " + hook.Class + "\n", 420)
+    discard sysfiles.Remove(hook.State + "/failed")
+    note(hook, "now on " + hook.To)
+    if hook.Class != "relogin" return 0
+    note(hook, "restart singularity-compositor.service for the next login")
+    var attempt = 0
+    while attempt < 3 {
+        attempt += 1
+        const ran = systemctl("restart", "singularity-compositor.service")
+        if ran.Code == 0 {
+            note(hook, "singularity-compositor.service restarted")
+            return 0
+        }
+        note(hook, "restart singularity-compositor.service failed: " + ran.Text)
+        linux.Pause(1000)
+    }
+    0
+}
+
+fn main(arguments [String]) i32 {
+    var phase = ""
+    if len(arguments) > 0 {
+        phase = text.Copy(arguments[0])
+    }
+    const hook = hookFromEnvironment(phase)
+    discard sysfiles.MakeDirectories(hook.State)
+    if phase == "switched" return switched(hook)
+    if phase == "health" {
+        if healthy(hook) return 0
+        return 1
+    }
+    if phase == "rolledback" return rolledBack(hook)
+    if phase == "committed" return committed(hook)
+    0
+}

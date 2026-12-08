@@ -6,7 +6,7 @@ ConditionPathExists=/var/.atom-var
 
 [Service]
 Type=simple
-ExecStartPre=/usr/libexec/sinty-policy-setup
+ExecStartPre=/usr/bin/atom-recovery --mode policy-setup
 ExecStart=/usr/bin/atom-recovery --mode serve --runtime --socket-group sinty-policy --root-pub /etc/atom-fw-root.pub
 Restart=always
 RestartSec=1

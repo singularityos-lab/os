@@ -1,0 +1,286 @@
+package atom.e2e
+
+import linux
+import std.text
+import sysfiles
+import texts
+
+fn phaseMarker() String {
+    "/var/lib/sinty/.e2e-phase"
+}
+
+// Keeps only the lowercase letters of a phase name.
+fn PhaseName(value String) String {
+    var out = ""
+    var index u64 = 0
+    const size = text.ByteLen(value)
+    while index < size {
+        const letter = texts.ByteAt(value, index)
+        if letter >= 97 && letter <= 122 {
+            out = out + texts.Slice(value, index, index + 1)
+        }
+        index += 1
+    }
+    out
+}
+
+// Picks the phase of the integrated run: the live boot installs, the
+// installed system follows its marker.
+fn currentPhase() String {
+    if !sysfiles.Exists("/var/.atom-var") return "install"
+    if !sysfiles.Exists(phaseMarker()) return "firstboot"
+    const marked = PhaseName(cat(phaseMarker()))
+    if marked == "" return "firstboot"
+    marked
+}
+
+fn failed(phase String, reason String) i32 {
+    say("E2E PHASE " + phase + " FAILED: " + reason)
+    say("===== ATOM E2E INTEG END (FAILED) =====")
+    stop()
+    1
+}
+
+fn mark(phase String) void {
+    discard sysfiles.WriteAtomic(phaseMarker(), phase, 420)
+    linux.Sync()
+}
+
+fn installPhase() i32 {
+    if !sysfiles.Exists("/dev/vdb") return failed("install", "no /dev/vdb target")
+    say("OBS running real atom-install /dev/vdb ...")
+    const installed = run("atom-install", list("/dev/vdb"), "")
+    say(texts.TrimSpace(installed.Output))
+    if installed.Code != 0 return failed("install", "atom-install rc=" + code(installed))
+    const kind = texts.TrimSpace(run("blkid", list("-o value -s TYPE /dev/vdb2"), "").Output)
+    say("ASSERT installer-data-fs: " + kind + " (exp f2fs)")
+    const target = "/run/atom-e2e-var"
+    discard sysfiles.MakeDirectories(target)
+    if !mountF2FS("/dev/vdb2", target) return failed("install", "cannot mount vdb2 to stage marker")
+    discard sysfiles.MakeDirectories(target + "/lib/sinty")
+    discard sysfiles.WriteAtomic(target + "/lib/sinty/.e2e-phase", "firstboot", 420)
+    linux.Sync()
+    discard unmount(target)
+    say(
+        "OBS install ok -> marker(on installed /var)=firstboot; rebooting to installed system " +
+        "(image disk removed)"
+    )
+    0
+}
+
+fn firstbootPhase(name String, pin String) i32 {
+    const kind = mountedKind("/var")
+    say(
+        "ASSERT installed-var-fs: [" + kind +
+        "] (exp f2fs, NOT tmpfs -- real-path mount fix on the REAL installed disk)"
+    )
+    if kind != "f2fs" return failed("firstboot", "/var is '" + kind + "' not f2fs")
+    var marker = ""
+    if sysfiles.Exists("/var/.atom-var") {
+        marker = "yes"
+    }
+    say("ASSERT installed-var-marker: [" + marker + "] (exp yes -> installed /var, not live tmpfs)")
+    say("OBS running real atom-firstboot (PIN via stdin, provision on REAL /var/home) ...")
+    var environment = texts.NewList()
+    environment.Append("OOBE_USERNAME=" + name)
+    environment.Append("OOBE_HOSTNAME=sinty")
+    environment.Append("OOBE_FULLNAME=E2E Owner")
+    environment.Append("OOBE_THEME=dual")
+    const setup = runWith("atom-firstboot", texts.NewList(), environment, pin)
+    say(texts.TrimSpace(setup.Output))
+    if setup.Code != 0 return failed("firstboot", "atom-firstboot rc=" + code(setup))
+    const account = accountOf(name)
+    if !account.Found return failed("firstboot", "user " + name + " not created")
+    const uid = texts.FormatUnsigned(account.User, 10)
+    var blob = ""
+    if sysfiles.Exists("/var/lib/sinty/" + uid + ".blob") {
+        blob = "/var/lib/sinty/" + uid + ".blob\npresent"
+    }
+    const recovery = cat("/run/sinty-recovery-code")
+    say(
+        "ASSERT firstboot-provision: user=" + uid + " home=/var/home/" + name + " blob=[" + blob +
+        "] recovery=" + first(recovery, 5) + "..."
+    )
+    const recoveryPIN = "55555"
+    say("OBS recovery code captured for the recovery test")
+    const recover = list("recover --uid " + uid)
+    const verify = list("verify-pin --uid " + uid)
+    const rejected = run("sintykey", recover, "wrong-code-000000\n" + recoveryPIN + "\n")
+    say(
+        "ASSERT recover-WRONG-code-rejected: " + code(rejected) +
+        " (exp non-zero -- a bad recovery code cannot unwrap the CE key)"
+    )
+    const recovered = run("sintykey", recover, recovery + "\n" + recoveryPIN + "\n")
+    say(texts.TrimSpace(recovered.Output))
+    say(
+        "ASSERT recover-exit: " + code(recovered) +
+        " (exp 0 -- CE unwrapped from the recovery blob, re-sealed under a new PIN)"
+    )
+    say(
+        "ASSERT recover-NEW-accepted: " + code(run("sintykey", verify, recoveryPIN)) +
+        " (exp 0 -- the recovered PIN unseals the CE key)"
+    )
+    discard run("sintykey", recover, recovery + "\n" + pin + "\n")
+    mark("login")
+    say("OBS firstboot ok -> marker=login; rebooting for real login")
+    0
+}
+
+fn pam(stack String, name String, steps String, input String) String {
+    code(run("pamtester", list(stack + " " + name + " " + steps), input))
+}
+
+fn policy(path String) String {
+    first(barred(run("f2fscrypt", list("get_policy " + path), "").Output), 200)
+}
+
+fn loginPhase(name String, pin String) i32 {
+    const home = "/var/home/" + name
+    const hidden = firstEntry(home)
+    say(
+        "ASSERT before-login-real-home-locked: ls=[" + hidden + "] cat-bashrc=[" +
+        first(cat(home + "/.bashrc"), 40) + "] (exp encrypted name / not readable)"
+    )
+    var verbose = list("-v greetd " + name + " authenticate acct_mgmt open_session")
+    const login = run("pamtester", verbose, pin)
+    say(texts.TrimSpace(login.Output))
+    say(
+        "ASSERT login-real-PIN-exit: " + code(login) +
+        " (exp 0 -- real greetd stack on the installed system)"
+    )
+    if login.Code != 0 {
+        return failed("login", "pamtester login rc=" + code(login) + " on real installed system")
+    }
+    const keyStatus = first(barred(run("f2fscrypt", list("key_status " + home), "").Output), 200)
+    const varStatus = first(barred(run("f2fscrypt", list("status /var"), "").Output), 200)
+    say("OBS fscrypt-key-status: [" + keyStatus + "] [" + varStatus + "]")
+    say(
+        "ASSERT after-login-real-home-readable: [" + first(cat(home + "/.bashrc"), 40) +
+        "] (exp readable skel on the REAL installed /home)"
+    )
+    say("OBS fscrypt-policy: [" + policy(home) + "]")
+    say(
+        "ASSERT login-WRONG-PIN-exit: " + pam("greetd", name, "authenticate", "wrong9") +
+        " (exp non-zero)"
+    )
+    say(
+        "ASSERT PAM-login-EMPTY-pw-exit: " + pam("login", name, "authenticate", "") +
+        " (exp non-zero -- console empty-password backdoor CLOSED)"
+    )
+    say(
+        "ASSERT PAM-su-deny-exit: " + pam("su", name, "authenticate", "x") +
+        " (exp non-zero -- pam_deny, no escalation)"
+    )
+    say(
+        "ASSERT PAM-sudo-deny-exit: " + pam("sudo", name, "authenticate", "x") +
+        " (exp non-zero -- pam_deny, no escalation)"
+    )
+    say(
+        "ASSERT PAM-login-PIN-exit: " + pam("login", name, "authenticate", pin) +
+        " (exp 0 -- console login works with the PIN)"
+    )
+    say(
+        "ASSERT POLKIT-PIN-exit: " + pam("polkit-1", name, "authenticate", pin) +
+        " (exp 0 -- polkit authorizes via the PIN)"
+    )
+    say(
+        "ASSERT POLKIT-WRONG-exit: " + pam("polkit-1", name, "authenticate", "wrong9") +
+        " (exp non-zero -- polkit rejects a wrong PIN)"
+    )
+    if run("usermod", list("-L " + name), "").Code != 0 {
+        discard run("passwd", list("-l " + name), "")
+    }
+    say(
+        "ASSERT LOCK-refuses-right-PIN-exit: " +
+        pam("login", name, "authenticate acct_mgmt", pin) +
+        " (exp non-zero -- locked account cannot log in even with the right PIN)"
+    )
+    if run("usermod", list("-U " + name), "").Code != 0 {
+        discard run("passwd", list("-u " + name), "")
+    }
+    say(
+        "ASSERT UNLOCK-allows-right-PIN-exit: " +
+        pam("login", name, "authenticate acct_mgmt", pin) +
+        " (exp 0 -- unlocked account logs in again)"
+    )
+    var device = "MISSING"
+    if sysfiles.Exists("/var/lib/sinty/device.pub") {
+        device = "present"
+    }
+    say(
+        "ASSERT DE-device-pub: [" + device +
+        "] (exp present -- provision-device ran at first boot)"
+    )
+    const logPolicy = first(texts.Replace(policy("/var/log"), "|", " "), 80)
+    say("ASSERT DE-var-log-policy: [" + logPolicy + "] (exp a policy -- /var/log DE-encrypted)")
+    discard sysfiles.WriteAtomic("/var/log/de-test", "DK-DEVICE-KEY-WORKS\n", 420)
+    say(
+        "ASSERT DE-var-log-write-read: [" + cat("/var/log/de-test") +
+        "] (exp DK-DEVICE-KEY-WORKS -- /var/log usable = atom-fscrypt-de unlock-device " +
+        "added the device key, no PIN)"
+    )
+    const account = accountOf(name)
+    const uid = texts.FormatUnsigned(account.User, 10)
+    const newPIN = "97531"
+    const verify = list("verify-pin --uid " + uid)
+    const changed = run("/usr/libexec/sinty-changepin", list(uid), pin + "\n" + newPIN + "\n")
+    say(
+        "ASSERT changepin-exit: " + code(changed) +
+        " (exp 0 -- CE key re-sealed under the new PIN)"
+    )
+    say(
+        "ASSERT changepin-OLD-rejected: " + code(run("sintykey", verify, pin)) +
+        " (exp non-zero -- old PIN no longer unseals)"
+    )
+    say(
+        "ASSERT changepin-NEW-accepted: " + code(run("sintykey", verify, newPIN)) +
+        " (exp 0 -- new PIN unseals the CE key)"
+    )
+    discard run("/usr/libexec/sinty-changepin", list(uid), newPIN + "\n" + pin + "\n")
+    var socket = "MISSING"
+    if sysfiles.Exists("/run/sinty-recoverd.sock") {
+        socket = "present"
+    }
+    say(
+        "ASSERT recoverd-socket: [" + socket +
+        "] (exp present -- root recovery broker listening for the greeter)"
+    )
+    mark("done")
+    say("OBS login ok -> integrated chain complete on the REAL installed system")
+    0
+}
+
+// Drives the installed flow across three boots on the real installed disk.
+fn Integrated() i32 {
+    const name = "e2eowner"
+    const pin = "246810"
+    const phase = currentPhase()
+    say("===== ATOM E2E INTEG START (phase=" + phase + ") =====")
+    say("kernel: " + texts.TrimSpace(run("uname", list("-r"), "").Output))
+    if phase == "done" {
+        say(
+            "OBS integrated run already complete (marker=done); leaving greetd up for GUI " +
+            "desktop capture"
+        )
+        return 0
+    }
+    var result = 0
+    var known = false
+    if phase == "install" {
+        known = true
+        result = installPhase()
+    }
+    if phase == "firstboot" {
+        known = true
+        result = firstbootPhase(name, pin)
+    }
+    if phase == "login" {
+        known = true
+        result = loginPhase(name, pin)
+    }
+    if !known return failed(phase, "unknown phase '" + phase + "'")
+    if result != 0 return result
+    say("===== ATOM E2E INTEG END (phase=" + phase + " ok) =====")
+    stop()
+    0
+}

@@ -1,0 +1,166 @@
+package sinty.live
+
+import std.bytes
+import std.text
+import texts
+
+// Returns the file a line of /proc/<pid>/maps names, or empty when the line
+// does not map a file without spaces in its path.
+fn MappedPath(line String) String {
+    const fields = texts.Fields(line)
+    if fields.Len() != 6 return ""
+    text.Copy(fields.At(5))
+}
+
+// Lists, without repeats and in byte order, the files of a maps table that
+// lie under the old root.
+fn MappedUnder(maps String, old String) texts.List {
+    var out = texts.NewList()
+    const prefix = old + "/"
+    const lines = texts.Lines(maps)
+    var index = 0
+    while index < lines.Len() {
+        const path = MappedPath(lines.At(index))
+        index += 1
+        if path == "" || !text.StartsWith(path, prefix) continue
+        if !out.Contains(path) {
+            out.Append(text.Copy(path))
+        }
+    }
+    out
+}
+
+// Tells whether a maps table maps any of the given files.
+fn MapsAny(maps String, files texts.List) bool {
+    const lines = texts.Lines(maps)
+    var index = 0
+    while index < lines.Len() {
+        const path = MappedPath(lines.At(index))
+        index += 1
+        if path != "" && files.Contains(path) return true
+    }
+    false
+}
+
+// Strips one leading prefix from a value.
+fn WithoutPrefix(value String, prefix String) String {
+    if prefix == "" || !text.StartsWith(value, prefix) return text.Copy(value)
+    texts.Slice(value, text.ByteLen(prefix), text.ByteLen(value))
+}
+
+// Strips one trailing suffix from a value.
+fn WithoutSuffix(value String, suffix String) String {
+    if !text.EndsWith(value, suffix) return text.Copy(value)
+    texts.Slice(value, 0, text.ByteLen(value) - text.ByteLen(suffix))
+}
+
+fn execPrefix(code u64) bool {
+    code == 45 || code == 64 || code == 43 || code == 33 || code == 58
+}
+
+// Returns the program the first ExecStart line of a unit starts, with the
+// systemd prefixes taken off, or empty when it has none.
+fn ExecStartProgram(unit String) String {
+    const lines = texts.Lines(unit)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if !text.StartsWith(line, "ExecStart=") continue
+        var rest = WithoutPrefix(line, "ExecStart=")
+        while text.ByteLen(rest) > 0 && execPrefix(texts.ByteAt(rest, 0)) {
+            rest = texts.Slice(rest, 1, text.ByteLen(rest))
+        }
+        const words = texts.Split(rest, 32)
+        if words.Len() == 0 return ""
+        return text.Copy(words.At(0))
+    }
+    ""
+}
+
+// Pairs every program a unit starts with the unit's name, first match wins.
+struct UnitIndex {
+    Programs texts.List
+    Units texts.List
+
+    fn Add(&self, program String, unit String) void {
+        if program == "" return
+        self.Programs.Append(text.Copy(program))
+        self.Units.Append(text.Copy(unit))
+    }
+
+    fn Lookup(self, program String) String {
+        const found = self.Programs.Find(program)
+        if found < 0 return ""
+        text.Copy(self.Units.At(found))
+    }
+}
+
+fn NewUnitIndex() UnitIndex {
+    UnitIndex { Programs = texts.NewList() Units = texts.NewList() }
+}
+
+// Names the unit that runs a process, from its executable and the first two
+// words of its command line, all seen from the new root.
+fn UnitOf(index UnitIndex, exe String, arguments texts.List, old String) String {
+    var keys = texts.NewList()
+    const running = WithoutPrefix(WithoutSuffix(exe, " (deleted)"), old)
+    keys.Append(text.Copy(running))
+    keys.Append(WithoutSuffix(running, ".real"))
+    var word = 0
+    while word < arguments.Len() && word < 2 {
+        keys.Append(WithoutPrefix(arguments.At(word), old))
+        word += 1
+    }
+    var key = 0
+    while key < keys.Len() {
+        const candidate = keys.At(key)
+        key += 1
+        if candidate == "" continue
+        const unit = index.Lookup(candidate)
+        if unit != "" return unit
+    }
+    ""
+}
+
+// Tells whether a unit is left running through a live switch.
+fn Kept(unit String) bool {
+    const kept = texts.Fields(
+        "updated.service updated-check.service dbus.service sealedlogd.service " +
+        "sinty-keyd.service singularity-boot-splash.service " +
+        "singularity-compositor.service greetd.service"
+    )
+    kept.Contains(unit)
+}
+
+// The state systemctl status reports for a unit.
+enum UnitState {
+    Running
+    Stopped
+    Settling
+}
+
+fn StateOf(status String) UnitState {
+    if text.StartsWith(status, "active") return .Running
+    if text.StartsWith(status, "failed") || text.StartsWith(status, "inactive") return .Stopped
+    .Settling
+}
+
+// Splits a command line read from /proc/<pid>/cmdline into its words.
+fn CommandWords(cmdline String) texts.List {
+    var out = texts.NewList()
+    const words = texts.Split(cmdline, 0)
+    var index = 0
+    while index < words.Len() {
+        if words.At(index) != "" || index + 1 < words.Len() {
+            out.Append(text.Copy(words.At(index)))
+        }
+        index += 1
+    }
+    out
+}
+
+// Tells whether two chunks of file content are the same.
+fn SameChunk(left bytes.Bytes, right bytes.Bytes) bool {
+    bytes.ConstantTimeEqual(left, right)
+}

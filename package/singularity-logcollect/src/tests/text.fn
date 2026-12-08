@@ -1,0 +1,53 @@
+package singularity.logcollect
+
+test "the last lines of a text are kept like tail" {
+    expect(LastLines("a\nb\nc\n", 2) == "b\nc\n")
+    expect(LastLines("a\nb", 5) == "a\nb\n")
+    expect(LastLines("", 3) == "")
+}
+
+test "the first lines of a text are kept like head" {
+    expect(FirstLines("a\nb\nc\n", 2) == "a\nb\n")
+    expect(FirstLines("a\n", 5) == "a\n")
+}
+
+test "lines are filtered by any word, ignoring case" {
+    const modules = "Module iwlmvm\nsnd_hda 1\nCFG80211 x\n"
+    expect(KeepLines(modules, "iwl cfg80211") == "Module iwlmvm\nCFG80211 x\n")
+    expect(KeepLines("nothing\n", "iwl") == "")
+}
+
+test "kernel network lines follow the old filter" {
+    const kept = "usb 2-1: rndis_host net ready\ncdc_ncm up\nUSB hub over net\n"
+    const kernel = "usb 1-1: new device\n" + kept
+    expect(NetworkKernelLines(kernel) == kept)
+    expect(USBNetwork("usb thing then network"))
+    expect(!USBNetwork("network before usb"))
+}
+
+test "input properties keep the identifiers and the name" {
+    const kept = "ID_INPUT=1\nID_INPUT_KEYBOARD=1\nNAME=\"kbd\"\nID_SEAT=seat0\n"
+    const properties = "DEVNAME=/dev/input/event3\n" + kept + "MAJOR=13\n"
+    expect(InputProperties(properties) == kept)
+}
+
+test "the Qualcomm daemons are found without the search itself" {
+    const processes = "1 00:01 /usr/bin/rmtfs -r\n2 00:02 grep rmtfs\n" +
+        "3 00:03 tqftpserv\n4 00:04 other\n"
+    expect(QualcommDaemons(processes) == "1 00:01 /usr/bin/rmtfs -r\n3 00:03 tqftpserv\n")
+}
+
+test "a boot id loses its dashes" {
+    expect(BootName("1b2c-33-44\n") == "1b2c3344")
+    expect(BootName("") == "unknown")
+}
+
+test "the kernel command line is read word by word" {
+    expect(HasWord("quiet sing.live=1 splash", "sing.live=1"))
+    expect(!HasWord("quiet sing.live=10", "sing.live=1"))
+}
+
+test "a key is read from a uevent" {
+    expect(KeyValue("MAJOR=226\nDRIVER=i915\n", "DRIVER") == "i915")
+    expect(KeyValue("MAJOR=226\n", "DRIVER") == "")
+}
