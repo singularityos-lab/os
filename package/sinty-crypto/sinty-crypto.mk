@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_CRYPTO_VERSION = 5c7b47f46f44e0f85b1a632e9d0192eee7ef42fe
+SINTY_CRYPTO_VERSION = 38c2dc447527e804bec75324806078359314cae7
 SINTY_CRYPTO_SITE = $(call github,singularityos-lab,sinty-crypto,$(SINTY_CRYPTO_VERSION))
 SINTY_CRYPTO_LICENSE = GPL-3.0-only
 SINTY_CRYPTO_LICENSE_FILES = LICENSE
