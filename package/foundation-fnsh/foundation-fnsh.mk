@@ -4,41 +4,25 @@
 #
 ################################################################################
 
-FOUNDATION_FNSH_REVISION = 140ddcb6
-FOUNDATION_FNSH_VERSION = fnsh-dev-$(FOUNDATION_FNSH_REVISION)
-FOUNDATION_FNSH_SITE = https://github.com/mirkobrombin/foundation-lang/releases/download/$(FOUNDATION_FNSH_VERSION)
-FOUNDATION_FNSH_SOURCE = foundation-fnsh-dev-source-verified-pipeline.tar.gz
-FOUNDATION_FNSH_GENERATED = foundation-fnsh-buildroot-generated-linux.tar.gz
-FOUNDATION_FNSH_EXTRA_DOWNLOADS = $(FOUNDATION_FNSH_GENERATED)
+FOUNDATION_FNSH_VERSION = 1.4.0
+FOUNDATION_FNSH_SITE = $(call github,mirkobrombin,foundation-lang,v$(FOUNDATION_FNSH_VERSION))
 FOUNDATION_FNSH_LICENSE = MIT or Apache-2.0
 FOUNDATION_FNSH_LICENSE_FILES = LICENSE-MIT LICENSE-APACHE
-FOUNDATION_FNSH_DEPENDENCIES = llvm
-FOUNDATION_FNSH_STRIP_COMPONENTS = 0
+FOUNDATION_FNSH_DEPENDENCIES = host-foundation host-foundation-build llvm zlib
 
 FOUNDATION_FNSH_PREFIX = /usr/lib/foundation
 
-define FOUNDATION_FNSH_EXTRACT_GENERATED
-	mkdir -p $(@D)/generated
-	$(call suitable-extractor,$(FOUNDATION_FNSH_GENERATED)) \
-		$(FOUNDATION_FNSH_DL_DIR)/$(FOUNDATION_FNSH_GENERATED) | \
-		$(TAR) -C $(@D)/generated $(TAR_OPTIONS) -
-endef
-FOUNDATION_FNSH_POST_EXTRACT_HOOKS += FOUNDATION_FNSH_EXTRACT_GENERATED
-
 define FOUNDATION_FNSH_BUILD_CMDS
-	rm -rf $(@D)/out $(@D)/stage
-	CC="$(TARGET_CC)" \
+	$(FOUNDATION_TARGET_ENV) \
+	FOUNDATION_TARGET_BUILD=$(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation/foundation-target-build \
 	CXX="$(TARGET_CXX)" \
-	AR="$(TARGET_AR)" \
-	CFLAGS="$(TARGET_CFLAGS)" \
 	CXXFLAGS="$(TARGET_CXXFLAGS)" \
-	LDFLAGS="$(TARGET_LDFLAGS)" \
 	LLVM_INCLUDE=$(STAGING_DIR)/usr/include \
 	LLVM_LIBRARY=$(STAGING_DIR)/usr/lib \
 	LLVM_DEFINITIONS="$$(sed -n 's/^set(LLVM_DEFINITIONS "\(.*\)")/\1/p' \
 		$(STAGING_DIR)/usr/lib/cmake/llvm/LLVMConfig.cmake)" \
 	sh $(FOUNDATION_FNSH_PKGDIR)/foundation-fnsh-build \
-		$(@D) $(@D)/generated $(@D)/out $(@D)/stage$(FOUNDATION_FNSH_PREFIX)
+		$(@D) $(@D)/out $(@D)/stage$(FOUNDATION_FNSH_PREFIX)
 endef
 
 ifeq ($(BR2_PACKAGE_FOUNDATION_FNSH_BIN_SH),y)
