@@ -1,0 +1,6 @@
+ACTION=="remove", GOTO="sinty_ptp_camera_end"
+SUBSYSTEM!="usb", GOTO="sinty_ptp_camera_end"
+ENV{DEVTYPE}!="usb_device", GOTO="sinty_ptp_camera_end"
+IMPORT{builtin}="usb_id"
+ENV{ID_USB_INTERFACES}=="*:060101:*", ENV{ID_GPHOTO2}="1", ENV{GPHOTO2_DRIVER}="PTP"
+LABEL="sinty_ptp_camera_end"

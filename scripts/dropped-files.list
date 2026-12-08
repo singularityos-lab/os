@@ -72,3 +72,4 @@
 /usr/lib/python3.14/ctypes/macholib/fetch_macholib
 /usr/lib/tracker-3.0/trackertestutils/tracker-await-file
 /usr/lib/tracker-3.0/trackertestutils/tracker-sandbox
+/usr/lib/udev/check-ptp-camera
