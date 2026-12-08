@@ -14,7 +14,7 @@ FOUNDATION_BUILD_LICENSE_FILES = LICENSE-MIT LICENSE-APACHE
 HOST_FOUNDATION_BUILD_DEPENDENCIES = host-foundation
 
 define HOST_FOUNDATION_BUILD_BUILD_CMDS
-	cd $(@D) && PATH=$(BR_PATH) HOME=$(@D)/.foundation-home CC="$(HOSTCC)" \
+	cd $(@D) && PATH=$(BR_PATH) HOME=$(@D)/.foundation-home CC="$(HOSTCC_NOCCACHE)" \
 		$(HOST_DIR)/bin/foundationc build . -o $(@D)/foundation
 endef
 
