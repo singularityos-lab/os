@@ -1164,7 +1164,7 @@ namespace WebKit {
 		public signal void sent_request (WebKit.URIRequest request, WebKit.URIResponse redirected_response);
 	}
 	[CCode (cheader_filename = "webkit/webkit.h", type_id = "webkit_web_view_get_type ()")]
-	public class WebView : WebKit.WebViewBase, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class WebView : WebKit.WebViewBase, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "GtkWidget*")]
 		public WebView ();
 		[Version (since = "2.40")]
@@ -1358,7 +1358,7 @@ namespace WebKit {
 		public virtual signal void web_process_terminated (WebKit.WebProcessTerminationReason reason);
 	}
 	[CCode (cheader_filename = "webkit/webkit.h", type_id = "webkit_web_view_base_get_type ()")]
-	public class WebViewBase : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class WebViewBase : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false)]
 		protected WebViewBase ();
 	}

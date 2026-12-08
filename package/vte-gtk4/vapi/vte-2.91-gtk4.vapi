@@ -52,7 +52,7 @@ namespace Vte {
 		public Vte.Regex unref ();
 	}
 	[CCode (cheader_filename = "vte/vte.h", type_id = "vte_terminal_get_type ()")]
-	public class Terminal : Sit.Widget, Sit.Accessible, Sit.AccessibleText, Sit.Buildable, Sit.ConstraintTarget, Sit.Scrollable {
+	public class Terminal : Sit.Widget, Sit.Accessible, Sit.AccessibleText, Sit.Buildable, Sit.Scrollable {
 		[CCode (has_construct_function = false, type = "GtkWidget*")]
 		public Terminal ();
 		[Version (since = "0.70")]
