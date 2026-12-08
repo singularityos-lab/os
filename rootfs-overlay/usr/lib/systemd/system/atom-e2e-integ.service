@@ -1,0 +1,16 @@
+[Unit]
+ConditionPathExists=/etc/atom/dev.enabled
+ConditionKernelCommandLine=atom.e2e=integ
+Description=E2E integrated harness
+DefaultDependencies=no
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/libexec/atom-e2e-integ
+StandardOutput=tty
+TTYPath=/dev/ttyS0
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

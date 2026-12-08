@@ -19,9 +19,8 @@ define RMTFS_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/rmtfs $(TARGET_DIR)/usr/bin/rmtfs
 	$(INSTALL) -D -m 0644 $(RMTFS_PKGDIR)/rmtfs.service \
 		$(TARGET_DIR)/usr/lib/systemd/system/rmtfs.service
-	mkdir -p $(TARGET_DIR)/etc/systemd/system/multi-user.target.wants
-	ln -sf /usr/lib/systemd/system/rmtfs.service \
-		$(TARGET_DIR)/etc/systemd/system/multi-user.target.wants/rmtfs.service
+	$(INSTALL) -D -m 0644 $(RMTFS_PKGDIR)/61-rmtfs.rules \
+		$(TARGET_DIR)/usr/lib/udev/rules.d/61-rmtfs.rules
 endef
 
 $(eval $(generic-package))

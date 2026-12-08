@@ -4,7 +4,10 @@ Description=Dev root shell on tty2
 
 [Service]
 Type=simple
-ExecStart=/bin/sh -c 'stty sane </dev/tty2 2>/dev/null; exec /bin/sh -i <>/dev/tty2 1>&0 2>&1'
+ExecStart=/bin/sh -i
+StandardInput=tty
+TTYPath=/dev/tty2
+TTYReset=yes
 Restart=always
 RestartSec=2
 

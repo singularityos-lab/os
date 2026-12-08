@@ -22,9 +22,8 @@ define TQFTPSERV_INSTALL_SERVICE
 		$(TARGET_DIR)/usr/lib/systemd/system/tqftpserv-populate-readwrite.service
 	$(INSTALL) -D -m 0644 $(TQFTPSERV_PKGDIR)/tqftpserv.service \
 		$(TARGET_DIR)/usr/lib/systemd/system/tqftpserv.service
-	mkdir -p $(TARGET_DIR)/etc/systemd/system/multi-user.target.wants
-	ln -sf /usr/lib/systemd/system/tqftpserv.service \
-		$(TARGET_DIR)/etc/systemd/system/multi-user.target.wants/tqftpserv.service
+	$(INSTALL) -D -m 0644 $(TQFTPSERV_PKGDIR)/60-tqftpserv.rules \
+		$(TARGET_DIR)/usr/lib/udev/rules.d/60-tqftpserv.rules
 endef
 TQFTPSERV_POST_INSTALL_TARGET_HOOKS += TQFTPSERV_INSTALL_SERVICE
 

@@ -1,0 +1,1 @@
+ACTION=="add", KERNEL=="qcom_rmtfs_mem1", RUN+="/usr/bin/systemctl --no-block start tqftpserv.service"

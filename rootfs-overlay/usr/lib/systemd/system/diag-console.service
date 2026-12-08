@@ -4,7 +4,10 @@ Description=Diagnostic root shell on tty1
 
 [Service]
 Type=simple
-ExecStart=/bin/sh -c 'stty sane </dev/tty1 2>/dev/null; exec /bin/sh -i <>/dev/tty1 1>&0 2>&1'
+ExecStart=/bin/sh -i
+StandardInput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
 Restart=always
 RestartSec=2
 
