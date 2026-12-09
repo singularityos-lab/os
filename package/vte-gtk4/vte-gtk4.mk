@@ -17,6 +17,7 @@ VTE_GTK4_DEPENDENCIES = host-pkgconf host-sit sit pcre2 lz4 $(TARGET_NLS_DEPENDE
 VTE_GTK4_CONF_OPTS = \
 	-Dgtk3=false \
 	-Dgtk4=true \
+	-Dapp=false \
 	-Ddocs=false
 
 ifeq ($(BR2_PACKAGE_ICU),y)
@@ -56,12 +57,6 @@ VTE_GTK4_DEPENDENCIES += libsystemd-shim
 else
 VTE_GTK4_CONF_OPTS += -D_systemd=false
 endif
-
-define VTE_GTK4_REMOVE_DEMO_APP
-	rm -f $(TARGET_DIR)/usr/bin/vte-2.91-gtk4
-	rm -f $(TARGET_DIR)/usr/share/applications/org.gnome.Vte.App.Gtk4.desktop
-endef
-VTE_GTK4_POST_INSTALL_TARGET_HOOKS += VTE_GTK4_REMOVE_DEMO_APP
 
 define VTE_GTK4_MOVE_TO_SIT
 	$(SIT_MIGRATE) $(@D)
