@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-FOUNDATION_FNSH_VERSION = 1.4.3
+FOUNDATION_FNSH_VERSION = 1.4.4
 FOUNDATION_FNSH_SITE = $(call github,mirkobrombin,foundation-lang,v$(FOUNDATION_FNSH_VERSION))
 FOUNDATION_FNSH_LICENSE = MIT or Apache-2.0
 FOUNDATION_FNSH_LICENSE_FILES = LICENSE-MIT LICENSE-APACHE
