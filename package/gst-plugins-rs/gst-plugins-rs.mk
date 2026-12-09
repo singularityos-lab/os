@@ -25,7 +25,8 @@ define GST_PLUGINS_RS_INSTALL_TARGET_CMDS
 endef
 
 define GST_PLUGINS_RS_MOVE_TO_SIT
-	$(HOST_DIR)/bin/python3 $(GST_PLUGINS_RS_PKGDIR)/sys-crates-to-sit.py $(@D)/VENDOR
+	$(HOST_DIR)/bin/python3 $(GST_PLUGINS_RS_PKGDIR)/sys-crates-to-sit.py $(@D)/VENDOR \
+		$(HOST_DIR)/share/sit-1/migrate/names.tsv
 endef
 GST_PLUGINS_RS_PRE_CONFIGURE_HOOKS += GST_PLUGINS_RS_MOVE_TO_SIT
 

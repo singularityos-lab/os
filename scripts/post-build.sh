@@ -396,7 +396,7 @@ fi
 
 FW="$TARGET_DIR/usr/lib/sinty-framework"
 mkdir -p "$FW/girepository-1.0"
-for _so in libsingularity.so.0 libsingularity-system.so.1 libsit-1.so.1; do
+for _so in libsingularity.so.0 libsingularity-system.so.1 libsit-1.so.2; do
     _real="$(readlink -f "$TARGET_DIR/usr/lib/$_so")"
     [ -f "$_real" ] || _real="$FW/$_so"
     if [ ! -f "$_real" ]; then
@@ -407,7 +407,7 @@ for _so in libsingularity.so.0 libsingularity-system.so.1 libsit-1.so.1; do
     rm -f "$TARGET_DIR/usr/lib/$_so"
     ln -s "sinty-framework/$_so" "$TARGET_DIR/usr/lib/$_so"
 done
-for _t in Singularity-1.0 Sit-1 Gdk-4.0 GdkWayland-4.0 Gsk-4.0; do
+for _t in Singularity-1.0 Sit-1 SitWayland-1; do
     _f="$TARGET_DIR/usr/lib/girepository-1.0/$_t.typelib"
     if [ -f "$_f" ] && [ ! -L "$_f" ]; then
         mv -f "$_f" "$FW/girepository-1.0/$_t.typelib"

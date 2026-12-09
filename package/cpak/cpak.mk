@@ -10,7 +10,7 @@ CPAK_LICENSE = LGPL-2.1
 CPAK_LICENSE_FILES = LICENSE
 CPAK_GOMOD = github.com/mirkobrombin/cpak
 CPAK_BUILD_TARGETS = cmd/cpak-storaged
-CPAK_DEPENDENCIES = sit host-pkgconf
+CPAK_DEPENDENCIES = host-sit sit host-pkgconf
 CPAK_RELEASE = 2.14.22
 CPAK_TAGS = cpak_ui_gtk
 CPAK_LDFLAGS = \
@@ -25,9 +25,10 @@ CPAK_EXTRA_DOWNLOADS = \
 define CPAK_GO_PREPARE
 	cd $(@D) && env -u GOFLAGS GOPROXY=https://proxy.golang.org,direct GOTOOLCHAIN=local $(HOST_DIR)/bin/go mod vendor
 	mkdir -p $(@D)/.build/ui-adapters
+	$(SIT_MIGRATE) $(@D)/ui/adapters/gtk/main.c
 	$(TARGET_CC) $(TARGET_CFLAGS) -O2 -Wall -Wextra $(@D)/ui/adapters/gtk/main.c \
 		-o $(@D)/.build/ui-adapters/cpak-ui-gtk $(TARGET_LDFLAGS) \
-		`PKG_CONFIG_PATH=$(STAGING_DIR)/usr/lib/sit-1/compat/pkgconfig $(PKG_CONFIG_HOST_BINARY) --cflags --libs gtk4`
+		`$(PKG_CONFIG_HOST_BINARY) --cflags --libs sit-1`
 	rm -f $(@D)/pkg/desktopui/adapter_embedded_*_generated.go
 	cd $(@D) && env -u GOFLAGS GOTOOLCHAIN=local $(HOST_DIR)/bin/go run -mod=vendor ./cmd/cpak-ui-bundle \
 		--output pkg/desktopui --gtk .build/ui-adapters/cpak-ui-gtk

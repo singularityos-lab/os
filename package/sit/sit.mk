@@ -4,23 +4,27 @@
 #
 ################################################################################
 
-SIT_VERSION = af883e465241999080a6afe2963f3f885024b0e5
+SIT_VERSION = 776b4d40ce7760f56bad25bc38c685295474ba97
 SIT_SITE = $(call github,singularityos-lab,sit,$(SIT_VERSION))
 SIT_LICENSE = LGPL-2.0+
 SIT_LICENSE_FILES = COPYING
 SIT_INSTALL_STAGING = YES
 
 SIT_DEPENDENCIES = \
+	host-foundation \
 	host-pkgconf \
 	host-sit \
-	gdk-pixbuf \
+	giflib \
 	graphene \
+	jpeg \
 	libepoxy \
 	libglib2 \
-	librsvg \
+	libpng \
 	pango \
 	wayland \
+	tiff \
 	wayland-protocols \
+	webp \
 	libxkbcommon \
 	$(TARGET_NLS_DEPENDENCIES)
 
@@ -40,16 +44,7 @@ SIT_CONF_OPTS = \
 	-Dmedia-gstreamer=disabled \
 	-Ddocumentation=false \
 	-Dscreenshots=false \
-	-Dman-pages=false \
-	-Dgtk-compat=true
-
-ifeq ($(BR2_PACKAGE_SIT_X11),y)
-SIT_DEPENDENCIES += xlib_libX11 xlib_libXcursor xlib_libXdamage xlib_libXext \
-	xlib_libXfixes xlib_libXi xlib_libXinerama xlib_libXrandr xlib_libXrender
-SIT_CONF_OPTS += -Dx11-backend=true
-else
-SIT_CONF_OPTS += -Dx11-backend=false
-endif
+	-Dman-pages=false
 
 ifeq ($(BR2_PACKAGE_GOBJECT_INTROSPECTION),y)
 SIT_CONF_OPTS += -Dintrospection=enabled
@@ -80,9 +75,8 @@ endef
 SIT_POST_INSTALL_STAGING_HOOKS += SIT_INSTALL_STAGING_VAPI
 
 define SIT_REMOVE_BUILD_ONLY
-	rm -rf $(TARGET_DIR)/usr/include/sit-1/compat $(TARGET_DIR)/usr/lib/sit-1/compat
 	rm -f $(TARGET_DIR)/usr/bin/sit-migrate
-	rmdir --ignore-fail-on-non-empty $(TARGET_DIR)/usr/lib/sit-1 2>/dev/null || true
+	rm -rf $(TARGET_DIR)/usr/share/sit-1/migrate
 endef
 SIT_POST_INSTALL_TARGET_HOOKS += SIT_REMOVE_BUILD_ONLY
 
@@ -97,7 +91,8 @@ SIT_MIGRATE = $(HOST_DIR)/bin/sit-migrate
 
 HOST_SIT_DEPENDENCIES = \
 	host-cairo \
-	host-gdk-pixbuf \
+	host-foundation \
+	host-giflib \
 	host-graphene \
 	host-harfbuzz \
 	host-libdrm \
@@ -108,10 +103,10 @@ HOST_SIT_DEPENDENCIES = \
 	host-libpng \
 	host-pango \
 	host-pkgconf \
-	host-tiff
+	host-tiff \
+	host-webp
 
 HOST_SIT_CONF_OPTS = \
-	-Dx11-backend=false \
 	-Dwayland-backend=false \
 	-Dbroadway-backend=true \
 	-Dvulkan=disabled \
@@ -130,8 +125,7 @@ HOST_SIT_CONF_OPTS = \
 	-Dbuild-demos=false \
 	-Dbuild-examples=false \
 	-Dbuild-tests=false \
-	-Dbuild-testsuite=false \
-	-Dgtk-compat=true
+	-Dbuild-testsuite=false
 
 $(eval $(meson-package))
 $(eval $(host-meson-package))

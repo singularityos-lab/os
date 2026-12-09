@@ -92,7 +92,7 @@ namespace Vte {
 		public long get_char_width ();
 		public int get_cjk_ambiguous_width ();
 		[Version (since = "0.54")]
-		public Gdk.RGBA get_color_background_for_draw ();
+		public Sit.RGBA get_color_background_for_draw ();
 		public long get_column_count ();
 		[Version (since = "0.76")]
 		public unowned Sit.Widget? get_context_menu ();
@@ -169,9 +169,9 @@ namespace Vte {
 		[Version (since = "0.78")]
 		public bool get_termprop_int_by_id (int prop, out int64 valuep);
 		[Version (since = "0.78")]
-		public bool get_termprop_rgba (string prop, out Gdk.RGBA color);
+		public bool get_termprop_rgba (string prop, out Sit.RGBA color);
 		[Version (since = "0.78")]
-		public bool get_termprop_rgba_by_id (int prop, out Gdk.RGBA color);
+		public bool get_termprop_rgba_by_id (int prop, out Sit.RGBA color);
 		[Version (since = "0.78")]
 		public unowned string? get_termprop_string (string prop, out size_t size);
 		[Version (since = "0.78")]
@@ -219,7 +219,7 @@ namespace Vte {
 		public void match_remove (int tag);
 		public void match_remove_all ();
 		[Version (deprecated = true, deprecated_since = "0.40")]
-		public void match_set_cursor (int tag, Gdk.Cursor? cursor);
+		public void match_set_cursor (int tag, Sit.Cursor? cursor);
 		public void match_set_cursor_name (int tag, string cursor_name);
 		public void paste_primary ();
 		[Version (since = "0.68")]
@@ -234,9 +234,9 @@ namespace Vte {
 		[Version (since = "0.80")]
 		public Cairo.Surface? ref_termprop_image_surface_by_id (int prop);
 		[Version (since = "0.80")]
-		public Gdk.Texture? ref_termprop_image_texture (string prop);
+		public Sit.Texture? ref_termprop_image_texture (string prop);
 		[Version (since = "0.80")]
-		public Gdk.Texture? ref_termprop_image_texture_by_id (int prop);
+		public Sit.Texture? ref_termprop_image_texture_by_id (int prop);
 		[Version (since = "0.78")]
 		public GLib.Uri? ref_termprop_uri (string prop);
 		[Version (since = "0.78")]
@@ -274,15 +274,15 @@ namespace Vte {
 		public void set_cjk_ambiguous_width (int width);
 		[Version (since = "0.52")]
 		public void set_clear_background (bool setting);
-		public void set_color_background (Gdk.RGBA background);
-		public void set_color_bold (Gdk.RGBA? bold);
-		public void set_color_cursor (Gdk.RGBA? cursor_background);
+		public void set_color_background (Sit.RGBA background);
+		public void set_color_bold (Sit.RGBA? bold);
+		public void set_color_cursor (Sit.RGBA? cursor_background);
 		[Version (since = "0.44")]
-		public void set_color_cursor_foreground (Gdk.RGBA? cursor_foreground);
-		public void set_color_foreground (Gdk.RGBA foreground);
-		public void set_color_highlight (Gdk.RGBA? highlight_background);
-		public void set_color_highlight_foreground (Gdk.RGBA? highlight_foreground);
-		public void set_colors (Gdk.RGBA? foreground, Gdk.RGBA? background, [CCode (array_length_cname = "palette_size", array_length_pos = 3.1, array_length_type = "gsize")] Gdk.RGBA[]? palette);
+		public void set_color_cursor_foreground (Sit.RGBA? cursor_foreground);
+		public void set_color_foreground (Sit.RGBA foreground);
+		public void set_color_highlight (Sit.RGBA? highlight_background);
+		public void set_color_highlight_foreground (Sit.RGBA? highlight_foreground);
+		public void set_colors (Sit.RGBA? foreground, Sit.RGBA? background, [CCode (array_length_cname = "palette_size", array_length_pos = 3.1, array_length_type = "gsize")] Sit.RGBA[]? palette);
 		[Version (since = "0.76")]
 		public void set_context_menu (Sit.Widget? menu);
 		[Version (since = "0.76")]
@@ -442,7 +442,7 @@ namespace Vte {
 		public virtual signal void encoding_changed ();
 		public virtual signal void eof ();
 		[Version (since = "0.50")]
-		public signal void hyperlink_hover_uri_changed (string object, Gdk.Rectangle p0);
+		public signal void hyperlink_hover_uri_changed (string object, Sit.Rectangle p0);
 		[Version (deprecated = true, deprecated_since = "0.54")]
 		public virtual signal void icon_title_changed ();
 		[Version (deprecated = true, deprecated_since = "0.60")]

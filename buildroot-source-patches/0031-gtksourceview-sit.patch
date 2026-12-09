@@ -1,11 +1,12 @@
 diff -ru a/package/gtksourceview/Config.in b/package/gtksourceview/Config.in
 --- a/package/gtksourceview/Config.in
 +++ b/package/gtksourceview/Config.in
-@@ -1,6 +1,6 @@
+@@ -1,6 +1,7 @@
  config BR2_PACKAGE_GTKSOURCEVIEW
  	bool "gtksourceview"
 -	depends on BR2_PACKAGE_LIBGTK4
 +	depends on BR2_PACKAGE_SIT
++	select BR2_PACKAGE_GDK_PIXBUF
  	select BR2_PACKAGE_LIBXML2
  	help
  	  GtkSourceView is a portable C library that extends the
@@ -17,7 +18,7 @@ diff -ru a/package/gtksourceview/gtksourceview.mk b/package/gtksourceview/gtksou
  GTKSOURCEVIEW_LICENSE_FILES = COPYING
  GTKSOURCEVIEW_INSTALL_STAGING = YES
 -GTKSOURCEVIEW_DEPENDENCIES = host-pkgconf libglib2 libxml2 libgtk4
-+GTKSOURCEVIEW_DEPENDENCIES = host-pkgconf host-sit libglib2 libxml2 sit
++GTKSOURCEVIEW_DEPENDENCIES = host-pkgconf host-sit gdk-pixbuf libglib2 libxml2 sit
  GTKSOURCEVIEW_CONF_OPTS = -Dbuild-testsuite=false
  
  ifeq ($(BR2_PACKAGE_GOBJECT_INTROSPECTION),y)
@@ -31,3 +32,74 @@ diff -ru a/package/gtksourceview/gtksourceview.mk b/package/gtksourceview/gtksou
 +GTKSOURCEVIEW_PRE_CONFIGURE_HOOKS += GTKSOURCEVIEW_MOVE_TO_SIT
 +
  $(eval $(meson-package))
+diff -ruN a/package/gtksourceview/0001-keep-the-pixbuf-api-without-sit-pixbuf-support.patch b/package/gtksourceview/0001-keep-the-pixbuf-api-without-sit-pixbuf-support.patch
+--- a/package/gtksourceview/0001-keep-the-pixbuf-api-without-sit-pixbuf-support.patch
++++ b/package/gtksourceview/0001-keep-the-pixbuf-api-without-sit-pixbuf-support.patch
+@@ -0,0 +1,67 @@
++--- a/gtksourceview/gtksourcepixbufhelper.c
+++++ b/gtksourceview/gtksourcepixbufhelper.c
++@@ -224,7 +224,15 @@
++ {
++ 	if (helper->pixbuf != NULL)
++ 	{
++-		set_cache (helper, GDK_PAINTABLE (gdk_texture_new_for_pixbuf (helper->pixbuf)));
+++		GBytes *pixels = gdk_pixbuf_read_pixel_bytes (helper->pixbuf);
+++		GdkMemoryFormat format = gdk_pixbuf_get_has_alpha (helper->pixbuf) ? GDK_MEMORY_R8G8B8A8 : GDK_MEMORY_R8G8B8;
+++
+++		set_cache (helper, GDK_PAINTABLE (gdk_memory_texture_new (gdk_pixbuf_get_width (helper->pixbuf),
+++		                                                          gdk_pixbuf_get_height (helper->pixbuf),
+++		                                                          format,
+++		                                                          pixels,
+++		                                                          gdk_pixbuf_get_rowstride (helper->pixbuf))));
+++		g_bytes_unref (pixels);
++ 	}
++ }
++ 
++--- a/gtksourceview/gtksourcepixbufhelper-private.h
+++++ b/gtksourceview/gtksourcepixbufhelper-private.h
++@@ -19,6 +19,7 @@
++ 
++ #pragma once
++ 
+++#include <gdk-pixbuf/gdk-pixbuf.h>
++ #include <gtk/gtk.h>
++ 
++ #include "gtksourcetypes-private.h"
++--- a/gtksourceview/gtksourcetypes.h
+++++ b/gtksourceview/gtksourcetypes.h
++@@ -24,6 +24,7 @@
++ #endif
++ 
++ #include <glib.h>
+++#include <gdk-pixbuf/gdk-pixbuf.h>
++ 
++ #include "gtksourceversion.h"
++ 
++--- a/gtksourceview/meson.build
+++++ b/gtksourceview/meson.build
++@@ -156,6 +156,7 @@
++   gobject_dep,
++   gio_dep,
++   gtk_dep,
+++  pixbuf_dep,
++   libxml_dep,
++   pangoft2_dep,
++   fontconfig_dep,
++@@ -347,6 +348,7 @@
++   'gobject-2.0 @0@'.format(glib_req),
++   'gio-2.0 @0@'.format(glib_req),
++   'gtk4 @0@'.format(gtk_req),
+++  'gdk-pixbuf-2.0',
++ ]
++ 
++ gtksource_pc = pkg.generate(gtksource_lib,
++--- a/meson.build
+++++ b/meson.build
++@@ -84,6 +84,7 @@
++ gobject_dep = dependency('gobject-2.0', version: glib_req)
++ gio_dep = dependency('gio-2.0', version: glib_req)
++ gtk_dep = dependency('gtk4', version: gtk_req)
+++pixbuf_dep = dependency('gdk-pixbuf-2.0')
++ libxml_dep = dependency(['libxml-2.0', 'LibXml2'],
++                         version: libxml_req,
++                         fallback : ['libxml2', 'xml2lib_dep'])
