@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_MEDIA_PLUGINS_VERSION = 5d50f69d00541b294b9e175abaa5b7887aea769f
+SINGULARITY_MEDIA_PLUGINS_VERSION = 7f4df06ac00739c49d924d1ea73ad88e4bbd1440
 SINGULARITY_MEDIA_PLUGINS_SITE = $(call github,singularityos-lab,singularity-media-plugins,$(SINGULARITY_MEDIA_PLUGINS_VERSION))
 SINGULARITY_MEDIA_PLUGINS_LICENSE = GPL-3.0+
 SINGULARITY_MEDIA_PLUGINS_LICENSE_FILES = LICENSE
-SINGULARITY_MEDIA_PLUGINS_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity sit libgee json-glib libpeas2 libsoup3 libxml2 $(if $(BR2_PACKAGE_WEBKITGTK_PREBUILT),webkitgtk-prebuilt,webkitgtk)
+SINGULARITY_MEDIA_PLUGINS_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity sit libgee json-glib libpeas2 libsoup3 libxml2 fotone
 
 SINGULARITY_MEDIA_PLUGINS_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
 
