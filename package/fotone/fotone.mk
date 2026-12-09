@@ -40,6 +40,21 @@ define FOTONE_BUILD_CMDS
 	cd $(@D) && $(TARGET_MAKE_ENV) PKG_CONFIG=$(PKG_CONFIG_HOST_BINARY) env -u GIT_DIR zig build install $(FOTONE_ZIG_OPTS) --prefix $(@D)/out
 endef
 
+FOTONE_INSTALL_STAGING = YES
+
+define FOTONE_INSTALL_STAGING_CMDS
+	mkdir -p $(STAGING_DIR)/usr/local/lib $(STAGING_DIR)/usr/local/include \
+		$(STAGING_DIR)/usr/lib/pkgconfig $(STAGING_DIR)/usr/share/vala/vapi
+	cp -a $(FOTONE_STAGE)/include/wpe-webkit-2.0 $(STAGING_DIR)/usr/local/include/
+	cp -a $(@D)/out/include/sit $(@D)/out/include/fotone $(STAGING_DIR)/usr/local/include/
+	cp -P $(FOTONE_STAGE)/lib/libWPEWebKit-2.0.so* $(STAGING_DIR)/usr/local/lib/
+	for l in libfotone libsitwebview libocdm; do cp -P $(@D)/out/lib/$$l.so* $(STAGING_DIR)/usr/local/lib/; done
+	$(INSTALL) -m 0644 $(FOTONE_STAGE)/lib/pkgconfig/wpe-*.pc $(@D)/out/lib/pkgconfig/sit-web-view.pc \
+		$(STAGING_DIR)/usr/lib/pkgconfig/
+	sed -i 's#^prefix=.*#prefix=/usr/local#' $(STAGING_DIR)/usr/lib/pkgconfig/wpe-*.pc
+	$(INSTALL) -m 0644 $(@D)/out/share/vala/vapi/* $(STAGING_DIR)/usr/share/vala/vapi/
+endef
+
 define FOTONE_INSTALL_TARGET_CMDS
 	mkdir -p $(TARGET_DIR)/usr/local/lib/fotone-proxy $(TARGET_DIR)/usr/local/libexec \
 		$(TARGET_DIR)/usr/local/bin $(TARGET_DIR)/usr/local/share/fotone
@@ -60,6 +75,8 @@ define FOTONE_INSTALL_TARGET_CMDS
 	rm -f $(TARGET_DIR)/usr/lib/libwebkitgtk-6.0.so.4* $(TARGET_DIR)/usr/lib/libjavascriptcoregtk-6.0.so.1*
 	ln -sf ../local/lib/fotone-proxy/libwebkitgtk-6.0.so.4 $(TARGET_DIR)/usr/lib/libwebkitgtk-6.0.so.4
 	ln -sf ../local/lib/fotone-proxy/libjavascriptcoregtk-6.0.so.1 $(TARGET_DIR)/usr/lib/libjavascriptcoregtk-6.0.so.1
+	ln -sf ../local/lib/libsitwebview.so.0 $(TARGET_DIR)/usr/lib/libsitwebview.so.0
+	ln -sf ../local/lib/libWPEWebKit-2.0.so.1 $(TARGET_DIR)/usr/lib/libWPEWebKit-2.0.so.1
 	PATCHELF=$(HOST_DIR)/bin/patchelf $(FOTONE_PKGDIR)/fotone-fixup $(TARGET_DIR)
 endef
 
