@@ -12,7 +12,10 @@ SINTY_PORTAL_VALIDATORS_DEPENDENCIES = host-foundation host-foundation-build \
 	xdg-desktop-portal gdk-pixbuf gstreamer1 gst1-plugins-base
 
 define SINTY_PORTAL_VALIDATORS_BUILD_CMDS
-	cd $(@D) && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) -o $(@D)/build
+	cd $(@D)/xdg-desktop-portal-validate-icon && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
+		-o $(@D)/build/xdg-desktop-portal-validate-icon
+	cd $(@D)/xdg-desktop-portal-validate-sound && $(FOUNDATION_TARGET_ENV) $(FOUNDATION_TARGET_BUILD) \
+		-o $(@D)/build/xdg-desktop-portal-validate-sound
 endef
 
 define SINTY_PORTAL_VALIDATORS_INSTALL_TARGET_CMDS
