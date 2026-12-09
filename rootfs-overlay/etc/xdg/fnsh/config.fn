@@ -1,0 +1,11 @@
+import std.env
+
+fn fnshConfigure() void {
+    env.Set("FNSH_LS_COLOR", "auto") else error {
+        return
+    }
+}
+
+fn ll() void {
+    discard run("ls", ["-alh", "--color=auto"])
+}

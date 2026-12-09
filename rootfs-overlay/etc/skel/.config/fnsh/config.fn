@@ -1,0 +1,7 @@
+import std.env
+
+fn fnshConfigure() void {
+    env.Set("EDITOR", "nano") else error {
+        return
+    }
+}

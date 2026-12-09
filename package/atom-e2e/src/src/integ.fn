@@ -137,9 +137,10 @@ fn policy(path String) String {
 fn loginPhase(name String, pin String) i32 {
     const home = "/var/home/" + name
     const hidden = firstEntry(home)
+    const skel = home + "/.config/fnsh/config.fn"
     say(
-        "ASSERT before-login-real-home-locked: ls=[" + hidden + "] cat-bashrc=[" +
-        first(cat(home + "/.bashrc"), 40) + "] (exp encrypted name / not readable)"
+        "ASSERT before-login-real-home-locked: ls=[" + hidden + "] cat-skel=[" +
+        first(cat(skel), 40) + "] (exp encrypted name / not readable)"
     )
     var verbose = list("-v greetd " + name + " authenticate acct_mgmt open_session")
     const login = run("pamtester", verbose, pin)
@@ -155,7 +156,7 @@ fn loginPhase(name String, pin String) i32 {
     const varStatus = first(barred(run("f2fscrypt", list("status /var"), "").Output), 200)
     say("OBS fscrypt-key-status: [" + keyStatus + "] [" + varStatus + "]")
     say(
-        "ASSERT after-login-real-home-readable: [" + first(cat(home + "/.bashrc"), 40) +
+        "ASSERT after-login-real-home-readable: [" + first(cat(skel), 40) +
         "] (exp readable skel on the REAL installed /home)"
     )
     say("OBS fscrypt-policy: [" + policy(home) + "]")
