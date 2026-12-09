@@ -74,8 +74,7 @@ cp "$SINTY_INIT_BIN" "$WORK/init"
 machine=$(od -An -tx1 -j18 -N2 "$WORK/init" | tr -d ' \n')
 [ "$machine" = "${ELF_MACHINE:?}" ] || { echo "build-initramfs: init is built for ELF machine $machine, not $ARCH" >&2; exit 1; }
 chmod 0755 "$WORK/init"
-copy_bin sinty-sh bin
-ln -sf sinty-sh "$WORK/bin/sh"
+cp -aL "$TARGET_DIR/usr/lib/foundation/bin/fnsh-sh-compact" "$WORK/bin/sh"
 
 # sintykey (in /usr/bin) reads the TPM lock bit and verity toggle to honor a
 # bootloader unlock; it execs its helper from /usr/libexec/sintykey-tpm, so stage
@@ -146,6 +145,13 @@ resolve_libs
 cp -a "$WORK/lib/." "$WORK/lib64/"
 cp -a "$WORK/lib/." "$WORK/usr/lib/"
 cp -a "$WORK/lib/." "$WORK/usr/lib64/"
+
+_scripts=$(find "$WORK" -type f -perm /111 -print0 | xargs -0 -r awk 'FNR == 1 { if ($0 ~ /^#!/) print FILENAME; nextfile }')
+if [ -n "$_scripts" ]; then
+	echo "build-initramfs: the initramfs must carry no scripts:" >&2
+	printf '%s\n' "$_scripts" >&2
+	exit 1
+fi
 
 mkdir -p "$(dirname "$OUT")"
 EPOCH="${SOURCE_DATE_EPOCH:-0}"
