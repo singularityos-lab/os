@@ -11,7 +11,7 @@ FOTONE_EXTRA_DOWNLOADS = https://wpewebkit.org/releases/wpewebkit-$(FOTONE_ENGIN
 FOTONE_DEPENDENCIES = $(if $(BR2_PACKAGE_WEBKITGTK_PREBUILT),webkitgtk-prebuilt,webkitgtk) host-clang host-zig host-foundation host-patchelf dav1d host-gperf host-python3 host-ruby host-unifdef host-pkgconf \
 	at-spi2-core enchant expat fontconfig freetype gnutls gstreamer1 gst1-plugins-base gst1-plugins-bad \
 	harfbuzz icu jpeg lcms2 libavif libdrm libepoxy libgbm libgcrypt libglib2 sit libinput libjxl \
-	libpng libsecret libsoup3 libtasn1 libxkbcommon libxml2 libxslt nettle sqlite wayland wayland-protocols \
+	libgtk4 libpng libsecret libsoup3 libtasn1 libxkbcommon libxml2 libxslt nettle sqlite wayland wayland-protocols \
 	webp woff2 $(if $(BR2_PACKAGE_SINTY_MEDIA),sinty-media)
 
 FOTONE_GLIBC = $(firstword $(subst -, ,$(GLIBC_VERSION)))
@@ -56,7 +56,7 @@ define FOTONE_INSTALL_STAGING_CMDS
 endef
 
 define FOTONE_INSTALL_TARGET_CMDS
-	mkdir -p $(TARGET_DIR)/usr/local/libexec \
+	mkdir -p $(TARGET_DIR)/usr/local/lib/fotone-proxy $(TARGET_DIR)/usr/local/libexec \
 		$(TARGET_DIR)/usr/local/bin $(TARGET_DIR)/usr/local/share/fotone
 	cp -a $(FOTONE_STAGE)/lib/. $(TARGET_DIR)/usr/local/lib/
 	rm -rf $(TARGET_DIR)/usr/local/lib/pkgconfig $(TARGET_DIR)/usr/local/lib/cmake
@@ -67,9 +67,13 @@ define FOTONE_INSTALL_TARGET_CMDS
 	$(INSTALL) -m 0755 $(@D)/out/libexec/wpe-webkit-2.0/fotone-sandbox \
 		$(TARGET_DIR)/usr/local/libexec/wpe-webkit-2.0/fotone-sandbox
 	for l in libfotone libsitwebview libocdm; do cp -P $(@D)/out/lib/$$l.so* $(TARGET_DIR)/usr/local/lib/; done
+	cp -P $(@D)/out/lib/fotone-proxy/*.so* $(TARGET_DIR)/usr/local/lib/fotone-proxy/
 	$(INSTALL) -m 0755 $(@D)/out/bin/fotone-viewer $(TARGET_DIR)/usr/local/bin/fotone-viewer
 	$(INSTALL) -m 0644 $(@D)/out/share/fotone/site-exceptions.json \
 		$(TARGET_DIR)/usr/local/share/fotone/site-exceptions.json
+	rm -f $(TARGET_DIR)/usr/lib/libwebkitgtk-6.0.so.4* $(TARGET_DIR)/usr/lib/libjavascriptcoregtk-6.0.so.1*
+	ln -sf ../local/lib/fotone-proxy/libwebkitgtk-6.0.so.4 $(TARGET_DIR)/usr/lib/libwebkitgtk-6.0.so.4
+	ln -sf ../local/lib/fotone-proxy/libjavascriptcoregtk-6.0.so.1 $(TARGET_DIR)/usr/lib/libjavascriptcoregtk-6.0.so.1
 	ln -sf ../local/lib/libsitwebview.so.0 $(TARGET_DIR)/usr/lib/libsitwebview.so.0
 	ln -sf ../local/lib/libWPEWebKit-2.0.so.1 $(TARGET_DIR)/usr/lib/libWPEWebKit-2.0.so.1
 	PATCHELF=$(HOST_DIR)/bin/patchelf $(FOTONE_PKGDIR)/fotone-fixup $(TARGET_DIR)
