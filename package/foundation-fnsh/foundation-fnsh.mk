@@ -29,6 +29,7 @@ ifeq ($(BR2_PACKAGE_FOUNDATION_FNSH_BIN_SH),y)
 define FOUNDATION_FNSH_INSTALL_BIN_SH
 	ln -sf ../lib/foundation/bin/fnsh-sh-compact $(TARGET_DIR)/usr/bin/sh
 endef
+FOUNDATION_FNSH_TARGET_FINALIZE_HOOKS += FOUNDATION_FNSH_INSTALL_BIN_SH
 endif
 
 define FOUNDATION_FNSH_INSTALL_TARGET_CMDS
@@ -38,7 +39,6 @@ define FOUNDATION_FNSH_INSTALL_TARGET_CMDS
 	for program in fnsh fnsh-sh-compact foundationc foundation-ls; do \
 		ln -sf ../lib/foundation/bin/$$program $(TARGET_DIR)/usr/bin/$$program; \
 	done
-	$(FOUNDATION_FNSH_INSTALL_BIN_SH)
 endef
 
 $(eval $(generic-package))
