@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_HOME_VERSION = 8c0a0e440e26b6e1a19261867195739182610fa1
+SINTY_HOME_VERSION = 6a3d181265896f7f05db67a6031add835e3dc1b8
 SINTY_HOME_SITE = https://github.com/singularityos-lab/sinty-home.git
 SINTY_HOME_SITE_METHOD = git
 SINTY_HOME_LICENSE = GPL-3.0

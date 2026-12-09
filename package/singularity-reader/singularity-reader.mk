@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_READER_VERSION = 18807f735f5a4e94d103994d40d1fee733cd13fc
+SINGULARITY_READER_VERSION = 9e89051e93c06fa036c8b29fb4bdf4066b74454b
 SINGULARITY_READER_SITE = $(call github,singularityos-lab,singularity-reader,$(SINGULARITY_READER_VERSION))
 SINGULARITY_READER_LICENSE = GPL-3.0+
 SINGULARITY_READER_LICENSE_FILES = LICENSE

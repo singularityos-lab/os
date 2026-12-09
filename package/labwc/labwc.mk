@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-LABWC_VERSION = 717f49cc643089bc3e7920b8d95a8a0e669356d7
+LABWC_VERSION = cc3ddf3d6326a08a8d7855314163424c0b65f4ac
 LABWC_SITE = $(call github,singularityos-lab,labwc,$(LABWC_VERSION))
 LABWC_LICENSE = GPL-2.0
 LABWC_LICENSE_FILES = LICENSE

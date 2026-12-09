@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_SLIDES_VERSION = e7c1ffdf80d6e74596ab5a09a8bb5c19a1fbb1f5
+SINGULARITY_SLIDES_VERSION = 06d86ba9a6d8607defefa6345504a9d0f9708b88
 SINGULARITY_SLIDES_SITE = $(call github,singularityos-lab,singularity-slides,$(SINGULARITY_SLIDES_VERSION))
 SINGULARITY_SLIDES_LICENSE = GPL-3.0+
 SINGULARITY_SLIDES_LICENSE_FILES = LICENSE
