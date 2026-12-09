@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_POLKIT_AGENT_VERSION = 2a899c023dd07dbc1caf06edfdd45db78c2a7c0e
+SINGULARITY_POLKIT_AGENT_VERSION = d7a7be54d281f3156825e4bcedd98a5568b68356
 SINGULARITY_POLKIT_AGENT_SITE = $(call github,singularityos-lab,singularity-polkit-agent,$(SINGULARITY_POLKIT_AGENT_VERSION))
 SINGULARITY_POLKIT_AGENT_LICENSE = GPL-3.0+
 SINGULARITY_POLKIT_AGENT_LICENSE_FILES = LICENSE
