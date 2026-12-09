@@ -58,12 +58,12 @@ if [ ! -e "$LLVM_LIBRARY/libLLVM.so" ]; then
 	done
 fi
 
-for name in llvm_target llvm_session shell_cache; do
+for name in llvm_target llvm_session shell_batch shell_cache; do
 	$CXX -std=c++20 $CXXFLAGS $LLVM_DEFINITIONS -I"$source/compiler/include" \
 		$runtime_include -I"$LLVM_INCLUDE" -c "$source/compiler/src/$name.cpp" \
 		-o "$build/$name.o"
 done
-bridges="$build/llvm_target.o $build/llvm_session.o"
+bridges="$build/llvm_target.o $build/llvm_session.o $build/shell_batch.o"
 
 for name in foundationc foundation-ls fnsh; do
 	$CC -std=c11 $CFLAGS $runtime_include -c "$build/$name.c" -o "$build/$name.o"
