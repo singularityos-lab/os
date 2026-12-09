@@ -56,7 +56,7 @@ define FOTONE_INSTALL_STAGING_CMDS
 endef
 
 define FOTONE_INSTALL_TARGET_CMDS
-	mkdir -p $(TARGET_DIR)/usr/local/lib/fotone-proxy $(TARGET_DIR)/usr/local/libexec \
+	mkdir -p $(TARGET_DIR)/usr/local/libexec \
 		$(TARGET_DIR)/usr/local/bin $(TARGET_DIR)/usr/local/share/fotone
 	cp -a $(FOTONE_STAGE)/lib/. $(TARGET_DIR)/usr/local/lib/
 	rm -rf $(TARGET_DIR)/usr/local/lib/pkgconfig $(TARGET_DIR)/usr/local/lib/cmake
@@ -67,14 +67,9 @@ define FOTONE_INSTALL_TARGET_CMDS
 	$(INSTALL) -m 0755 $(@D)/out/libexec/wpe-webkit-2.0/fotone-sandbox \
 		$(TARGET_DIR)/usr/local/libexec/wpe-webkit-2.0/fotone-sandbox
 	for l in libfotone libsitwebview libocdm; do cp -P $(@D)/out/lib/$$l.so* $(TARGET_DIR)/usr/local/lib/; done
-	for l in libwebkitgtk-6.0 libjavascriptcoregtk-6.0; do \
-		cp -P $(@D)/out/lib/$$l.so* $(TARGET_DIR)/usr/local/lib/fotone-proxy/; done
 	$(INSTALL) -m 0755 $(@D)/out/bin/fotone-viewer $(TARGET_DIR)/usr/local/bin/fotone-viewer
 	$(INSTALL) -m 0644 $(@D)/out/share/fotone/site-exceptions.json \
 		$(TARGET_DIR)/usr/local/share/fotone/site-exceptions.json
-	rm -f $(TARGET_DIR)/usr/lib/libwebkitgtk-6.0.so.4* $(TARGET_DIR)/usr/lib/libjavascriptcoregtk-6.0.so.1*
-	ln -sf ../local/lib/fotone-proxy/libwebkitgtk-6.0.so.4 $(TARGET_DIR)/usr/lib/libwebkitgtk-6.0.so.4
-	ln -sf ../local/lib/fotone-proxy/libjavascriptcoregtk-6.0.so.1 $(TARGET_DIR)/usr/lib/libjavascriptcoregtk-6.0.so.1
 	ln -sf ../local/lib/libsitwebview.so.0 $(TARGET_DIR)/usr/lib/libsitwebview.so.0
 	ln -sf ../local/lib/libWPEWebKit-2.0.so.1 $(TARGET_DIR)/usr/lib/libWPEWebKit-2.0.so.1
 	PATCHELF=$(HOST_DIR)/bin/patchelf $(FOTONE_PKGDIR)/fotone-fixup $(TARGET_DIR)
