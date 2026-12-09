@@ -47,7 +47,7 @@ diff -ru a/package/webkitgtk/Config.in b/package/webkitgtk/Config.in
 diff -ru a/package/webkitgtk/webkitgtk.mk b/package/webkitgtk/webkitgtk.mk
 --- a/package/webkitgtk/webkitgtk.mk
 +++ b/package/webkitgtk/webkitgtk.mk
-@@ -37,7 +37,16 @@
+@@ -37,7 +37,19 @@
  	-DUSE_SYSTEM_SYSPROF_CAPTURE=OFF \
  	-DUSE_WOFF2=ON
  
@@ -59,6 +59,9 @@ diff -ru a/package/webkitgtk/webkitgtk.mk b/package/webkitgtk/webkitgtk.mk
 +define WEBKITGTK_MOVE_STAGING_TO_SIT
 +	$(HOST_DIR)/bin/sit-migrate $(STAGING_DIR)/usr/include/webkitgtk-6.0 \
 +		$(STAGING_DIR)/usr/lib/pkgconfig/webkitgtk*-6.0.pc
++	mkdir -p $(STAGING_DIR)/usr/share/vala/vapi
++	cp -a $(BR2_EXTERNAL_SINGULARITY_PATH)/package/webkitgtk-prebuilt/vapi/. \
++		$(STAGING_DIR)/usr/share/vala/vapi/
 +endef
 +WEBKITGTK_POST_INSTALL_STAGING_HOOKS += WEBKITGTK_MOVE_STAGING_TO_SIT
 +else ifeq ($(BR2_PACKAGE_LIBGTK4),y)
