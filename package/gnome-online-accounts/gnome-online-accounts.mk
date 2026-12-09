@@ -20,8 +20,7 @@ GNOME_ONLINE_ACCOUNTS_DEPENDENCIES = \
 	json-glib \
 	librest \
 	gcr \
-	libsecret \
-	$(if $(BR2_PACKAGE_WEBKITGTK_PREBUILT),webkitgtk-prebuilt,webkitgtk)
+	libsecret
 
 GNOME_ONLINE_ACCOUNTS_CONF_OPTS = \
 	-Dgoabackend=false \
