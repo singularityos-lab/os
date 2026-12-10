@@ -17,6 +17,8 @@ define USH_BUILD_CMDS
 		-o $(@D)/build/ush-broker
 	$(TARGET_CC) -shared -fPIC -O2 -o $(@D)/build/ush-chown-shim.so \
 		$(@D)/native/ush-chown-shim.c
+	cd $(@D)/ush && $(FOUNDATION_HOST_ENV) $(FOUNDATION_TARGET_BUILD) \
+		-o $(@D)/host/ush
 endef
 
 USH_GUEST_TOOLS = perm cpak run restart dsh bwrap pkg apt apt-get apt-cache \
@@ -32,6 +34,9 @@ define USH_INSTALL_TARGET_CMDS
 	for tool in $(USH_GUEST_TOOLS); do \
 		ln -sf ../../../bin/ush $(TARGET_DIR)/usr/lib/ush/bin/$$tool; \
 	done
+	rm -rf $(TARGET_DIR)/usr/share/ush/tools
+	$(@D)/host/ush --bake-tools $(TARGET_DIR)/usr/share/ush/tools \
+		--arch $(call qstrip,$(BR2_ARCH))
 endef
 
 $(eval $(generic-package))

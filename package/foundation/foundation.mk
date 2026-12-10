@@ -40,4 +40,17 @@ FOUNDATION_TARGET_ENV = \
 	LDFLAGS="$(TARGET_LDFLAGS)" \
 	STRIP="$(TARGET_STRIP)"
 
+# What a package passes to foundation-target-build to build a program that
+# runs on the build machine, such as a tool a target install step runs.
+FOUNDATION_HOST_ENV = \
+	PATH=$(BR_PATH) \
+	HOME=$(@D)/.foundation-home \
+	FOUNDATION_BUILD_CACHE=$(@D)/.foundation-host-build \
+	FOUNDATION_SDK_ROOT=$(HOST_FOUNDATION_SDK) \
+	CC="$(HOSTCC_NOCCACHE)" \
+	AR="$(HOSTAR)" \
+	CFLAGS="$(HOST_CFLAGS)" \
+	LDFLAGS="$(HOST_LDFLAGS)" \
+	STRIP=true
+
 $(eval $(host-generic-package))
