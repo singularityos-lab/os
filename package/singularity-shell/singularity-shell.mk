@@ -6,7 +6,7 @@
 
 # Local dev builds from buildroot-build/local.mk _OVERRIDE_SRCDIR (build dir -custom),
 # which supersedes this github SITE. Keep the pin for RC/CI (no override present).
-SINGULARITY_SHELL_VERSION = 4ce87593b8a0c25e9227dda138514f741b926ba9
+SINGULARITY_SHELL_VERSION = 55f8fafc65d7af3faca5b6b85f9326e05248f92c
 SINGULARITY_SHELL_SITE = $(call github,singularityos-lab,singularity-shell,$(SINGULARITY_SHELL_VERSION))
 SINGULARITY_SHELL_LICENSE = GPL-3.0+
 SINGULARITY_SHELL_LICENSE_FILES = LICENSE
@@ -20,7 +20,6 @@ SINGULARITY_SHELL_DEPENDENCIES = \
 	singularity-loginui \
 	gsettings-desktop-schemas \
 	sit \
-	vte-gtk4 \
 	gtksourceview \
 	poppler \
 	upower \
