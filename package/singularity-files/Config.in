@@ -5,6 +5,7 @@ config BR2_PACKAGE_SINGULARITY_FILES
 	select BR2_PACKAGE_LIBGEE
 	select BR2_PACKAGE_LIBPEAS2
 	select BR2_PACKAGE_JSON_GLIB
+	select BR2_PACKAGE_LIBARCHIVE
 	help
 	  Singularity Files: the file manager.
 

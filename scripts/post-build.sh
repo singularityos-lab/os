@@ -325,6 +325,11 @@ elif command -v ldconfig >/dev/null 2>&1; then
     ldconfig -r "$TARGET_DIR" $LD_EXTRA_DIRS 2>/dev/null || true
     echo "[singularity] post-build: generated /etc/ld.so.cache (with systemd + tracker dirs)"
 fi
+_needed_dirs="$LD_EXTRA_DIRS"
+if grep -q '^BR2_aarch64=y' "${BR2_CONFIG}" 2>/dev/null; then
+    _needed_dirs="$_needed_dirs /usr/lib/aarch64-linux-gnu/nvidia /usr/lib/aarch64-linux-gnu/tegra-egl"
+fi
+python3 "$SCRIPT_DIR/check-needed-libs.py" "$TARGET_DIR" $_needed_dirs || exit 1
 
 # Pre-build the fontconfig cache into the image. Without it every process that
 # initialises fontconfig rescans all fonts at startup (measured: 2.0s for 92
@@ -427,9 +432,9 @@ echo "[singularity] post-build: framework in /usr/lib/sinty-framework, version $
 python3 "$(dirname "$0")/scrub-build-paths.py" \
     "$TARGET_DIR" "$(dirname "$TARGET_DIR")" "$(cd "$(dirname "$0")/.." && pwd)" "$HOME"
 
-python3 "$(dirname "$0")/check-framework-symbols.py" "$TARGET_DIR"
-python3 "$(dirname "$0")/check-exec-paths.py" "$TARGET_DIR"
-python3 "$(dirname "$0")/check-toolkit-mix.py" "$TARGET_DIR"
+python3 "$(dirname "$0")/check-framework-symbols.py" "$TARGET_DIR" || exit 1
+python3 "$(dirname "$0")/check-exec-paths.py" "$TARGET_DIR" || exit 1
+python3 "$(dirname "$0")/check-toolkit-mix.py" "$TARGET_DIR" || exit 1
 _loaders="$TARGET_DIR/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
 if ! grep -q '"image/svg+xml"' "$_loaders"; then
     echo "post-build: no SVG loader in the gdk-pixbuf loaders.cache" >&2
@@ -451,7 +456,7 @@ for _module in $(sed -n 's,^"\(/[^"]*\.so\)".*,\1,p' "$_loaders"); do
         exit 1
     fi
 done
-python3 "$(dirname "$0")/check-icon-rendering.py" "$HOST_DIR/bin/rsvg-convert" "$TARGET_DIR"
+python3 "$(dirname "$0")/check-icon-rendering.py" "$HOST_DIR/bin/rsvg-convert" "$TARGET_DIR" || exit 1
 
 _rc="$TARGET_DIR/usr/share/singularity/labwc-locked/rc.xml"
 _checked=0
