@@ -429,6 +429,7 @@ python3 "$(dirname "$0")/scrub-build-paths.py" \
 
 python3 "$(dirname "$0")/check-framework-symbols.py" "$TARGET_DIR"
 python3 "$(dirname "$0")/check-exec-paths.py" "$TARGET_DIR"
+python3 "$(dirname "$0")/check-toolkit-mix.py" "$TARGET_DIR"
 _loaders="$TARGET_DIR/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
 if ! grep -q '"image/svg+xml"' "$_loaders"; then
     echo "post-build: no SVG loader in the gdk-pixbuf loaders.cache" >&2
