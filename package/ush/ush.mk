@@ -4,7 +4,7 @@
 # NOT a systemd-user unit (Sinty has no systemd --user); this package installs
 # only the binaries.
 ################################################################################
-USH_VERSION = cdf2eede56c3d6e3fa83dbc0b4d9d3d5c1574baa
+USH_VERSION = 365321c1a374fa74bd3c0dbcff945f22e1e8cc32
 USH_SITE = $(call github,singularityos-lab,ush,$(USH_VERSION))
 USH_LICENSE = GPL-3.0-or-later
 USH_LICENSE_FILES = LICENSE
@@ -19,12 +19,19 @@ define USH_BUILD_CMDS
 		$(@D)/native/ush-chown-shim.c
 endef
 
+USH_GUEST_TOOLS = perm cpak run restart dsh bwrap pkg apt apt-get apt-cache \
+	apt-mark dpkg dpkg-reconfigure systemctl scan guard quarantine code git
+
 define USH_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/build/ush $(TARGET_DIR)/usr/bin/ush
 	$(INSTALL) -D -m 0755 $(@D)/build/ush-broker $(TARGET_DIR)/usr/bin/ush-broker
 	$(INSTALL) -D -m 0644 $(@D)/build/ush-chown-shim.so \
 		$(TARGET_DIR)/usr/lib/ush/ush-chown-shim.so
 	ln -sf ush $(TARGET_DIR)/usr/bin/dsh
+	mkdir -p $(TARGET_DIR)/usr/lib/ush/bin
+	for tool in $(USH_GUEST_TOOLS); do \
+		ln -sf ../../../bin/ush $(TARGET_DIR)/usr/lib/ush/bin/$$tool; \
+	done
 endef
 
 $(eval $(generic-package))
