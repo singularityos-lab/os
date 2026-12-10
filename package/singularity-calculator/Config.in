@@ -2,7 +2,6 @@ config BR2_PACKAGE_SINGULARITY_CALCULATOR
 	bool "singularity-calculator"
 	depends on BR2_PACKAGE_SIT
 	select BR2_PACKAGE_LIBSINGULARITY
-	select BR2_PACKAGE_LIBGEE
 	help
 	  Singularity Calculator: the calculator.
 
