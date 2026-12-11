@@ -16,6 +16,9 @@ FOUNDATION_LICENSE_FILES = LICENSE-MIT LICENSE-APACHE
 
 HOST_FOUNDATION_SDK = $(HOST_DIR)/opt/foundation
 
+# The compiler emits target objects itself; Clang and lld link them.
+HOST_FOUNDATION_DEPENDENCIES = host-clang host-lld
+
 define HOST_FOUNDATION_INSTALL_CMDS
 	rm -rf $(HOST_FOUNDATION_SDK)
 	mkdir -p $(HOST_FOUNDATION_SDK) $(HOST_DIR)/bin
@@ -34,6 +37,9 @@ FOUNDATION_TARGET_ENV = \
 	HOME=$(@D)/.foundation-home \
 	FOUNDATION_BUILD_CACHE=$(@D)/.foundation-build \
 	FOUNDATION_SDK_ROOT=$(HOST_FOUNDATION_SDK) \
+	FOUNDATION_TRIPLE=$(GNU_TARGET_NAME) \
+	FOUNDATION_SYSROOT=$(STAGING_DIR) \
+	FOUNDATION_CLANG=$(HOST_DIR)/bin/clang \
 	CC="$(TARGET_CC)" \
 	AR="$(TARGET_AR)" \
 	CFLAGS="$(TARGET_CFLAGS)" \
@@ -43,12 +49,12 @@ FOUNDATION_TARGET_ENV = \
 # What a package passes to foundation-target-build to build a program that
 # runs on the build machine, such as a tool a target install step runs.
 FOUNDATION_HOST_ENV = \
-	PATH=$(BR_PATH) \
+	PATH=/usr/sbin:/usr/bin:/sbin:/bin \
+	FOUNDATION_CLI=$(HOST_DIR)/bin/foundation \
 	HOME=$(@D)/.foundation-home \
 	FOUNDATION_BUILD_CACHE=$(@D)/.foundation-host-build \
 	FOUNDATION_SDK_ROOT=$(HOST_FOUNDATION_SDK) \
 	CC="$(HOSTCC_NOCCACHE)" \
-	AR="$(HOSTAR)" \
 	CFLAGS="$(HOST_CFLAGS)" \
 	LDFLAGS="$(HOST_LDFLAGS)" \
 	STRIP=true
