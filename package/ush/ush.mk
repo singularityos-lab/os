@@ -4,7 +4,7 @@
 # NOT a systemd-user unit (Sinty has no systemd --user); this package installs
 # only the binaries.
 ################################################################################
-USH_VERSION = d0159a9466239c3dce57b9288bd89f8fcd86a477
+USH_VERSION = 6636bc80ee6c31c769cab22e5d9f8ee1062ec78c
 USH_SITE = $(call github,singularityos-lab,ush,$(USH_VERSION))
 USH_LICENSE = GPL-3.0-or-later
 USH_LICENSE_FILES = LICENSE

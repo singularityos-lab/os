@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-VETRO_VERSION = 1403554492246ec8ffc55f199820cf615aafbfba
+VETRO_VERSION = c5c82873d905c2d1ed02f5e89c9c1a9b16f0d3f5
 VETRO_SITE = $(call github,singularityos-lab,vetro,$(VETRO_VERSION))
 VETRO_LICENSE = MIT
 
