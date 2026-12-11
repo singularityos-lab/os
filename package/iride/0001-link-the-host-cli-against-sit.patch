@@ -1,0 +1,46 @@
+Link the Iride host CLI against the SIT toolkit supplied by Buildroot.
+
+diff --git a/iride/foundation-cc.sh b/iride/foundation-cc.sh
+index 1aba76f..0dd255a 100755
+--- a/iride/foundation-cc.sh
++++ b/iride/foundation-cc.sh
+@@ -8,6 +8,6 @@ for arg in "$@"; do
+     fi
+ done
+
+-libs=$("${IRIDE_PKG_CONFIG:-pkg-config}" --libs gtk4 cairo)
++libs=$("${IRIDE_PKG_CONFIG:-pkg-config}" --libs sit-1 cairo gobject-2.0)
+ exec ${IRIDE_CC:-cc} ${IRIDE_CPPFLAGS:-} ${IRIDE_CFLAGS:-} "$@" \
+     ${IRIDE_LDFLAGS:-} $libs ${IRIDE_LDLIBS:-}
+diff --git a/iride/src/render.fn b/iride/src/render.fn
+index f2ce76d..5a0c38b 100644
+--- a/iride/src/render.fn
++++ b/iride/src/render.fn
+@@ -3,19 +3,19 @@ package sinty.iride.tool
+ import sinty.iride
+ import std.io
+
+-extern c fn gtkInit() i32 as gtk_init_check
+-extern c fn newSvg() *void as gtk_svg_new
+-extern c fn loadSvg(svg *void, bytes *void) void as gtk_svg_load_from_bytes
+-extern c fn newSnapshot() *void as gtk_snapshot_new
+-extern c fn finishSnapshot(snapshot *void) *void as gtk_snapshot_free_to_node
++extern c fn gtkInit() i32 as sit_init_check
++extern c fn newSvg() *void as sit_svg_new
++extern c fn loadSvg(svg *void, bytes *void) void as sit_svg_load_from_bytes
++extern c fn newSnapshot() *void as sit_snapshot_new
++extern c fn finishSnapshot(snapshot *void) *void as sit_snapshot_free_to_node
+ extern c fn snapshotSvg(
+     svg *void,
+     snapshot *void,
+     width f64,
+     height f64
+-) void as gdk_paintable_snapshot
+-extern c fn drawNode(node *void, context *void) void as gsk_render_node_draw
+-extern c fn dropNode(node *void) void as gsk_render_node_unref
++) void as sit_paintable_snapshot
++extern c fn drawNode(node *void, context *void) void as sit_render_node_draw
++extern c fn dropNode(node *void) void as sit_render_node_unref
+ extern c fn newGtkBytes(data *const u8, len usize) *void as g_bytes_new
+ extern c fn dropGtkBytes(bytes *void) void as g_bytes_unref
+ extern c fn dropObject(object *void) void as g_object_unref
