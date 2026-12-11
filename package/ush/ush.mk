@@ -21,6 +21,11 @@ define USH_BUILD_CMDS
 		-o $(@D)/host/ush
 endef
 
+USH_HOST_CA_BUNDLE = $(firstword $(wildcard \
+	/etc/ssl/certs/ca-certificates.crt \
+	/etc/pki/tls/certs/ca-bundle.crt \
+	/etc/ssl/cert.pem))
+
 USH_GUEST_TOOLS = perm cpak run restart dsh bwrap pkg apt apt-get apt-cache \
 	apt-mark dpkg dpkg-reconfigure systemctl scan guard quarantine code git
 
@@ -35,7 +40,8 @@ define USH_INSTALL_TARGET_CMDS
 		ln -sf ../../../bin/ush $(TARGET_DIR)/usr/lib/ush/bin/$$tool; \
 	done
 	rm -rf $(TARGET_DIR)/usr/share/ush/tools
-	$(@D)/host/ush --bake-tools $(TARGET_DIR)/usr/share/ush/tools \
+	SSL_CERT_FILE=$(USH_HOST_CA_BUNDLE) \
+		$(@D)/host/ush --bake-tools $(TARGET_DIR)/usr/share/ush/tools \
 		--arch $(call qstrip,$(BR2_ARCH))
 endef
 
