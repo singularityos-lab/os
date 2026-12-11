@@ -54,7 +54,7 @@ trap 'rm -rf "$work"' EXIT
 # The driver the compiler calls for native C and for the link. It adds the
 # package's compile flags when it compiles and the link flags when it links.
 if [ -n "${FOUNDATION_TRIPLE:-}" ]; then
-    driver=${FOUNDATION_CLANG:?set FOUNDATION_CLANG to the target Clang}
+    driver="${FOUNDATION_CLANG:?set FOUNDATION_CLANG to the target Clang} -Wno-unused-command-line-argument"
 else
     driver=${CC:-cc}
 fi
