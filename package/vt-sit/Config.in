@@ -1,0 +1,10 @@
+config BR2_PACKAGE_VT_SIT
+	bool "vt-sit"
+	depends on BR2_PACKAGE_SIT
+	select BR2_PACKAGE_CAIRO
+	select BR2_PACKAGE_PANGO
+	help
+	  The Foundation terminal emulator as a SIT widget with a C
+	  interface, for applications that embed a terminal.
+
+	  https://github.com/mirkobrombin/foundation-vt
