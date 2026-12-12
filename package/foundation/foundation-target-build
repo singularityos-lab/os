@@ -79,7 +79,12 @@ else
 fi
 
 if [ -z "$kind" ]; then
-    "$compiler" build . -o "$output" "$@"
+    if [ "${FOUNDATION_REPORT_MEMORY:-0}" = 1 ] && [ -x /usr/bin/time ]; then
+        /usr/bin/time -f "Foundation ${output##*/} max RSS: %M KiB" \
+            "$compiler" build . -o "$output" "$@"
+    else
+        "$compiler" build . -o "$output" "$@"
+    fi
     ${STRIP:-strip} "$output"
     exit 0
 fi

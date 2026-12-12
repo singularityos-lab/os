@@ -6,12 +6,14 @@
 
 # Local dev builds from buildroot-build/local.mk _OVERRIDE_SRCDIR (build dir -custom),
 # which supersedes this github SITE. Keep the pin for RC/CI (no override present).
-SINGULARITY_SHELL_VERSION = 55f8fafc65d7af3faca5b6b85f9326e05248f92c
+SINGULARITY_SHELL_VERSION = d3f97e640b85a0ce6c55d99f22f41ba18d7117da
 SINGULARITY_SHELL_SITE = $(call github,singularityos-lab,singularity-shell,$(SINGULARITY_SHELL_VERSION))
 SINGULARITY_SHELL_LICENSE = GPL-3.0+
 SINGULARITY_SHELL_LICENSE_FILES = LICENSE
 SINGULARITY_SHELL_INSTALL_STAGING = YES
 SINGULARITY_SHELL_DEPENDENCIES = \
+	host-foundation \
+	host-foundation-build \
 	host-pkgconf \
 	host-vala \
 	host-wayland \
@@ -20,6 +22,10 @@ SINGULARITY_SHELL_DEPENDENCIES = \
 	singularity-loginui \
 	gsettings-desktop-schemas \
 	sit \
+	iride \
+	openssl \
+	gstreamer1 \
+	gst1-plugins-base \
 	gtksourceview \
 	poppler \
 	upower \
@@ -39,12 +45,29 @@ SINGULARITY_SHELL_DEPENDENCIES = \
 	libxcb \
 	libpng
 
-# The vala-generated C calls singularity_wayland_create_workspace() ahead of its
-# prototype; GCC 14 makes implicit declarations a hard error by default. The
-# function is defined in wayland_integration.c and linked, so demote it.
-SINGULARITY_SHELL_CONF_OPTS = -Dc_args=-Wno-error=implicit-function-declaration
-
 SINGULARITY_SHELL_DEPENDENCIES += host-iride
-SINGULARITY_SHELL_CONF_OPTS += -Diride=enabled
+SINGULARITY_SHELL_CONF_OPTS = -Dbinary=false -Diride=enabled
+
+define SINGULARITY_SHELL_BUILD_PROGRAM
+	cd $(@D)/foundation/shell && \
+		cflags="$$( $(TARGET_MAKE_ENV) $(HOST_DIR)/bin/pkg-config \
+			--cflags sit-1 gio-unix-2.0 gdk-pixbuf-2.0 )" && \
+		$(FOUNDATION_TARGET_ENV) FOUNDATION_REPORT_MEMORY=1 \
+		CFLAGS="$(TARGET_CFLAGS) $$cflags" \
+		$(FOUNDATION_TARGET_BUILD) -o $(@D)/foundation-out/singularity-desktop
+endef
+SINGULARITY_SHELL_POST_BUILD_HOOKS += SINGULARITY_SHELL_BUILD_PROGRAM
+
+define SINGULARITY_SHELL_INSTALL_PROGRAM
+	$(INSTALL) -D -m 0755 $(@D)/foundation-out/singularity-desktop \
+		$(TARGET_DIR)/usr/bin/singularity-desktop
+endef
+SINGULARITY_SHELL_POST_INSTALL_TARGET_HOOKS += SINGULARITY_SHELL_INSTALL_PROGRAM
+
+define SINGULARITY_SHELL_INSTALL_STAGING_PROGRAM
+	$(INSTALL) -D -m 0755 $(@D)/foundation-out/singularity-desktop \
+		$(STAGING_DIR)/usr/bin/singularity-desktop
+endef
+SINGULARITY_SHELL_POST_INSTALL_STAGING_HOOKS += SINGULARITY_SHELL_INSTALL_STAGING_PROGRAM
 
 $(eval $(meson-package))
