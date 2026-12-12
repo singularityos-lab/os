@@ -6,7 +6,7 @@
 
 # Local dev builds from buildroot-build/local.mk _OVERRIDE_SRCDIR (build dir -custom),
 # which supersedes this github SITE. Keep the pin for RC/CI (no override present).
-SINGULARITY_SHELL_VERSION = d3f97e640b85a0ce6c55d99f22f41ba18d7117da
+SINGULARITY_SHELL_VERSION = 03417840553f2aa3b0e16fe6ddd9130530370b47
 SINGULARITY_SHELL_SITE = $(call github,singularityos-lab,singularity-shell,$(SINGULARITY_SHELL_VERSION))
 SINGULARITY_SHELL_LICENSE = GPL-3.0+
 SINGULARITY_SHELL_LICENSE_FILES = LICENSE
@@ -33,6 +33,7 @@ SINGULARITY_SHELL_DEPENDENCIES = \
 	gnome-online-accounts \
 	polkit \
 	linux-pam \
+	libxcrypt \
 	libsoup3 \
 	json-glib \
 	libpeas2 \
