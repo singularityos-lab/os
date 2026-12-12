@@ -1,5 +1,5 @@
 name: Sinty OS release
-run-name: Sinty OS ${{ inputs.arch || 'x86_64' }}${{ inputs.anywhere && ' (moved)' || '' }}
+run-name: Sinty OS ${{ inputs.arch || 'x86_64' }}${{ !inputs.verify_only && inputs.anywhere && ' (moved)' || '' }}
 
 on:
   push:
@@ -13,6 +13,10 @@ on:
         default: x86_64
       anywhere:
         description: Run on any build runner instead of the one that keeps this architecture's cache
+        type: boolean
+        default: false
+      verify_only:
+        description: Build unsigned images on the home runners for VM verification
         type: boolean
         default: false
 
@@ -62,7 +66,7 @@ jobs:
 
   route:
     needs: plan
-    if: ${{ !inputs.anywhere }}
+    if: ${{ !inputs.verify_only && !inputs.anywhere }}
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     permissions:
@@ -110,7 +114,7 @@ jobs:
     concurrency:
       group: build-self-hosted-x86_64
       cancel-in-progress: false
-    runs-on: [self-hosted, sinty-build, "${{ inputs.anywhere && 'x86_64' || 'home-x86_64' }}"]
+    runs-on: [self-hosted, sinty-build, "${{ !inputs.verify_only && inputs.anywhere && 'x86_64' || 'home-x86_64' }}"]
     timeout-minutes: 1440
     permissions:
       contents: write
@@ -136,7 +140,7 @@ jobs:
   lost-x86_64:
     name: check the x86_64 runner
     needs: build-x86_64
-    if: always() && needs.build-x86_64.result != 'skipped' && needs.build-x86_64.outputs.ok != '1'
+    if: always() && !inputs.verify_only && needs.build-x86_64.result != 'skipped' && needs.build-x86_64.outputs.ok != '1'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -162,7 +166,7 @@ jobs:
   moved-x86_64:
     name: build x86_64 (moved)
     needs: [plan, lost-x86_64]
-    if: always() && needs.lost-x86_64.outputs.lost == '1'
+    if: always() && !inputs.verify_only && needs.lost-x86_64.outputs.lost == '1'
     concurrency:
       group: build-self-hosted-x86_64
       cancel-in-progress: false
@@ -192,7 +196,7 @@ jobs:
   sign-x86_64:
     name: sign x86_64
     needs: [build-x86_64, moved-x86_64]
-    if: always() && github.ref == 'refs/heads/main' && (needs.build-x86_64.outputs.ok == '1' || needs.moved-x86_64.outputs.ok == '1')
+    if: always() && !inputs.verify_only && github.ref == 'refs/heads/main' && (needs.build-x86_64.outputs.ok == '1' || needs.moved-x86_64.outputs.ok == '1')
     permissions:
       contents: read
       actions: read
@@ -228,10 +232,15 @@ jobs:
       - name: Report the outcome of the x86_64 chain
         env:
           BUILT: ${{ needs.build-x86_64.outputs.ok == '1' || needs.moved-x86_64.outputs.ok == '1' }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
           SIGN: ${{ needs.sign-x86_64.result }}
           PUBLISH: ${{ needs.publish-x86_64.result }}
         run: |
           [ "$BUILT" = true ] || { echo "x86_64 did not build"; exit 1; }
+          if [ "$VERIFY_ONLY" = true ]; then
+            echo "x86_64 unsigned image is ready for verification"
+            exit 0
+          fi
           [ "$SIGN" = success ] || { echo "x86_64 built but the signing step ended as $SIGN"; exit 1; }
           [ "$PUBLISH" = success ] || { echo "x86_64 signed but publishing ended as $PUBLISH"; exit 1; }
           echo "x86_64 is on canary"
@@ -244,7 +253,7 @@ jobs:
     concurrency:
       group: build-self-hosted-aarch64
       cancel-in-progress: false
-    runs-on: [self-hosted, sinty-build, "${{ inputs.anywhere && 'aarch64' || 'home-aarch64' }}"]
+    runs-on: [self-hosted, sinty-build, "${{ !inputs.verify_only && inputs.anywhere && 'aarch64' || 'home-aarch64' }}"]
     timeout-minutes: 1440
     permissions:
       contents: write
@@ -270,7 +279,7 @@ jobs:
   lost-aarch64:
     name: check the aarch64 runner
     needs: build-aarch64
-    if: always() && needs.build-aarch64.result != 'skipped' && needs.build-aarch64.outputs.ok != '1'
+    if: always() && !inputs.verify_only && needs.build-aarch64.result != 'skipped' && needs.build-aarch64.outputs.ok != '1'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -296,7 +305,7 @@ jobs:
   moved-aarch64:
     name: build aarch64 (moved)
     needs: [plan, lost-aarch64]
-    if: always() && needs.lost-aarch64.outputs.lost == '1'
+    if: always() && !inputs.verify_only && needs.lost-aarch64.outputs.lost == '1'
     concurrency:
       group: build-self-hosted-aarch64
       cancel-in-progress: false
@@ -326,7 +335,7 @@ jobs:
   sign-aarch64:
     name: sign aarch64
     needs: [build-aarch64, moved-aarch64]
-    if: always() && github.ref == 'refs/heads/main' && (needs.build-aarch64.outputs.ok == '1' || needs.moved-aarch64.outputs.ok == '1')
+    if: always() && !inputs.verify_only && github.ref == 'refs/heads/main' && (needs.build-aarch64.outputs.ok == '1' || needs.moved-aarch64.outputs.ok == '1')
     permissions:
       contents: read
       actions: read
@@ -362,10 +371,15 @@ jobs:
       - name: Report the outcome of the aarch64 chain
         env:
           BUILT: ${{ needs.build-aarch64.outputs.ok == '1' || needs.moved-aarch64.outputs.ok == '1' }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
           SIGN: ${{ needs.sign-aarch64.result }}
           PUBLISH: ${{ needs.publish-aarch64.result }}
         run: |
           [ "$BUILT" = true ] || { echo "aarch64 did not build"; exit 1; }
+          if [ "$VERIFY_ONLY" = true ]; then
+            echo "aarch64 unsigned image is ready for verification"
+            exit 0
+          fi
           [ "$SIGN" = success ] || { echo "aarch64 built but the signing step ended as $SIGN"; exit 1; }
           [ "$PUBLISH" = success ] || { echo "aarch64 signed but publishing ended as $PUBLISH"; exit 1; }
           echo "aarch64 is on canary"
