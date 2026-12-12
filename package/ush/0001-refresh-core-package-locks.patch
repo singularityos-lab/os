@@ -1,0 +1,26 @@
+diff --git a/ush-broker/foundation.lock b/ush-broker/foundation.lock
+index 4631f75..047ed5b 100644
+--- a/ush-broker/foundation.lock
++++ b/ush-broker/foundation.lock
+@@ -12,7 +12,7 @@ package linux 0.2.19 sha256:ec76f13bc0601bd716bfaeab5e075a06958fec02fbf55f048a7b
+ package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
+ package tar 0.1.0 sha256:c872ccf30ca9d97bfb3c3e2fddca6be032ced1812220767a8cc76edf8f419ff7 registry foundation
+ package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
+-package ush.core 0.2.0 sha256:9f41223cf3f0fab6ecca3feefbfedd8d5ccdf0ce45c2dd2605eb932ba4e822fe path ../core
++package ush.core 0.2.0 sha256:b78561f540611ff40673d193088437667b22f3358b93e831628d50c9b0734f12 path ../core
+ package xml 0.1.0 sha256:1422e0ddb2ab93cb6401043f2721a8b469820cde75a13f132e8fefa0cfa1e640 registry foundation
+ package zip 0.1.0 sha256:284761ee6715f450667e2dbac89555fe3c86f6644b872740c7db8718d71a91d4 registry foundation
+ edge busservice dbus
+diff --git a/ush/foundation.lock b/ush/foundation.lock
+index 9758969..f03b077 100644
+--- a/ush/foundation.lock
++++ b/ush/foundation.lock
+@@ -8,7 +8,7 @@ package flate 0.1.1 sha256:f670de26aafe0de584df875ce61570b9b48595ad9c57fe83b0854
+ package linux 0.2.19 sha256:ec76f13bc0601bd716bfaeab5e075a06958fec02fbf55f048a7b74baabbb1e93 registry foundation
+ package tar 0.1.0 sha256:c872ccf30ca9d97bfb3c3e2fddca6be032ced1812220767a8cc76edf8f419ff7 registry foundation
+ package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
+-package ush.core 0.2.0 sha256:9f41223cf3f0fab6ecca3feefbfedd8d5ccdf0ce45c2dd2605eb932ba4e822fe path ../core
++package ush.core 0.2.0 sha256:b78561f540611ff40673d193088437667b22f3358b93e831628d50c9b0734f12 path ../core
+ package xml 0.1.0 sha256:1422e0ddb2ab93cb6401043f2721a8b469820cde75a13f132e8fefa0cfa1e640 registry foundation
+ package zip 0.1.0 sha256:284761ee6715f450667e2dbac89555fe3c86f6644b872740c7db8718d71a91d4 registry foundation
+ edge crypto texts
