@@ -48,6 +48,22 @@ runs:
           echo "BUILD_DIR=$dir"
         } >> "$GITHUB_ENV"
 
+    - name: Select a local Foundation SDK
+      if: inputs.arch == 'x86_64' && github.event.inputs.verify_only == 'true' && github.event.inputs.sdk_sha256 != ''
+      shell: bash
+      env:
+        DIGEST: ${{ github.event.inputs.sdk_sha256 }}
+      run: |
+        [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+        archive="$CACHE/foundation-$DIGEST.tar"
+        echo "$DIGEST  $archive" | sha256sum --check
+        sdk="$RUNNER_TEMP/foundation-$DIGEST"
+        mkdir -p "$sdk"
+        tar xf "$archive" -C "$sdk"
+        "$sdk/bin/foundationc" --version
+        sha256sum "$sdk/bin/foundationc"
+        echo "FOUNDATION_VERIFY_SDK=$sdk" >> "$GITHUB_ENV"
+
     - name: Read the declared dependencies
       id: deps
       shell: bash

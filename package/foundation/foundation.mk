@@ -14,16 +14,17 @@ FOUNDATION_SITE = https://github.com/mirkobrombin/foundation-lang/releases/downl
 FOUNDATION_LICENSE = MIT or Apache-2.0
 FOUNDATION_LICENSE_FILES = LICENSE-MIT LICENSE-APACHE
 
-HOST_FOUNDATION_SDK = $(HOST_DIR)/opt/foundation
+HOST_FOUNDATION_RELEASE = $(HOST_DIR)/opt/foundation
+HOST_FOUNDATION_SDK = $(or $(FOUNDATION_VERIFY_SDK),$(HOST_FOUNDATION_RELEASE))
 
 # The compiler emits target objects itself; Clang and lld link them.
 HOST_FOUNDATION_DEPENDENCIES = host-clang host-lld
 
 define HOST_FOUNDATION_INSTALL_CMDS
-	rm -rf $(HOST_FOUNDATION_SDK)
-	mkdir -p $(HOST_FOUNDATION_SDK) $(HOST_DIR)/bin
-	cp -a $(@D)/. $(HOST_FOUNDATION_SDK)/
-	printf '#!/bin/sh\nexec %s/bin/foundationc "$$@"\n' $(HOST_FOUNDATION_SDK) > $(HOST_DIR)/bin/foundationc
+	rm -rf $(HOST_FOUNDATION_RELEASE)
+	mkdir -p $(HOST_FOUNDATION_RELEASE) $(HOST_DIR)/bin
+	cp -a $(@D)/. $(HOST_FOUNDATION_RELEASE)/
+	printf '#!/bin/sh\nexec %s/bin/foundationc "$$@"\n' $(HOST_FOUNDATION_RELEASE) > $(HOST_DIR)/bin/foundationc
 	chmod 0755 $(HOST_DIR)/bin/foundationc
 endef
 

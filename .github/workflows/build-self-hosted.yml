@@ -15,6 +15,10 @@ on:
         description: Run on any build runner instead of the one that keeps this architecture's cache
         type: boolean
         default: false
+      sdk_sha256:
+        description: SHA256 of a local Foundation SDK archive for x86_64 verification
+        type: string
+        default: ""
       verify_only:
         description: Build unsigned images on the home runners for VM verification
         type: boolean
