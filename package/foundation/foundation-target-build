@@ -48,8 +48,12 @@ compiler="$sdk/bin/foundationc"
 work=$(mktemp -d "${TMPDIR:-/tmp}/foundation-target.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-# Fetches the locked dependencies and checks the package against them.
-"${FOUNDATION_CLI:-foundation}" check . --compiler "$compiler"
+# The build lowers the project once after fetching and verifying its lock.
+phase() {
+    echo "Foundation ${output##*/}: $1 ($(date -u +%T) UTC)"
+}
+phase "Preparing dependencies"
+sh "$(dirname "$0")/prepare"
 
 # The driver the compiler calls for native C and for the link. It adds the
 # package's compile flags when it compiles and the link flags when it links.
@@ -80,12 +84,6 @@ fi
 
 if [ "${FOUNDATION_SPLIT_LLVM:-0}" = 1 ]; then
     [ -z "$kind" ] && [ -n "${FOUNDATION_TRIPLE:-}" ] || exit 2
-    echo "Emitting LLVM IR for $output"
-    "$compiler" emit-llvm . -o "$work/program.ll" "$@"
-    echo "Compiling LLVM IR for $output"
-    "$work/cc" --target="$FOUNDATION_TRIPLE" --sysroot="$FOUNDATION_SYSROOT" \
-        -O2 -fPIC -c "$work/program.ll" -o "$work/program.o"
-
     store="${XDG_CACHE_HOME:-$HOME/.cache}/foundation/store/sha256"
     awk -v store="$store" '
         BEGIN {print "."}
@@ -101,26 +99,46 @@ if [ "${FOUNDATION_SPLIT_LLVM:-0}" = 1 ]; then
             }
         ' "$dir/foundation.package"
     done < "$work/packages" > "$work/inputs"
-    set -- --target="$FOUNDATION_TRIPLE" --sysroot="$FOUNDATION_SYSROOT" \
-        -fuse-ld=lld -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror \
-        -I "$sdk/runtime/include" "$work/program.o"
+    phase "Compiling native sources"
+    native=0
+    compile_native() {
+        native=$((native + 1))
+        "$work/cc" --target="$FOUNDATION_TRIPLE" --sysroot="$FOUNDATION_SYSROOT" \
+            -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -pthread \
+            -I "$sdk/runtime/include" -c "$1" -o "$work/native-$native.o"
+    }
     for source in "$sdk"/runtime/src/*.c; do
-        [ "${source##*/}" = core_print.c ] || set -- "$@" "$source"
+        [ "${source##*/}" = core_print.c ] || compile_native "$source"
     done
     while IFS= read -r input; do
-        case "$input" in -l*) ;; *) set -- "$@" "$input" ;; esac
+        case "$input" in -l*) ;; *) compile_native "$input" ;; esac
     done < "$work/inputs"
+
+    phase "Emitting LLVM IR"
+    "$compiler" emit-llvm . -o "$work/program.ll" "$@"
+    phase "Compiling LLVM IR"
+    "$work/cc" --target="$FOUNDATION_TRIPLE" --sysroot="$FOUNDATION_SYSROOT" \
+        -O2 -fPIC -c "$work/program.ll" -o "$work/program.o"
+
+    set -- --target="$FOUNDATION_TRIPLE" --sysroot="$FOUNDATION_SYSROOT" \
+        -fuse-ld=lld "$work/program.o"
+    index=1
+    while [ "$index" -le "$native" ]; do
+        set -- "$@" "$work/native-$index.o"
+        index=$((index + 1))
+    done
     set -- "$@" -pthread -ldl -lm
     while IFS= read -r input; do
         case "$input" in -l*) set -- "$@" "$input" ;; esac
     done < "$work/inputs"
-    echo "Linking $output"
+    phase "Linking"
     "$work/cc" "$@" -o "$output"
     ${STRIP:-strip} "$output"
     exit 0
 fi
 
 if [ -z "$kind" ]; then
+    phase "Building executable"
     if [ "${FOUNDATION_REPORT_MEMORY:-0}" = 1 ] && [ -x /usr/bin/time ]; then
         /usr/bin/time -f "Foundation ${output##*/} max RSS: %M KiB" \
             "$compiler" build . -o "$output" "$@"
@@ -131,6 +149,7 @@ if [ -z "$kind" ]; then
     exit 0
 fi
 
+phase "Building $kind library"
 if [ "$kind" = static ]; then
     "$compiler" build-library . -o "$work/bundle" --kind static --pic "$@"
     cp "$(ls "$work"/bundle/lib/*.a)" "$output"

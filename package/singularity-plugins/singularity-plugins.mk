@@ -40,13 +40,11 @@ define SINGULARITY_PLUGINS_BUILD_CMDS
 	(cd $(@D)/build-foundation/storage && $(FOUNDATION_TARGET_ENV) \
 		$(FOUNDATION_TARGET_BUILD) --library static -o $(@D)/build-foundation/libstorage.a)
 	cflags="$$( $(TARGET_MAKE_ENV) $(HOST_DIR)/bin/pkg-config --cflags gobject-2.0 )" && \
-	for plugin in $(SINGULARITY_PLUGINS_LIST); do \
-		(cd $(@D)/$$plugin && $(FOUNDATION_TARGET_ENV) \
-			CFLAGS="$(TARGET_CFLAGS) $$cflags" \
-			LIBS="$(@D)/build-foundation/libstorage.a" \
-			$(FOUNDATION_TARGET_BUILD) --library shared \
-			-o $(@D)/build-foundation/$$plugin/lib$$plugin.so) || exit 1; \
-	done
+	(cd $(@D) && $(FOUNDATION_TARGET_ENV) \
+		CFLAGS="$(TARGET_CFLAGS) $$cflags" \
+		LIBS="$(@D)/build-foundation/libstorage.a" \
+		bash $(BR2_EXTERNAL_SINGULARITY_PATH)/package/singularity-plugins/build-plugins \
+			$(BUILD_DIR)/.singularity-plugins $(SINGULARITY_PLUGINS_LIST))
 endef
 
 define SINGULARITY_PLUGINS_INSTALL_TARGET_CMDS

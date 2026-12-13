@@ -288,6 +288,14 @@ runs:
       run: |
         set -o pipefail
         ./scripts/compile.sh 2>&1 | tee build.log && exit 0
+        if awk '
+          />>> [^ ]+ [^ ]+ (Building|Configuring|Extracting|Installing|Patching|Downloading)/ { failed = 0 }
+          /error(\[| )FDN[0-9]+|:[0-9]+:[0-9]+: error:|error: .*\[-Werror|undefined symbol:|undefined reference to |^clang: error: linker command failed/ { failed = 1 }
+          END { exit !failed }
+        ' build.log; then
+          echo "Compiler or linker error, skipping the cached package retry"
+          exit 1
+        fi
         stale=$(sed -n 's|.*\*\*\* \[package/pkg-generic.mk:[0-9]*: .*/build/build/\([^/]*\)/\.stamp_.*|\1|p' build.log | tail -n 1)
         [ -n "$stale" ] && [ -d "$BUILD_DIR/build/$stale" ] || exit 1
         echo "rebuilding $stale from scratch after a failure in the cached tree"

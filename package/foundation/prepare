@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+compiler=$FOUNDATION_SDK_ROOT/bin/foundationc
+if "$compiler" package verify . >/dev/null 2>&1; then
+    exit 0
+fi
+
+if [ -n "${FOUNDATION_BUILD_CACHE:-}" ]; then
+    mkdir -p "$FOUNDATION_BUILD_CACHE"
+    exec 9>"$FOUNDATION_BUILD_CACHE/prepare.lock"
+    flock 9
+    if "$compiler" package verify . >/dev/null 2>&1; then
+        exit 0
+    fi
+fi
+"${FOUNDATION_CLI:-foundation}" package prepare . --compiler "$compiler"

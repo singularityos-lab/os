@@ -1,0 +1,18 @@
+--- a/src/packages.fn
++++ b/src/packages.fn
+@@ -64,6 +64,15 @@
+             message = "package requires a subcommand"
+         })
+     }
++    if args[1] == "prepare" {
++        const options = packageUpdateOptions(args) else error {
++            return .Err(error)
++        }
++        prepareProject(options) else error {
++            return .Err(error)
++        }
++        return .Ok(0)
++    }
+     if args[1] == "update" {
+         const options = packageUpdateOptions(args) else error {
+             return .Err(error)
