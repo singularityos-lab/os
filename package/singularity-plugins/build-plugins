@@ -4,7 +4,7 @@ shopt -s inherit_errexit
 
 cache=$1
 shift
-recipe=$(dirname "$0")
+recipe=$(cd "$(dirname "$0")" && pwd)
 host=$(dirname "$FOUNDATION_CLANG")/..
 driver=$recipe/../foundation/foundation-target-build
 mkdir -p "$cache"
@@ -30,31 +30,52 @@ common() {
     tree lib/clang lib/libLLVM*.so* lib/libclang*.so* lib/gcc/*
 }
 
-shared=$(common | sha256sum)
-for plugin in "$@"; do
-    out=$PWD/build-foundation/$plugin/lib$plugin.so
-    entry=$cache/$plugin
-    mkdir -p "${out%/*}"
-    paths=$(awk '$1 == "package" && $5 == "path" {print $6}' "$plugin/foundation.lock")
-    inputs=("$plugin")
-    while read -r path; do
-        if [ -n "$path" ]; then
-            dep=$(realpath --relative-to=. "$plugin/$path")
-            inputs+=("$dep")
+if [ "$1" != --worker ]; then
+    shared=$(common | sha256sum)
+    jobs=${PLUGIN_JOBS:-1}
+    if (( jobs < 1 )); then jobs=1; fi
+    available=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+    group=/sys/fs/cgroup$(awk -F: '$1 == 0 {print $3}' /proc/self/cgroup)
+    if [ -r "$group/memory.max" ] && [ -r "$group/memory.current" ]; then
+        limit=$(cat "$group/memory.max")
+        if [ "$limit" != max ]; then
+            remaining=$(( (limit - $(cat "$group/memory.current")) / 1024 ))
+            if (( remaining < available )); then available=$remaining; fi
         fi
-    done <<< "$paths"
-    sources=$(tree "${inputs[@]}" | sha256sum)
-    key=$(printf '%s\n' "$shared" "$sources" | sha256sum)
-    if [ -f "$entry.key" ] && [ -f "$entry.so" ] && \
-        [ "$(cat "$entry.key")" = "$key $(sha256sum < "$entry.so")" ]; then
-        echo "Reusing $plugin"
-        cp "$entry.so" "$out"
-        continue
     fi
-    echo "Building $plugin"
-    (cd "$plugin" && sh "$driver" --library shared -o "$out")
-    cp "$out" "$entry.so.new"
-    printf '%s %s\n' "$key" "$(sha256sum < "$entry.so.new")" > "$entry.key.new"
-    mv "$entry.so.new" "$entry.so"
-    mv "$entry.key.new" "$entry.key"
-done
+    if (( jobs > 3 )); then jobs=3; fi
+    while (( jobs > 1 && available < jobs * 8 * 1024 * 1024 )); do
+        jobs=$((jobs - 1))
+    done
+    echo "Building plugins with $jobs workers"
+    printf '%s\0' "$@" | xargs -0 -n1 -P "$jobs" bash "$0" "$cache" --worker "$shared"
+    exit 0
+fi
+
+shared=$2
+plugin=$3
+out=$PWD/build-foundation/$plugin/lib$plugin.so
+entry=$cache/$plugin
+mkdir -p "${out%/*}"
+paths=$(awk '$1 == "package" && $5 == "path" {print $6}' "$plugin/foundation.lock")
+inputs=("$plugin")
+while read -r path; do
+    if [ -n "$path" ]; then
+        dep=$(realpath --relative-to=. "$plugin/$path")
+        inputs+=("$dep")
+    fi
+done <<< "$paths"
+sources=$(tree "${inputs[@]}" | sha256sum)
+key=$(printf '%s\n' "$shared" "$sources" | sha256sum)
+if [ -f "$entry.key" ] && [ -f "$entry.so" ] && \
+    [ "$(cat "$entry.key")" = "$key $(sha256sum < "$entry.so")" ]; then
+    echo "Reusing $plugin"
+    cp "$entry.so" "$out"
+    exit 0
+fi
+echo "Building $plugin"
+(cd "$plugin" && sh "$driver" --library shared -o "$out")
+cp "$out" "$entry.so.new"
+printf '%s %s\n' "$key" "$(sha256sum < "$entry.so.new")" > "$entry.key.new"
+mv "$entry.so.new" "$entry.so"
+mv "$entry.key.new" "$entry.key"

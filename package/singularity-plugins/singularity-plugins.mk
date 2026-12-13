@@ -43,6 +43,7 @@ define SINGULARITY_PLUGINS_BUILD_CMDS
 	(cd $(@D) && $(FOUNDATION_TARGET_ENV) \
 		CFLAGS="$(TARGET_CFLAGS) $$cflags" \
 		LIBS="$(@D)/build-foundation/libstorage.a" \
+		PLUGIN_JOBS=$(PARALLEL_JOBS) \
 		bash $(BR2_EXTERNAL_SINGULARITY_PATH)/package/singularity-plugins/build-plugins \
 			$(BUILD_DIR)/.singularity-plugins $(SINGULARITY_PLUGINS_LIST))
 endef
