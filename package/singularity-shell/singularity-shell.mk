@@ -56,14 +56,10 @@ define SINGULARITY_SHELL_BUILD_PROGRAMS
 	mkdir -p $(@D)/foundation-out
 	cflags="$$( $(TARGET_MAKE_ENV) $(HOST_DIR)/bin/pkg-config \
 		--cflags sit-1 gio-unix-2.0 gdk-pixbuf-2.0 )" && \
-	for program in $(SINGULARITY_SHELL_PROGRAMS); do \
-		(cd $(@D)/$${program%:*} && \
-			$(FOUNDATION_TARGET_ENV) FOUNDATION_REPORT_MEMORY=1 \
-			FOUNDATION_SPLIT_LLVM=$$([ "$${program%:*}" = shell ] && echo 1 || echo 0) \
-			CFLAGS="$(TARGET_CFLAGS) $$cflags" \
-			$(FOUNDATION_TARGET_BUILD) \
-			-o $(@D)/foundation-out/singularity-$${program#*:}) || exit 1; \
-	done
+	(cd $(@D) && $(FOUNDATION_TARGET_ENV) FOUNDATION_REPORT_MEMORY=1 \
+		CFLAGS="$(TARGET_CFLAGS) $$cflags" FOUNDATION_JOBS=$(PARALLEL_JOBS) \
+		bash $(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation/build-workspace \
+			$(BUILD_DIR)/.singularity-shell shell $(SINGULARITY_SHELL_PROGRAMS))
 endef
 SINGULARITY_SHELL_POST_BUILD_HOOKS += SINGULARITY_SHELL_BUILD_PROGRAMS
 
