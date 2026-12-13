@@ -35,8 +35,8 @@ SINGULARITY_PLUGINS_LIST = \
 	workspaces-indicator
 
 define SINGULARITY_PLUGINS_BUILD_CMDS
-	$(FOUNDATION_TARGET_ENV) sh $(BR2_EXTERNAL_SINGULARITY_PATH)/package/singularity-plugins/plugin-storage \
-		$(@D)/build-foundation/storage $(SINGULARITY_PLUGINS_LIST)
+	(cd $(@D) && $(FOUNDATION_TARGET_ENV) sh $(BR2_EXTERNAL_SINGULARITY_PATH)/package/singularity-plugins/plugin-storage \
+		$(@D)/build-foundation/storage $(SINGULARITY_PLUGINS_LIST))
 	(cd $(@D)/build-foundation/storage && $(FOUNDATION_TARGET_ENV) \
 		$(FOUNDATION_TARGET_BUILD) --library static -o $(@D)/build-foundation/libstorage.a)
 	cflags="$$( $(TARGET_MAKE_ENV) $(HOST_DIR)/bin/pkg-config --cflags gobject-2.0 )" && \
