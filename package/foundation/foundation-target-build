@@ -82,6 +82,61 @@ else
     export FOUNDATION_C_COMPILER="$work/cc"
 fi
 
+if [ "${FOUNDATION_SPLIT_LLVM:-0}" = 1 ]; then
+    [ -z "$kind" ] && [ -n "${FOUNDATION_TRIPLE:-}" ] || exit 2
+    store="${XDG_CACHE_HOME:-$HOME/.cache}/foundation/store/sha256"
+    awk -v store="$store" '
+        BEGIN {print "."}
+        $1 == "package" && $5 == "path" {print $6; next}
+        $1 == "package" && $5 == "registry" {print store "/" substr($4, 8); next}
+        $1 == "package" {exit 1}
+    ' foundation.lock > "$work/packages"
+    while IFS= read -r dir; do
+        awk -v dir="$dir" '
+            NF == 2 || ($3 == "target" && $4 == "linux") {
+                if ($1 == "native_source") print dir "/" $2
+                if ($1 == "native_link") print "-l" $2
+            }
+        ' "$dir/foundation.package"
+    done < "$work/packages" > "$work/inputs"
+    phase "Compiling native sources"
+    native=0
+    compile_native() {
+        native=$((native + 1))
+        "$work/cc" --target="$FOUNDATION_TRIPLE" --sysroot="$FOUNDATION_SYSROOT" \
+            -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -pthread \
+            -I "$sdk/runtime/include" -c "$1" -o "$work/native-$native.o"
+    }
+    for source in "$sdk"/runtime/src/*.c; do
+        [ "${source##*/}" = core_print.c ] || compile_native "$source"
+    done
+    while IFS= read -r input; do
+        case "$input" in -l*) ;; *) compile_native "$input" ;; esac
+    done < "$work/inputs"
+
+    phase "Emitting LLVM IR"
+    "$compiler" emit-llvm . -o "$work/program.ll" "$@"
+    phase "Compiling LLVM IR"
+    "$work/cc" --target="$FOUNDATION_TRIPLE" --sysroot="$FOUNDATION_SYSROOT" \
+        -O2 -fPIC -c "$work/program.ll" -o "$work/program.o"
+
+    set -- --target="$FOUNDATION_TRIPLE" --sysroot="$FOUNDATION_SYSROOT" \
+        -fuse-ld=lld "$work/program.o"
+    index=1
+    while [ "$index" -le "$native" ]; do
+        set -- "$@" "$work/native-$index.o"
+        index=$((index + 1))
+    done
+    set -- "$@" -pthread -ldl -lm
+    while IFS= read -r input; do
+        case "$input" in -l*) set -- "$@" "$input" ;; esac
+    done < "$work/inputs"
+    phase "Linking"
+    "$work/cc" "$@" -o "$output"
+    ${STRIP:-strip} "$output"
+    exit 0
+fi
+
 if [ -z "$kind" ]; then
     phase "Building executable"
     if [ "${FOUNDATION_REPORT_MEMORY:-0}" = 1 ] && [ -x /usr/bin/time ]; then
