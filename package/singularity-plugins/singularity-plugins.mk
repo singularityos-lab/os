@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_PLUGINS_VERSION = e644904fc451cfb7da162b955b618891dde7d50b
+SINGULARITY_PLUGINS_VERSION = cf9260747d6db0b619d371ac14962fcd4d535a11
 SINGULARITY_PLUGINS_SITE = $(call github,singularityos-lab,singularity-plugins,$(SINGULARITY_PLUGINS_VERSION))
 SINGULARITY_PLUGINS_LICENSE = GPL-3.0+
 SINGULARITY_PLUGINS_LICENSE_FILES = LICENSE
-SINGULARITY_PLUGINS_DEPENDENCIES = host-foundation host-foundation-build \
+SINGULARITY_PLUGINS_DEPENDENCIES = host-foundation host-foundation-build host-pkgconf \
 	libsingularity sit libpeas2
 
 SINGULARITY_PLUGINS_LIST = \
@@ -35,10 +35,13 @@ SINGULARITY_PLUGINS_LIST = \
 	workspaces-indicator
 
 define SINGULARITY_PLUGINS_BUILD_CMDS
-	$(foreach plugin,$(SINGULARITY_PLUGINS_LIST),\
-		cd $(@D)/$(plugin) && $(FOUNDATION_TARGET_ENV) \
+	cflags="$$( $(TARGET_MAKE_ENV) $(HOST_DIR)/bin/pkg-config --cflags gobject-2.0 )" && \
+	for plugin in $(SINGULARITY_PLUGINS_LIST); do \
+		(cd $(@D)/$$plugin && $(FOUNDATION_TARGET_ENV) \
+			CFLAGS="$(TARGET_CFLAGS) $$cflags" \
 			$(FOUNDATION_TARGET_BUILD) --library shared \
-			-o $(@D)/build-foundation/$(plugin)/lib$(plugin).so$(sep))
+			-o $(@D)/build-foundation/$$plugin/lib$$plugin.so) || exit 1; \
+	done
 endef
 
 define SINGULARITY_PLUGINS_INSTALL_TARGET_CMDS
