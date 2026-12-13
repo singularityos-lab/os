@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+
+# Library builds import globals owned by dependencies. Give each plugin
+# private storage with the types and initializers of its locked sinty.
+out=$1
+shift
+digest=
+for plugin in "$@"; do
+    key=$(awk '$1 == "package" && $2 == "sinty" && $5 == "registry" {print substr($4, 8)}' "$plugin/foundation.lock")
+    [ -n "$key" ] || continue
+    if [ -z "$digest" ]; then
+        digest=$key
+        (cd "$plugin" && "${FOUNDATION_CLI:-foundation}" check . --compiler "$FOUNDATION_SDK_ROOT/bin/foundationc")
+    elif [ "$digest" != "$key" ]; then
+        echo "Mismatched sinty lock in $plugin" >&2
+        exit 1
+    fi
+done
+[ -n "$digest" ]
+src=${XDG_CACHE_HOME:-$HOME/.cache}/foundation/store/sha256/$digest/src
+mkdir -p "$out/src"
+cd "$out"
+cat > foundation.package <<'MANIFEST'
+format foundation.package/v1
+name plugin.storage
+version 0.1.0
+language 1
+native_library c
+native_name pluginstorage
+target linux
+source src
+MANIFEST
+echo 'package plugin.storage' > src/state.fn
+LC_ALL=C awk '/^export c var / { print }' "$src"/*.fn >> src/state.fn
+"$FOUNDATION_SDK_ROOT/bin/foundationc" package resolve .
