@@ -78,6 +78,48 @@ else
     export FOUNDATION_C_COMPILER="$work/cc"
 fi
 
+if [ "${FOUNDATION_SPLIT_LLVM:-0}" = 1 ]; then
+    [ -z "$kind" ] && [ -n "${FOUNDATION_TRIPLE:-}" ] || exit 2
+    echo "Emitting LLVM IR for $output"
+    "$compiler" emit-llvm . -o "$work/program.ll" "$@"
+    echo "Compiling LLVM IR for $output"
+    "$work/cc" --target="$FOUNDATION_TRIPLE" --sysroot="$FOUNDATION_SYSROOT" \
+        -O2 -fPIC -c "$work/program.ll" -o "$work/program.o"
+
+    store="${XDG_CACHE_HOME:-$HOME/.cache}/foundation/store/sha256"
+    awk -v store="$store" '
+        BEGIN {print "."}
+        $1 == "package" && $5 == "path" {print $6; next}
+        $1 == "package" && $5 == "registry" {print store "/" substr($4, 8); next}
+        $1 == "package" {exit 1}
+    ' foundation.lock > "$work/packages"
+    while IFS= read -r dir; do
+        awk -v dir="$dir" '
+            NF == 2 || ($3 == "target" && $4 == "linux") {
+                if ($1 == "native_source") print dir "/" $2
+                if ($1 == "native_link") print "-l" $2
+            }
+        ' "$dir/foundation.package"
+    done < "$work/packages" > "$work/inputs"
+    set -- --target="$FOUNDATION_TRIPLE" --sysroot="$FOUNDATION_SYSROOT" \
+        -fuse-ld=lld -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror \
+        -I "$sdk/runtime/include" "$work/program.o"
+    for source in "$sdk"/runtime/src/*.c; do
+        [ "${source##*/}" = core_print.c ] || set -- "$@" "$source"
+    done
+    while IFS= read -r input; do
+        case "$input" in -l*) ;; *) set -- "$@" "$input" ;; esac
+    done < "$work/inputs"
+    set -- "$@" -pthread -ldl -lm
+    while IFS= read -r input; do
+        case "$input" in -l*) set -- "$@" "$input" ;; esac
+    done < "$work/inputs"
+    echo "Linking $output"
+    "$work/cc" "$@" -o "$output"
+    ${STRIP:-strip} "$output"
+    exit 0
+fi
+
 if [ -z "$kind" ]; then
     if [ "${FOUNDATION_REPORT_MEMORY:-0}" = 1 ] && [ -x /usr/bin/time ]; then
         /usr/bin/time -f "Foundation ${output##*/} max RSS: %M KiB" \

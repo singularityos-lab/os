@@ -59,6 +59,7 @@ define SINGULARITY_SHELL_BUILD_PROGRAMS
 	for program in $(SINGULARITY_SHELL_PROGRAMS); do \
 		(cd $(@D)/$${program%:*} && \
 			$(FOUNDATION_TARGET_ENV) FOUNDATION_REPORT_MEMORY=1 \
+			FOUNDATION_SPLIT_LLVM=$$([ "$${program%:*}" = shell ] && echo 1 || echo 0) \
 			CFLAGS="$(TARGET_CFLAGS) $$cflags" \
 			$(FOUNDATION_TARGET_BUILD) \
 			-o $(@D)/foundation-out/singularity-$${program#*:}) || exit 1; \
