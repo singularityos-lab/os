@@ -15,7 +15,11 @@ HOST_FOUNDATION_BUILD_DEPENDENCIES = host-foundation
 
 define HOST_FOUNDATION_BUILD_BUILD_CMDS
 	cd $(@D) && PATH=$(BR_PATH) HOME=$(@D)/.foundation-home CC="$(HOSTCC_NOCCACHE)" \
-		$(HOST_DIR)/bin/foundationc build . -o $(@D)/foundation
+		$(HOST_DIR)/bin/foundationc build . -o $(@D)/foundation \
+			--triple "$(shell $(HOSTCC_NOCCACHE) -dumpmachine)" --sysroot / \
+			--cc $(HOST_DIR)/bin/clang
+	cd $(@D) && PATH=$(BR_PATH) HOME=$(@D)/.foundation-home \
+		./foundation package prepare . --compiler $(HOST_DIR)/bin/foundationc
 endef
 
 define HOST_FOUNDATION_BUILD_INSTALL_CMDS

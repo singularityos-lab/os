@@ -50,7 +50,7 @@ trap 'rm -rf "$work"' EXIT
 
 # The build lowers the project once after fetching and verifying its lock.
 phase() {
-    echo "Foundation ${output##*/}: $1 ($(date -u +%T) UTC)"
+    echo "Foundation ${output##*/}: $1 ($(unset SOURCE_DATE_EPOCH; date -u +%T) UTC)"
 }
 phase "Preparing dependencies"
 sh "$(dirname "$0")/prepare"
