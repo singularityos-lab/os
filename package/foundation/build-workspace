@@ -66,6 +66,7 @@ member=${3%:*}
 args=()
 if [ "$kind" = shell ]; then
     out=$PWD/foundation-out/singularity-${3#*:}
+    if [ "$member" = shell ]; then export FOUNDATION_SPLIT_LLVM=1; fi
     entry=$cache/$member.bin
 else
     out=$PWD/build-foundation/$member/lib$member.so
