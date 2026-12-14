@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_PLUGINS_VERSION = db258c4c3d9059e7d5674519753175cac9ac7894
+SINGULARITY_PLUGINS_VERSION = e5e7e79708d835b2ad35e545ec46d953589fe85b
 SINGULARITY_PLUGINS_SITE = $(call github,singularityos-lab,singularity-plugins,$(SINGULARITY_PLUGINS_VERSION))
 SINGULARITY_PLUGINS_LICENSE = GPL-3.0+
 SINGULARITY_PLUGINS_LICENSE_FILES = LICENSE
@@ -12,8 +12,14 @@ SINGULARITY_PLUGINS_DEPENDENCIES = host-foundation host-foundation-build host-pk
 	libsingularity sit libpeas2
 
 SINGULARITY_PLUGINS_LIST = \
+	backups-status \
 	caffeine \
+	camera-indicator \
+	clipboard-history \
+	clock-timer-tile \
+	colorpicker \
 	disk-usage \
+	disks-removable \
 	downloads-dock \
 	emoji-search \
 	example-dock \
@@ -22,7 +28,11 @@ SINGULARITY_PLUGINS_LIST = \
 	media-controls \
 	mpris-dock \
 	notification-test \
+	places-dock \
+	pomodoro \
+	qrcodes \
 	quick-notes \
+	recent-documents \
 	sensors \
 	status-monitor \
 	tailscale \
