@@ -1,25 +1,34 @@
 #!/bin/sh
 set -eu
 
-# Library builds import globals owned by dependencies. Give each plugin
-# private storage with the types and initializers of its locked sinty.
-prepare=$(dirname "$0")/../foundation/prepare
+# Library builds import globals owned by dependencies. Give the plugins
+# one private storage with the types and initializers of every locked
+# registry package that exports globals.
+prepare=$(cd "$(dirname "$0")/../foundation" && pwd)/prepare
 out=$1
 shift
-digest=
+locked=$(mktemp)
+trap 'rm -f "$locked"' EXIT
 for plugin in "$@"; do
-    key=$(awk '$1 == "package" && $2 == "sinty" && $5 == "registry" {print substr($4, 8)}' "$plugin/foundation.lock")
-    [ -n "$key" ] || continue
-    if [ -z "$digest" ]; then
-        digest=$key
+    fresh=0
+    for entry in $(awk '$1 == "package" && $5 == "registry" {print $2 "=" substr($4, 8)}' "$plugin/foundation.lock"); do
+        name=${entry%%=*}
+        digest=${entry#*=}
+        known=$(awk -v name="$name" '$1 == name {print $2}' "$locked")
+        if [ -z "$known" ]; then
+            echo "$name $digest" >> "$locked"
+            fresh=1
+        elif [ "$known" != "$digest" ]; then
+            echo "Mismatched $name lock in $plugin" >&2
+            exit 1
+        fi
+    done
+    if [ "$fresh" = 1 ]; then
         (cd "$plugin" && sh "$prepare")
-    elif [ "$digest" != "$key" ]; then
-        echo "Mismatched sinty lock in $plugin" >&2
-        exit 1
     fi
 done
-[ -n "$digest" ]
-src=${XDG_CACHE_HOME:-$HOME/.cache}/foundation/store/sha256/$digest/src
+[ -s "$locked" ]
+store=${XDG_CACHE_HOME:-$HOME/.cache}/foundation/store/sha256
 mkdir -p "$out/src"
 cd "$out"
 cat > foundation.package <<'MANIFEST'
@@ -33,5 +42,15 @@ target linux
 source src
 MANIFEST
 echo 'package plugin.storage' > src/state.fn
-LC_ALL=C awk '/^export c var / { print }' "$src"/*.fn >> src/state.fn
+LC_ALL=C sort "$locked" | while read -r name digest; do
+    for source in "$store/$digest/src"/*.fn; do
+        [ -e "$source" ] || continue
+        LC_ALL=C awk '/^export c var / { print }' "$source"
+    done
+done >> src/state.fn
+duplicate=$(awk '$1 == "export" {print $4}' src/state.fn | LC_ALL=C sort | uniq -d)
+if [ -n "$duplicate" ]; then
+    echo "Exported globals share a name: $duplicate" >&2
+    exit 1
+fi
 "$FOUNDATION_SDK_ROOT/bin/foundationc" package resolve .
