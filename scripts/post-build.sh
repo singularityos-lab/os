@@ -460,15 +460,20 @@ python3 "$(dirname "$0")/check-icon-rendering.py" "$HOST_DIR/bin/rsvg-convert" "
 
 _rc="$TARGET_DIR/usr/share/singularity/labwc-locked/rc.xml"
 _checked=0
-for _src in "$BUILD_DIR"/singularity-shell-*/shell/src/core/shortcutconfiguration.fn; do
+for _src in "$BUILD_DIR"/singularity-shell-*/shell/src/core/shortcutmanager.fn; do
     [ -f "$_src" ] || continue
-    _actions=$(tr '\n' ' ' < "$_src" |
-        grep -oE '(newLabwcShortcut|labwcKeybinding|appendLabwcShortcut)\([^()]*' |
-        sed -nE '
-            s/^newLabwcShortcut\("[^"]*",[[:space:]]*"([a-z_]+)".*/\1/p
-            s/^labwcKeybinding\("[^"]*",[[:space:]]*"([a-z_]+)".*/\1/p
-            s/^appendLabwcShortcut\(&xml, &used, "[^"]*",[[:space:]]*"([a-z_]+)".*/\1/p
-        ' | sort -u)
+    _joined=$(tr '\n' ' ' < "$_src")
+    _registered=$(printf '%s\n' "$_joined" |
+        grep -oE 'self\.registerShortcut\("[^"]*",[[:space:]]*"[^"]*",[[:space:]]*"[^"]*",[[:space:]]*"[a-z_]+"' |
+        sed -E 's/.*"([a-z_]+)"$/\1/')
+    _calls=$(grep -c 'self\.registerShortcut("' "$_src")
+    if [ "$(printf '%s\n' "$_registered" | grep -c .)" != "$_calls" ]; then
+        echo "post-build: could not read every shortcut registration from $_src" >&2
+        exit 1
+    fi
+    _bound=$(printf '%s\n' "$_joined" | sed 's/xml = xml +/\n/g' | grep '<keybind ' |
+        grep -oE 'dbusShorts \+[[:space:]]+" [a-z_]+</command>' | sed -E 's/.*" ([a-z_]+)<.*/\1/')
+    _actions=$(printf '%s\n%s\n' "$_registered" "$_bound" | sort -u)
     if [ -z "$_actions" ]; then
         echo "post-build: could not read Foundation shortcut actions from $_src" >&2
         exit 1
