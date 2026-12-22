@@ -19,10 +19,6 @@ common() {
     sha256sum "$0" "$recipe/prepare" "$driver" "$FOUNDATION_CLANG" \
         "$host/bin/ld.lld" "$(command -v "${FOUNDATION_CLI:-foundation}")" \
         "$FOUNDATION_SDK_ROOT/bin/foundationc" foundation.workspace
-    if [ "$kind" = plugins ]; then
-        sha256sum "$recipe/../singularity-plugins/plugin-storage"
-        sha256sum < "$LIBS"
-    fi
     if [ "$STRIP" != true ]; then
         sha256sum "$(command -v "${STRIP%% *}")"
     fi
