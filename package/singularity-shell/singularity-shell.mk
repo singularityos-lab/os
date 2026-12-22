@@ -6,12 +6,12 @@
 
 # Local dev builds from buildroot-build/local.mk _OVERRIDE_SRCDIR (build dir -custom),
 # which supersedes this github SITE. Keep the pin for RC/CI (no override present).
-SINGULARITY_SHELL_VERSION = fa56998dc515c5b22443ed913c02178a6cdaa4d3
+SINGULARITY_SHELL_VERSION = 63ec67c4cd8fed61fb7bb2853cc34eaba46fc696
 SINGULARITY_SHELL_SITE = $(call github,singularityos-lab,singularity-shell,$(SINGULARITY_SHELL_VERSION))
 # The shell builds against the sources of its toolkit and library, which its
 # lock pins by digest under libsinty-own beside the package.
-SINGULARITY_SHELL_LIBSINTY_VERSION = b98f8824fc8093ddf03e98d61957fb7a7ab4e6ed
-SINGULARITY_SHELL_SIT_VERSION = a213fa85436c90bee6bf9d360cab3d3eb716b225
+SINGULARITY_SHELL_LIBSINTY_VERSION = 0d1e3a817e1c86d2dee31865a074e6c6887a528a
+SINGULARITY_SHELL_SIT_VERSION = f7d5e21aa198e9845506299d56fd24e69ca16dd5
 SINGULARITY_SHELL_EXTRA_DOWNLOADS = \
 	$(call github,singularityos-lab,libsinty,$(SINGULARITY_SHELL_LIBSINTY_VERSION))/libsinty-$(SINGULARITY_SHELL_LIBSINTY_VERSION).tar.gz \
 	$(call github,singularityos-lab,sit,$(SINGULARITY_SHELL_SIT_VERSION))/sit-$(SINGULARITY_SHELL_SIT_VERSION).tar.gz
@@ -108,6 +108,11 @@ endef
 
 define SINGULARITY_SHELL_INSTALL_TARGET_PROGRAMS
 	$(call SINGULARITY_SHELL_INSTALL_PROGRAMS,$(TARGET_DIR))
+	rm -rf $(TARGET_DIR)/usr/share/sit/icons
+	mkdir -p $(TARGET_DIR)/usr/share/sit/icons
+	cp -r $(BUILD_DIR)/libsinty-own/sit/foundation/sit/icons/. \
+		$(TARGET_DIR)/usr/share/sit/icons/
+	test -f $(TARGET_DIR)/usr/share/sit/icons/switch-on-symbolic.svg
 endef
 SINGULARITY_SHELL_POST_INSTALL_TARGET_HOOKS += SINGULARITY_SHELL_INSTALL_TARGET_PROGRAMS
 
