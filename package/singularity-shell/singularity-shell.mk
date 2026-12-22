@@ -6,8 +6,15 @@
 
 # Local dev builds from buildroot-build/local.mk _OVERRIDE_SRCDIR (build dir -custom),
 # which supersedes this github SITE. Keep the pin for RC/CI (no override present).
-SINGULARITY_SHELL_VERSION = d5cac78b0a186d0af5d7f09756f32bb116e018f5
+SINGULARITY_SHELL_VERSION = cc3297ebbf31fa6736faff140a02135691ff5bd4
 SINGULARITY_SHELL_SITE = $(call github,singularityos-lab,singularity-shell,$(SINGULARITY_SHELL_VERSION))
+# The shell builds against the sources of its toolkit and library, which its
+# lock pins by digest under libsinty-own beside the package.
+SINGULARITY_SHELL_LIBSINTY_VERSION = 2bc88b4d974c929b468ad88eeffcd7a5e3b45e67
+SINGULARITY_SHELL_SIT_VERSION = da48d08632c14fc2d94a69016e06d64cd5abd4b1
+SINGULARITY_SHELL_EXTRA_DOWNLOADS = \
+	$(call github,singularityos-lab,libsinty,$(SINGULARITY_SHELL_LIBSINTY_VERSION))/libsinty-$(SINGULARITY_SHELL_LIBSINTY_VERSION).tar.gz \
+	$(call github,singularityos-lab,sit,$(SINGULARITY_SHELL_SIT_VERSION))/sit-$(SINGULARITY_SHELL_SIT_VERSION).tar.gz
 SINGULARITY_SHELL_LICENSE = GPL-3.0+
 SINGULARITY_SHELL_LICENSE_FILES = LICENSE
 SINGULARITY_SHELL_INSTALL_STAGING = YES
@@ -43,23 +50,47 @@ SINGULARITY_SHELL_DEPENDENCIES = \
 	libgee \
 	wayland \
 	libxcb \
-	libpng
+	libpng \
+	libxkbcommon \
+	vulkan-loader \
+	freetype \
+	harfbuzz \
+	fontconfig \
+	jpeg \
+	webp \
+	udev
 
 SINGULARITY_SHELL_DEPENDENCIES += host-iride
 SINGULARITY_SHELL_CONF_OPTS = -Dbinary=false -Diride=enabled
 
-SINGULARITY_SHELL_PROGRAMS = shell:desktop keyboardreset:keyboard-reset \
+SINGULARITY_SHELL_TOOLS = keyboardreset:keyboard-reset \
 	regionpicker:region-picker fancontrol:fan-control markup:markup \
 	profiles:profiles recorder:recorder
+SINGULARITY_SHELL_PROGRAMS = shell:desktop $(SINGULARITY_SHELL_TOOLS)
+
+define SINGULARITY_SHELL_EXTRACT_SOURCES
+	rm -rf $(BUILD_DIR)/libsinty-own
+	mkdir -p $(BUILD_DIR)/libsinty-own/repo $(BUILD_DIR)/libsinty-own/sit
+	$(TAR) xzf $(SINGULARITY_SHELL_DL_DIR)/libsinty-$(SINGULARITY_SHELL_LIBSINTY_VERSION).tar.gz \
+		--strip-components=1 -C $(BUILD_DIR)/libsinty-own/repo
+	$(TAR) xzf $(SINGULARITY_SHELL_DL_DIR)/sit-$(SINGULARITY_SHELL_SIT_VERSION).tar.gz \
+		--strip-components=1 -C $(BUILD_DIR)/libsinty-own/sit
+endef
+SINGULARITY_SHELL_POST_EXTRACT_HOOKS += SINGULARITY_SHELL_EXTRACT_SOURCES
 
 define SINGULARITY_SHELL_BUILD_PROGRAMS
 	mkdir -p $(@D)/foundation-out
 	cflags="$$( $(TARGET_MAKE_ENV) $(HOST_DIR)/bin/pkg-config \
 		--cflags sit-1 gio-unix-2.0 gdk-pixbuf-2.0 )" && \
 	(cd $(@D) && $(FOUNDATION_TARGET_ENV) FOUNDATION_REPORT_MEMORY=1 \
+		FOUNDATION_SDK_ROOT=$(or $(FOUNDATION_VERIFY_SDK),$(HOST_FOUNDATION_SDK)) \
+		CFLAGS="$(TARGET_CFLAGS) $$cflags" \
+		bash $(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation/build-workspace \
+			$(BUILD_DIR)/.singularity-shell shell shell:desktop) && \
+	(cd $(@D) && $(FOUNDATION_TARGET_ENV) FOUNDATION_REPORT_MEMORY=1 \
 		CFLAGS="$(TARGET_CFLAGS) $$cflags" FOUNDATION_JOBS=$(PARALLEL_JOBS) \
 		bash $(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation/build-workspace \
-			$(BUILD_DIR)/.singularity-shell shell $(SINGULARITY_SHELL_PROGRAMS))
+			$(BUILD_DIR)/.singularity-shell tools $(SINGULARITY_SHELL_TOOLS))
 endef
 SINGULARITY_SHELL_POST_BUILD_HOOKS += SINGULARITY_SHELL_BUILD_PROGRAMS
 

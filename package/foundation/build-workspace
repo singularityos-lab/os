@@ -26,7 +26,9 @@ common() {
     if [ "$STRIP" != true ]; then
         sha256sum "$(command -v "${STRIP%% *}")"
     fi
-    sed '/^SINGULARITY_.*_VERSION = /d' "$recipe/../singularity-$kind/singularity-$kind.mk"
+    recipes=$kind
+    if [ "$kind" = tools ]; then recipes=shell; fi
+    sed '/^SINGULARITY_.*_VERSION = /d' "$recipe/../singularity-$recipes/singularity-$recipes.mk"
     tree -C "$FOUNDATION_SDK_ROOT" .
     tree -C "$FOUNDATION_SYSROOT" usr/include usr/lib lib
     shopt -s nullglob
@@ -64,9 +66,8 @@ fi
 shared=$2
 member=${3%:*}
 args=()
-if [ "$kind" = shell ]; then
+if [ "$kind" = shell ] || [ "$kind" = tools ]; then
     out=$PWD/foundation-out/singularity-${3#*:}
-    if [ "$member" = shell ]; then export FOUNDATION_SPLIT_LLVM=1; fi
     entry=$cache/$member.bin
 else
     out=$PWD/build-foundation/$member/lib$member.so

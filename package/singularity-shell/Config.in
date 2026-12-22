@@ -29,6 +29,14 @@ config BR2_PACKAGE_SINGULARITY_SHELL
 	select BR2_PACKAGE_WAYLAND
 	select BR2_PACKAGE_LIBXCB
 	select BR2_PACKAGE_LIBPNG
+	select BR2_PACKAGE_LIBXKBCOMMON
+	select BR2_PACKAGE_FREETYPE
+	select BR2_PACKAGE_HARFBUZZ
+	select BR2_PACKAGE_FONTCONFIG
+	select BR2_PACKAGE_JPEG
+	select BR2_PACKAGE_WEBP
+	select BR2_PACKAGE_WEBP_DEMUX
+	select BR2_PACKAGE_VULKAN_LOADER
 	help
 	  The Singularity desktop shell: panel, dock, overview, sidebar,
 	  Control Center, spotlight, notifications, lock screen and the
