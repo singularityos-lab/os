@@ -6,12 +6,12 @@
 
 # Local dev builds from buildroot-build/local.mk _OVERRIDE_SRCDIR (build dir -custom),
 # which supersedes this github SITE. Keep the pin for RC/CI (no override present).
-SINGULARITY_SHELL_VERSION = 23cbe41c03f19bacb865b36205282326cde18dad
+SINGULARITY_SHELL_VERSION = b4de454c86568dca03b340fde730809602adce8c
 SINGULARITY_SHELL_SITE = $(call github,singularityos-lab,singularity-shell,$(SINGULARITY_SHELL_VERSION))
 # The shell builds against the sources of its toolkit and library, which its
 # lock pins by digest under libsinty-own beside the package.
-SINGULARITY_SHELL_LIBSINTY_VERSION = 95c428439f7e60b4ac3ba0d46ce77d91909e18db
-SINGULARITY_SHELL_SIT_VERSION = 0ac65b0f6c22d658fb80f1dfc7d6cecca767fb70
+SINGULARITY_SHELL_LIBSINTY_VERSION = 50a69c9f8283057ef1f350cc212e072d8fa00a2e
+SINGULARITY_SHELL_SIT_VERSION = 21a0fae448cbf2d7a0ced68b05b2172065cca61f
 SINGULARITY_SHELL_EXTRA_DOWNLOADS = \
 	$(call github,singularityos-lab,libsinty,$(SINGULARITY_SHELL_LIBSINTY_VERSION))/libsinty-$(SINGULARITY_SHELL_LIBSINTY_VERSION).tar.gz \
 	$(call github,singularityos-lab,sit,$(SINGULARITY_SHELL_SIT_VERSION))/sit-$(SINGULARITY_SHELL_SIT_VERSION).tar.gz
