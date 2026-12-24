@@ -60,9 +60,20 @@ SINGULARITY_SHELL_TOOLS = keyboardreset:keyboard-reset \
 	profiles:profiles recorder:recorder
 SINGULARITY_SHELL_PROGRAMS = shell:desktop $(SINGULARITY_SHELL_TOOLS)
 
+# The helper programs carry their own released packages, so the released
+# compiler builds them.
 define SINGULARITY_SHELL_BUILD_PROGRAMS
-	$(foreach program,$(SINGULARITY_SHELL_PROGRAMS),\
-		$(call SINGULARITY_TOOLKIT_PROGRAM,$(word 1,$(subst :, ,$(program))),singularity-$(word 2,$(subst :, ,$(program))))$(sep))
+	$(call SINGULARITY_TOOLKIT_PROGRAM,shell,singularity-desktop)
+	mkdir -p $(@D)/foundation-out
+	cflags="$$( $(TARGET_MAKE_ENV) $(HOST_DIR)/bin/pkg-config \
+		--cflags sit-1 gio-unix-2.0 gdk-pixbuf-2.0 )" && \
+	(cd $(@D) && $(FOUNDATION_TARGET_ENV) FOUNDATION_REPORT_MEMORY=1 \
+		CFLAGS="$(TARGET_CFLAGS) $$cflags" FOUNDATION_JOBS=$(PARALLEL_JOBS) \
+		bash $(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation/build-workspace \
+			$(BUILD_DIR)/.singularity-shell tools $(SINGULARITY_SHELL_TOOLS))
+	for program in $(SINGULARITY_SHELL_TOOLS); do \
+		mv $(@D)/foundation-out/singularity-$${program#*:} $(@D)/build-foundation/ || exit 1; \
+	done
 endef
 SINGULARITY_SHELL_POST_BUILD_HOOKS += SINGULARITY_SHELL_BUILD_PROGRAMS
 
