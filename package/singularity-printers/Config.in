@@ -1,8 +1,7 @@
 config BR2_PACKAGE_SINGULARITY_PRINTERS
 	bool "singularity-printers"
 	depends on BR2_PACKAGE_SIT
-	select BR2_PACKAGE_LIBSINGULARITY
-	select BR2_PACKAGE_LIBGEE
+	select BR2_PACKAGE_SINGULARITY_TOOLKIT
 	help
 	  Singularity Printers: follow print jobs and printer alerts.
 

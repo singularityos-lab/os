@@ -1,8 +1,7 @@
 config BR2_PACKAGE_SINGULARITY_USAGE
 	bool "singularity-usage"
 	depends on BR2_PACKAGE_SIT
-	select BR2_PACKAGE_LIBSINGULARITY
-	select BR2_PACKAGE_LIBGEE
+	select BR2_PACKAGE_SINGULARITY_TOOLKIT
 	help
 	  Singularity Usage: see which folders and files take up space.
 

@@ -4,16 +4,26 @@
 #
 ################################################################################
 
-SINGULARITY_CALENDAR_VERSION = 1ef4ceff14426ee888d24a26b711f98b0a0740ba
+SINGULARITY_CALENDAR_VERSION = aea25d1e61a3f8505093073eeee7141dae2e3aca
 SINGULARITY_CALENDAR_SITE = $(call github,singularityos-lab,singularity-calendar,$(SINGULARITY_CALENDAR_VERSION))
 SINGULARITY_CALENDAR_LICENSE = GPL-3.0+
 SINGULARITY_CALENDAR_LICENSE_FILES = LICENSE
 SINGULARITY_CALENDAR_INSTALL_STAGING = YES
-SINGULARITY_CALENDAR_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity sit libgee gnome-online-accounts libsoup3 json-glib
+SINGULARITY_CALENDAR_DEPENDENCIES = host-pkgconf host-gettext host-iride \
+	singularity-toolkit gnome-online-accounts
 
 SINGULARITY_CALENDAR_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
 
-SINGULARITY_CALENDAR_DEPENDENCIES += host-iride
-SINGULARITY_CALENDAR_CONF_OPTS += -Diride=enabled
+define SINGULARITY_CALENDAR_BUILD_FOUNDATION
+	$(call SINGULARITY_TOOLKIT_PROGRAM,singularity-calendar,singularity-calendar)
+	$(call SINGULARITY_TOOLKIT_PROGRAM,widget,libsingularity-calendar-widget.so)
+	$(call SINGULARITY_TOOLKIT_PROGRAM,card,libsingularity-calendar-card.so)
+endef
+SINGULARITY_CALENDAR_PRE_CONFIGURE_HOOKS += SINGULARITY_CALENDAR_BUILD_FOUNDATION
+
+SINGULARITY_CALENDAR_CONF_OPTS = -Diride=enabled \
+	-Dfoundation_binary=$(@D)/build-foundation/singularity-calendar \
+	-Dfoundation_widget=$(@D)/build-foundation/libsingularity-calendar-widget.so \
+	-Dfoundation_card=$(@D)/build-foundation/libsingularity-calendar-card.so
 
 $(eval $(meson-package))

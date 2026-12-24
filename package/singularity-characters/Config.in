@@ -1,8 +1,7 @@
 config BR2_PACKAGE_SINGULARITY_CHARACTERS
 	bool "singularity-characters"
 	depends on BR2_PACKAGE_SIT
-	select BR2_PACKAGE_LIBSINGULARITY
-	select BR2_PACKAGE_LIBGEE
+	select BR2_PACKAGE_SINGULARITY_TOOLKIT
 	help
 	  Singularity Characters: find and copy special characters and emoji.
 

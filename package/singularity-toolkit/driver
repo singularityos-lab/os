@@ -1,0 +1,32 @@
+# Writes the driver the compiler calls for native C and for the link.
+#
+# usage: . driver   sets $driver, $compiler and the arguments of the target
+sdk=${FOUNDATION_SDK_ROOT:?set FOUNDATION_SDK_ROOT to the SDK}
+compiler=$sdk/bin/foundationc
+work=$(mktemp -d "${TMPDIR:-/tmp}/singularity-toolkit.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+driver=$work/cc
+cat > "$driver" <<EOF
+#!/bin/sh
+for argument in "\$@"; do
+    case "\$argument" in
+        -c|-E|-S|--version|-v|-###) exec $FOUNDATION_CLANG ${CFLAGS:-} "\$@" -Wno-unused-command-line-argument ;;
+    esac
+done
+exec $FOUNDATION_CLANG ${CFLAGS:-} "\$@" ${LDFLAGS:-} -Wno-unused-command-line-argument -Wno-fuse-ld-path
+EOF
+chmod 0755 "$driver"
+set -- --triple "$FOUNDATION_TRIPLE" --sysroot "$FOUNDATION_SYSROOT" \
+    --cc "$driver" --library-path "$TOOLKIT_TREE/lib"
+
+# The toolkit packages are linked as shared libraries instead of being
+# compiled into each program.
+share() {
+    find "$@" -name foundation.package -exec sed -i -E \
+        '/^dependency (sit|sit\.gio|sinty|sinty\.i18n) .* path /{/scope test|link shared/!s/$/ link shared/}' {} +
+}
+
+prepare() {
+    "$compiler" package refresh-paths . > /dev/null
+    sh "$(dirname "$0")/../foundation/prepare"
+}

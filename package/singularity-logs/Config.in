@@ -1,9 +1,7 @@
 config BR2_PACKAGE_SINGULARITY_LOGS
 	bool "singularity-logs"
 	depends on BR2_PACKAGE_SIT
-	select BR2_PACKAGE_LIBSINGULARITY
-	select BR2_PACKAGE_LIBGEE
-	select BR2_PACKAGE_JSON_GLIB
+	select BR2_PACKAGE_SINGULARITY_TOOLKIT
 	help
 	  Singularity Logs: read the messages the system and apps write.
 

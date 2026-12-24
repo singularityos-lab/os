@@ -1,9 +1,7 @@
 config BR2_PACKAGE_XDG_DESKTOP_PORTAL_SINGULARITY
 	bool "xdg-desktop-portal-singularity"
 	depends on BR2_PACKAGE_SIT
-	select BR2_PACKAGE_LIBSINGULARITY
-	select BR2_PACKAGE_LIBGEE
-	select BR2_PACKAGE_JSON_GLIB
+	select BR2_PACKAGE_SINGULARITY_TOOLKIT
 	depends on BR2_PACKAGE_PIPEWIRE
 	help
 	  The Singularity xdg-desktop-portal backend (file chooser,

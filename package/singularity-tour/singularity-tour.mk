@@ -4,15 +4,23 @@
 #
 ################################################################################
 
-SINGULARITY_TOUR_VERSION = 2290fe3689af871c8213ec6b780116a20010ba7f
+SINGULARITY_TOUR_VERSION = 6e312e462518c87923b42ec15d1c895c7f9cb2c9
 SINGULARITY_TOUR_SITE = $(call github,singularityos-lab,singularity-tour,$(SINGULARITY_TOUR_VERSION))
 SINGULARITY_TOUR_LICENSE = GPL-3.0+
 SINGULARITY_TOUR_LICENSE_FILES = LICENSE
-SINGULARITY_TOUR_DEPENDENCIES = host-pkgconf host-vala host-vetro host-gettext libsingularity sit libgee pango json-glib
+SINGULARITY_TOUR_DEPENDENCIES = host-pkgconf host-gettext host-iride \
+	singularity-toolkit pango
 
 SINGULARITY_TOUR_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
 
-SINGULARITY_TOUR_DEPENDENCIES += host-iride
-SINGULARITY_TOUR_CONF_OPTS += -Diride=enabled
+define SINGULARITY_TOUR_BUILD_FOUNDATION
+	$(call SINGULARITY_TOOLKIT_PROGRAM,singularity-tour,singularity-tour)
+	$(call SINGULARITY_TOOLKIT_PROGRAM,widget,libsingularity-tour-widget.so)
+endef
+SINGULARITY_TOUR_PRE_CONFIGURE_HOOKS += SINGULARITY_TOUR_BUILD_FOUNDATION
+
+SINGULARITY_TOUR_CONF_OPTS = -Diride=enabled \
+	-Dfoundation_binary=$(@D)/build-foundation/singularity-tour \
+	-Dfoundation_widget=$(@D)/build-foundation/libsingularity-tour-widget.so
 
 $(eval $(meson-package))

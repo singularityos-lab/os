@@ -1,7 +1,7 @@
 config BR2_PACKAGE_SINGULARITY_POLKIT_AGENT
 	bool "singularity-polkit-agent"
 	depends on BR2_PACKAGE_SIT
-	select BR2_PACKAGE_LIBSINGULARITY
+	select BR2_PACKAGE_SINGULARITY_TOOLKIT
 	select BR2_PACKAGE_POLKIT
 	help
 	  The Singularity polkit authentication agent (started by the

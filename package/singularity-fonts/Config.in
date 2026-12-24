@@ -1,9 +1,7 @@
 config BR2_PACKAGE_SINGULARITY_FONTS
 	bool "singularity-fonts"
 	depends on BR2_PACKAGE_SIT
-	select BR2_PACKAGE_LIBSINGULARITY
-	select BR2_PACKAGE_LIBGEE
-	select BR2_PACKAGE_LIBPEAS2
+	select BR2_PACKAGE_SINGULARITY_TOOLKIT
 	select BR2_PACKAGE_PANGO
 	help
 	  Singularity Fonts: browse, preview and install fonts.

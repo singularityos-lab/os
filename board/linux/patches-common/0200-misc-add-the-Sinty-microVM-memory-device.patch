@@ -1,0 +1,271 @@
+From: mirkobrombin <brombin94@gmail.com>
+Subject: [PATCH] misc: add the Sinty microVM memory device
+
+Report the free pages of the guest to the monitor, which gives them back
+to the host until the guest touches them again. When the monitor asks, at
+rest, move cold memory to the swap and drop the page cache the guest can
+spare.
+
+---
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -581,6 +581,14 @@
+ 	    - lan966x-miim (MDIO_MSCC_MIIM)
+ 	    - lan966x-switch (LAN966X_SWITCH)
+ 
++config SINTY_MEMORY
++	bool "Sinty microVM memory device"
++	depends on PCI && MEMCG && SWAP
++	select PAGE_REPORTING
++	help
++	  Say Y here to give the memory a Sinty microVM does not use back to
++	  its host.
++
+ config SINTY_PIPE
+ 	tristate "Sinty microVM pipe"
+ 	depends on PCI
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -73,4 +73,5 @@
+ obj-$(CONFIG_MISC_RP1)		+= rp1/
+ obj-$(CONFIG_INTEL_SSEI)	+= issei/
+ obj-$(CONFIG_BCM4775X_GNSS)	+= bcm4775x/
++obj-$(CONFIG_SINTY_MEMORY)	+= sinty-memory.o
+ obj-$(CONFIG_SINTY_PIPE)	+= sinty-pipe.o
+--- /dev/null
++++ b/drivers/misc/sinty-memory.c
+@@ -0,0 +1,234 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Sinty memory device: tells the host of a Sinty microVM which pages the
++ * guest has free, so that the host takes them back until the guest touches
++ * them again. When the host asks, the driver also moves what no program
++ * uses to the compressed swap, empties most of the page cache and hands
++ * over the free memory that lies in pieces too small for the reports.
++ */
++
++#include <linux/dma-mapping.h>
++#include <linux/gfp.h>
++#include <linux/interrupt.h>
++#include <linux/list.h>
++#include <linux/memcontrol.h>
++#include <linux/mm.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/page_reporting.h>
++#include <linux/pci.h>
++#include <linux/scatterlist.h>
++#include <linux/swap.h>
++#include <linux/vmstat.h>
++#include <linux/workqueue.h>
++
++#include "../../mm/internal.h"
++
++#define SINTY_MEMORY_LIST_LOW	0x08
++#define SINTY_MEMORY_LIST_HIGH	0x0c
++#define SINTY_MEMORY_RELEASE	0x10
++#define SINTY_MEMORY_CONTROL	0x14
++#define SINTY_MEMORY_STATUS	0x18
++
++#define SINTY_MEMORY_ORDER	6
++#define SINTY_MEMORY_SPARE_MB	64
++#define SINTY_MEMORY_WARM_MB	128
++#define SINTY_MEMORY_CACHE_MB	192
++#define SINTY_MEMORY_BATCH	2048
++
++struct sinty_memory_range {
++	__le64 address;
++	__le64 length;
++};
++
++struct sinty_memory {
++	void __iomem *regs;
++	struct sinty_memory_range *list;
++	dma_addr_t list_dma;
++	struct page_reporting_dev_info reporting;
++	struct work_struct squeeze;
++	/* Guards the list. */
++	struct mutex lock;
++	unsigned int filled;
++};
++
++static void sinty_memory_release(struct sinty_memory *memory)
++{
++	if (!memory->filled)
++		return;
++	dma_wmb();
++	writel(memory->filled, memory->regs + SINTY_MEMORY_RELEASE);
++	memory->filled = 0;
++}
++
++static void sinty_memory_add(struct sinty_memory *memory, phys_addr_t address,
++			     size_t length)
++{
++	memory->list[memory->filled].address = cpu_to_le64(address);
++	memory->list[memory->filled].length = cpu_to_le64(length);
++	if (++memory->filled == PAGE_REPORTING_CAPACITY)
++		sinty_memory_release(memory);
++}
++
++static int sinty_memory_report(struct page_reporting_dev_info *reporting,
++			       struct scatterlist *sg, unsigned int nents)
++{
++	struct sinty_memory *memory =
++		container_of(reporting, struct sinty_memory, reporting);
++	struct scatterlist *entry;
++	unsigned int index;
++
++	mutex_lock(&memory->lock);
++	for_each_sg(sg, entry, nents, index)
++		sinty_memory_add(memory, sg_phys(entry), entry->length);
++	sinty_memory_release(memory);
++	mutex_unlock(&memory->lock);
++	return 0;
++}
++
++static void sinty_memory_reclaim(enum node_stat_item item, unsigned long keep,
++				 int swappiness)
++{
++	const unsigned int options = MEMCG_RECLAIM_MAY_SWAP | MEMCG_RECLAIM_PROACTIVE;
++
++	while (global_node_page_state(item) > keep) {
++		if (swappiness && get_nr_swap_pages() <= SINTY_MEMORY_BATCH)
++			break;
++		if (!try_to_free_mem_cgroup_pages(root_mem_cgroup,
++						  SINTY_MEMORY_BATCH, GFP_KERNEL,
++						  options, &swappiness))
++			break;
++		cond_resched();
++	}
++}
++
++/*
++ * Moves the memory of the programs to the swap and drops the page cache,
++ * down to the part that is kept for the machine to wake quickly. Then takes
++ * the free memory and gives it straight back: small pieces are handed to
++ * the host at once, larger ones join and get reported.
++ */
++static void sinty_memory_squeeze(struct work_struct *work)
++{
++	struct sinty_memory *memory =
++		container_of(work, struct sinty_memory, squeeze);
++	const unsigned int megabyte = 20 - PAGE_SHIFT;
++	unsigned int order = SINTY_MEMORY_ORDER;
++	struct page *page, *next;
++	LIST_HEAD(taken);
++
++	sinty_memory_reclaim(NR_ANON_MAPPED, SINTY_MEMORY_WARM_MB << megabyte,
++			     SWAPPINESS_ANON_ONLY);
++	sinty_memory_reclaim(NR_FILE_PAGES, SINTY_MEMORY_CACHE_MB << megabyte, 0);
++	while (global_zone_page_state(NR_FREE_PAGES) >
++	       SINTY_MEMORY_SPARE_MB << megabyte) {
++		page = alloc_pages(GFP_HIGHUSER | __GFP_NORETRY | __GFP_NOWARN, order);
++		if (!page) {
++			if (!order)
++				break;
++			order--;
++			continue;
++		}
++		set_page_private(page, order);
++		list_add(&page->lru, &taken);
++		cond_resched();
++	}
++	mutex_lock(&memory->lock);
++	list_for_each_entry(page, &taken, lru) {
++		order = page_private(page);
++		if (order < SINTY_MEMORY_ORDER)
++			sinty_memory_add(memory, page_to_phys(page), PAGE_SIZE << order);
++		cond_resched();
++	}
++	sinty_memory_release(memory);
++	mutex_unlock(&memory->lock);
++	list_for_each_entry_safe(page, next, &taken, lru) {
++		list_del(&page->lru);
++		order = page_private(page);
++		set_page_private(page, 0);
++		__free_pages(page, order);
++		cond_resched();
++	}
++}
++
++static irqreturn_t sinty_memory_interrupt(int irq, void *data)
++{
++	struct sinty_memory *memory = data;
++
++	if (!(readl(memory->regs + SINTY_MEMORY_STATUS) & 1))
++		return IRQ_NONE;
++	queue_work(system_unbound_wq, &memory->squeeze);
++	return IRQ_HANDLED;
++}
++
++static int sinty_memory_probe(struct pci_dev *pdev,
++			      const struct pci_device_id *id)
++{
++	struct sinty_memory *memory;
++	int err;
++
++	err = pcim_enable_device(pdev);
++	if (err)
++		return err;
++	pci_set_master(pdev);
++	memory = devm_kzalloc(&pdev->dev, sizeof(*memory), GFP_KERNEL);
++	if (!memory)
++		return -ENOMEM;
++	memory->regs = pcim_iomap_region(pdev, 0, "sinty-memory");
++	if (IS_ERR(memory->regs))
++		return PTR_ERR(memory->regs);
++	err = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(64));
++	if (err)
++		return err;
++	memory->list = dmam_alloc_coherent(&pdev->dev,
++					   PAGE_REPORTING_CAPACITY * sizeof(*memory->list),
++					   &memory->list_dma, GFP_KERNEL);
++	if (!memory->list)
++		return -ENOMEM;
++	INIT_WORK(&memory->squeeze, sinty_memory_squeeze);
++	mutex_init(&memory->lock);
++	writel(lower_32_bits(memory->list_dma), memory->regs + SINTY_MEMORY_LIST_LOW);
++	writel(upper_32_bits(memory->list_dma), memory->regs + SINTY_MEMORY_LIST_HIGH);
++
++	memory->reporting.report = sinty_memory_report;
++	memory->reporting.order = SINTY_MEMORY_ORDER;
++	err = page_reporting_register(&memory->reporting);
++	if (err)
++		return err;
++	pci_set_drvdata(pdev, memory);
++	err = devm_request_irq(&pdev->dev, pdev->irq, sinty_memory_interrupt,
++			       IRQF_SHARED, "sinty-memory", memory);
++	if (err) {
++		page_reporting_unregister(&memory->reporting);
++		return err;
++	}
++	writel(1, memory->regs + SINTY_MEMORY_CONTROL);
++	return 0;
++}
++
++static void sinty_memory_remove(struct pci_dev *pdev)
++{
++	struct sinty_memory *memory = pci_get_drvdata(pdev);
++
++	writel(0, memory->regs + SINTY_MEMORY_CONTROL);
++	devm_free_irq(&pdev->dev, pdev->irq, memory);
++	cancel_work_sync(&memory->squeeze);
++	page_reporting_unregister(&memory->reporting);
++}
++
++static const struct pci_device_id sinty_memory_ids[] = {
++	{ PCI_DEVICE(0x5349, 0x0005) },
++	{ }
++};
++MODULE_DEVICE_TABLE(pci, sinty_memory_ids);
++
++static struct pci_driver sinty_memory_driver = {
++	.name = "sinty-memory",
++	.id_table = sinty_memory_ids,
++	.probe = sinty_memory_probe,
++	.remove = sinty_memory_remove,
++};
++module_pci_driver(sinty_memory_driver);
++
++MODULE_DESCRIPTION("Sinty microVM memory device");
++MODULE_LICENSE("GPL");

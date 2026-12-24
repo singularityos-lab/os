@@ -1,0 +1,9 @@
+config BR2_PACKAGE_SINGULARITY_TOOLKIT
+	bool "singularity-toolkit"
+	select BR2_PACKAGE_IRIDE
+	select BR2_PACKAGE_OPENSSL
+	help
+	  The Foundation toolkit and system library as shared libraries,
+	  loaded once by every Foundation application.
+
+	  https://github.com/singularityos-lab/libsinty

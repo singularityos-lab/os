@@ -1,0 +1,167 @@
+From: mirkobrombin <brombin94@gmail.com>
+Subject: [PATCH] Input: sinty-input: add a mouse and a keyboard for every head
+
+Every head is a window of its own on the host, with its own pointer and
+its own focus. Give each one a mouse and a keyboard located at the head,
+next to its touchscreen, so user space can bind them to the display.
+
+---
+--- a/drivers/input/misc/sinty-input.c
++++ b/drivers/input/misc/sinty-input.c
+@@ -1,11 +1,11 @@
+ // SPDX-License-Identifier: GPL-2.0
+ /*
+- * Sinty input device: the touchscreens and keyboard of a Sinty
++ * Sinty input device: the touchscreens, mice and keyboards of a Sinty
+  * microVM. The device writes Linux input events into a ring in guest
+  * memory and raises its interrupt; each entry names the input device it
+- * belongs to. Every head of the Sinty display has a touchscreen of its
+- * own, located at sinty-input/head<n> so userspace can bind it to the
+- * display of that head.
++ * belongs to. Every head of the Sinty display has a touchscreen, a mouse
++ * and a keyboard of its own, all located at sinty-input/head<n> so
++ * userspace can bind them to the display of that head.
+  */
+ 
+ #include <linux/dma-mapping.h>
+@@ -25,10 +25,13 @@
+ #define SINTY_INPUT_STATUS	0x20
+ #define SINTY_INPUT_SLOTS	0x24
+ #define SINTY_INPUT_HEADS	0x28
++#define SINTY_INPUT_ACCEPTED	0x2c
+ 
+ #define SINTY_INPUT_TOUCH	BIT(0)
+ #define SINTY_INPUT_KEYBOARD	BIT(1)
+ #define SINTY_INPUT_HEAD_TOUCH	BIT(2)
++#define SINTY_INPUT_HEAD_MOUSE	BIT(3)
++#define SINTY_INPUT_HEAD_KEYBOARD	BIT(4)
+ 
+ #define SINTY_INPUT_ENTRIES	1024
+ #define SINTY_INPUT_MAX_SLOTS	16
+@@ -36,13 +39,16 @@
+ #define SINTY_INPUT_MAX_HEADS	8
+ 
+ /*
+- * Device 0 is the touchscreen of head 0, 1 the keyboard and 1 + n the
+- * touchscreen of head n.
++ * Device 0 is the touchscreen of head 0, 1 the keyboard of a host without
++ * one for every head, 1 + n the touchscreen of head n, 9 + n the mouse of
++ * head n and 17 + n the keyboard of head n.
+  */
+ enum {
+ 	SINTY_INPUT_DEVICE_TOUCH,
+ 	SINTY_INPUT_DEVICE_KEYBOARD,
+-	SINTY_INPUT_DEVICES = SINTY_INPUT_MAX_HEADS + 1,
++	SINTY_INPUT_DEVICE_MOUSE = SINTY_INPUT_MAX_HEADS + 1,
++	SINTY_INPUT_DEVICE_HEAD_KEYBOARD = SINTY_INPUT_DEVICE_MOUSE + SINTY_INPUT_MAX_HEADS,
++	SINTY_INPUT_DEVICES = SINTY_INPUT_DEVICE_HEAD_KEYBOARD + SINTY_INPUT_MAX_HEADS,
+ };
+ 
+ struct sinty_input_event {
+@@ -141,16 +147,61 @@
+ 	return 0;
+ }
+ 
++static int sinty_input_add_mouse(struct pci_dev *pdev,
++				 struct sinty_input *input, unsigned int head)
++{
++	static const unsigned int buttons[] = {
++		BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE, BTN_EXTRA,
++	};
++	struct input_dev *dev;
++	const char *name;
++	unsigned int i;
++	int err;
++
++	name = devm_kasprintf(&pdev->dev, GFP_KERNEL, "Sinty Mouse %u", head);
++	if (!name)
++		return -ENOMEM;
++	dev = sinty_input_allocate(pdev, name, 3);
++	if (!dev)
++		return -ENOMEM;
++	snprintf(input->phys[head], sizeof(input->phys[head]),
++		 "sinty-input/head%u", head);
++	dev->phys = input->phys[head];
++
++	for (i = 0; i < ARRAY_SIZE(buttons); i++)
++		input_set_capability(dev, EV_KEY, buttons[i]);
++	input_set_capability(dev, EV_REL, REL_X);
++	input_set_capability(dev, EV_REL, REL_Y);
++	input_set_capability(dev, EV_REL, REL_WHEEL);
++	input_set_capability(dev, EV_REL, REL_HWHEEL);
++	input_set_capability(dev, EV_REL, REL_WHEEL_HI_RES);
++	input_set_capability(dev, EV_REL, REL_HWHEEL_HI_RES);
++
++	err = input_register_device(dev);
++	if (err)
++		return err;
++	input->devices[SINTY_INPUT_DEVICE_MOUSE + head] = dev;
++	return 0;
++}
++
+ static int sinty_input_add_keyboard(struct pci_dev *pdev,
+-				    struct sinty_input *input)
++				    struct sinty_input *input,
++				    unsigned int index, const char *phys)
+ {
++	const char *name = "Sinty Keyboard";
+ 	struct input_dev *dev;
+ 	unsigned int key;
+ 	int err;
+ 
+-	dev = sinty_input_allocate(pdev, "Sinty Keyboard", 2);
++	if (phys)
++		name = devm_kasprintf(&pdev->dev, GFP_KERNEL, "Sinty Keyboard %u",
++				      index - SINTY_INPUT_DEVICE_HEAD_KEYBOARD);
++	if (!name)
++		return -ENOMEM;
++	dev = sinty_input_allocate(pdev, name, 2);
+ 	if (!dev)
+ 		return -ENOMEM;
++	dev->phys = phys;
+ 
+ 	__set_bit(EV_REP, dev->evbit);
+ 	for (key = KEY_ESC; key < BTN_MISC; key++)
+@@ -159,7 +210,7 @@
+ 	err = input_register_device(dev);
+ 	if (err)
+ 		return err;
+-	input->devices[SINTY_INPUT_DEVICE_KEYBOARD] = dev;
++	input->devices[index] = dev;
+ 	return 0;
+ }
+ 
+@@ -203,12 +254,31 @@
+ 		if (err)
+ 			return err;
+ 	}
+-	if (features & SINTY_INPUT_KEYBOARD) {
+-		err = sinty_input_add_keyboard(pdev, input);
++	for (head = 0; head < heads && (features & SINTY_INPUT_HEAD_MOUSE); head++) {
++		err = sinty_input_add_mouse(pdev, input, head);
++		if (err)
++			return err;
++	}
++	for (head = 0; head < heads && (features & SINTY_INPUT_HEAD_KEYBOARD); head++) {
++		snprintf(input->phys[head], sizeof(input->phys[head]),
++			 "sinty-input/head%u", head);
++		err = sinty_input_add_keyboard(pdev, input,
++					       SINTY_INPUT_DEVICE_HEAD_KEYBOARD + head,
++					       input->phys[head]);
++		if (err)
++			return err;
++	}
++	if ((features & SINTY_INPUT_KEYBOARD) && !(features & SINTY_INPUT_HEAD_KEYBOARD)) {
++		err = sinty_input_add_keyboard(pdev, input,
++					       SINTY_INPUT_DEVICE_KEYBOARD, NULL);
+ 		if (err)
+ 			return err;
+ 	}
+ 
++	writel(features & (SINTY_INPUT_TOUCH | SINTY_INPUT_KEYBOARD |
++			   SINTY_INPUT_HEAD_TOUCH | SINTY_INPUT_HEAD_MOUSE |
++			   SINTY_INPUT_HEAD_KEYBOARD),
++	       input->regs + SINTY_INPUT_ACCEPTED);
+ 	writel(lower_32_bits(input->ring_dma), input->regs + SINTY_INPUT_RING_LOW);
+ 	writel(upper_32_bits(input->ring_dma), input->regs + SINTY_INPUT_RING_HIGH);
+ 	writel(SINTY_INPUT_ENTRIES, input->regs + SINTY_INPUT_RING_SIZE);

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Builds the toolkit in $TOOLKIT_TREE/libsinty-own as shared libraries in
+# $TOOLKIT_TREE/lib.
+set -eu
+
+. "$(dirname "$0")/driver"
+share "$TOOLKIT_TREE/libsinty-own"
+rm -rf "$TOOLKIT_TREE/lib"
+mkdir -p "$TOOLKIT_TREE/lib"
+for package in sit/foundation/gio sit/foundation/sit repo/i18n repo/sinty; do
+    echo "Building $package ($(unset SOURCE_DATE_EPOCH; date -u +%T) UTC)"
+    cd "$TOOLKIT_TREE/libsinty-own/$package"
+    prepare
+    "$compiler" build-library . -o "$work/bundle" --kind shared --abi fn "$@"
+    cp -a "$work"/bundle/lib/. "$TOOLKIT_TREE/lib/"
+    rm -rf "$work/bundle"
+done

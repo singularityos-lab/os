@@ -4,37 +4,22 @@
 #
 ################################################################################
 
-XDG_DESKTOP_PORTAL_SINGULARITY_VERSION = ee742fa49b41d10661e35e7a302163a096ab4bcb
+XDG_DESKTOP_PORTAL_SINGULARITY_VERSION = d1e683be74d8274629edb3d743aef12b0f151f81
 XDG_DESKTOP_PORTAL_SINGULARITY_SITE = $(call github,singularityos-lab,xdg-desktop-portal-singularity,$(XDG_DESKTOP_PORTAL_SINGULARITY_VERSION))
 XDG_DESKTOP_PORTAL_SINGULARITY_LICENSE = GPL-3.0+
 XDG_DESKTOP_PORTAL_SINGULARITY_LICENSE_FILES = LICENSE
-XDG_DESKTOP_PORTAL_SINGULARITY_DEPENDENCIES = \
-	host-pkgconf \
-	host-vala \
-	host-wayland \
-	host-gettext \
-	libsingularity \
-	sit \
-	libgee \
-	json-glib \
-	pipewire \
-	wayland
+XDG_DESKTOP_PORTAL_SINGULARITY_DEPENDENCIES = host-pkgconf host-gettext \
+	singularity-toolkit host-wayland pipewire wayland
 
-define XDG_DESKTOP_PORTAL_SINGULARITY_LIBSINGULARITY_SUBPROJECT
-	mkdir -p $(@D)/subprojects
-	rsync -a --delete --exclude=/build --exclude=/build-* --exclude=.git $(or $(LIBSINGULARITY_OVERRIDE_SRCDIR),$(LIBSINGULARITY_DIR))/ $(@D)/subprojects/libsingularity/
+XDG_DESKTOP_PORTAL_SINGULARITY_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
+
+define XDG_DESKTOP_PORTAL_SINGULARITY_BUILD_FOUNDATION
+	$(call SINGULARITY_TOOLKIT_PROGRAM,xdg-desktop-portal-singularity,xdg-desktop-portal-singularity)
+	$(call SINGULARITY_TOOLKIT_PROGRAM,singularity-screencast-chooser,singularity-screencast-chooser)
+	$(call SINGULARITY_TOOLKIT_PROGRAM,singularity-portal-consent,singularity-portal-consent)
 endef
-XDG_DESKTOP_PORTAL_SINGULARITY_PRE_CONFIGURE_HOOKS += XDG_DESKTOP_PORTAL_SINGULARITY_LIBSINGULARITY_SUBPROJECT
+XDG_DESKTOP_PORTAL_SINGULARITY_PRE_CONFIGURE_HOOKS += XDG_DESKTOP_PORTAL_SINGULARITY_BUILD_FOUNDATION
 
-define XDG_DESKTOP_PORTAL_SINGULARITY_INSTALL_TARGET_CMDS
-	$(TARGET_MAKE_ENV) $(XDG_DESKTOP_PORTAL_SINGULARITY_NINJA_ENV) \
-		$(HOST_DIR)/bin/meson install -C $(@D)/buildroot-build --no-rebuild --skip-subprojects --destdir $(TARGET_DIR)
-endef
-
-XDG_DESKTOP_PORTAL_SINGULARITY_DEPENDENCIES += host-zig
-XDG_DESKTOP_PORTAL_SINGULARITY_CONF_OPTS += \
-	-Dlibsingularity:zig=$(HOST_DIR)/bin/zig \
-	-Dlibsingularity:zig-target=$(call qstrip,$(BR2_ARCH))-linux-gnu \
-	-Dlibsingularity:zig-cpu=baseline
+XDG_DESKTOP_PORTAL_SINGULARITY_CONF_OPTS = -Dfoundation_binaries=$(@D)/build-foundation
 
 $(eval $(meson-package))

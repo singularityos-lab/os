@@ -1,9 +1,8 @@
 config BR2_PACKAGE_SINGULARITY_SCANNER
 	bool "singularity-scanner"
 	depends on BR2_PACKAGE_SIT
-	select BR2_PACKAGE_LIBSINGULARITY
+	select BR2_PACKAGE_SINGULARITY_TOOLKIT
 	select BR2_PACKAGE_CAIRO
-	select BR2_PACKAGE_LIBGEE
 	select BR2_PACKAGE_SANE_BACKENDS
 	help
 	  Singularity Scanner: scan documents and photos to PDF or images.

@@ -4,10 +4,20 @@
 #
 ################################################################################
 
-SINGULARITY_KEYRING_VERSION = 158d46619ae9d783aff6fa5e8e003af68b440703
+SINGULARITY_KEYRING_VERSION = 2021666c2330cde1fe0277628c3e8ba905de1355
 SINGULARITY_KEYRING_SITE = $(call github,singularityos-lab,singularity-keyring,$(SINGULARITY_KEYRING_VERSION))
 SINGULARITY_KEYRING_LICENSE = GPL-3.0+
 SINGULARITY_KEYRING_LICENSE_FILES = LICENSE
-SINGULARITY_KEYRING_DEPENDENCIES = host-pkgconf host-vala host-gettext libsingularity sit json-glib libgcrypt libsodium
+SINGULARITY_KEYRING_DEPENDENCIES = host-pkgconf host-gettext \
+	singularity-toolkit libgcrypt libsodium
+
+SINGULARITY_KEYRING_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
+
+define SINGULARITY_KEYRING_BUILD_FOUNDATION
+	$(call SINGULARITY_TOOLKIT_PROGRAM,singularity-keyring,singularity-keyring)
+endef
+SINGULARITY_KEYRING_PRE_CONFIGURE_HOOKS += SINGULARITY_KEYRING_BUILD_FOUNDATION
+
+SINGULARITY_KEYRING_CONF_OPTS = -Dfoundation_binary=$(@D)/build-foundation/singularity-keyring
 
 $(eval $(meson-package))

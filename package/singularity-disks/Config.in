@@ -1,9 +1,7 @@
 config BR2_PACKAGE_SINGULARITY_DISKS
 	bool "singularity-disks"
 	depends on BR2_PACKAGE_SIT
-	select BR2_PACKAGE_LIBSINGULARITY
-	select BR2_PACKAGE_LIBGEE
-	select BR2_PACKAGE_LIBPEAS2
+	select BR2_PACKAGE_SINGULARITY_TOOLKIT
 	help
 	  Singularity Disks: manage drives, partitions and disk images.
 

@@ -3,9 +3,7 @@ config BR2_PACKAGE_SINTY_WINDOWS
 	depends on BR2_x86_64
 	depends on BR2_PACKAGE_SIT
 	select BR2_PACKAGE_SINTY_VIRTUALIZATION
-	select BR2_PACKAGE_LIBSINGULARITY
-	select BR2_PACKAGE_LIBGEE
-	select BR2_PACKAGE_GDK_PIXBUF
+	select BR2_PACKAGE_SINGULARITY_TOOLKIT
 	help
 	  Shows every app of a Sinty Virtualization guest in a
 	  Singularity window of its own, from the app's own buffers.

@@ -4,16 +4,23 @@
 #
 ################################################################################
 
-SINGULARITY_POLKIT_AGENT_VERSION = d7a7be54d281f3156825e4bcedd98a5568b68356
+SINGULARITY_POLKIT_AGENT_VERSION = a55d51ca85ef54c903cebd6f601b60876d6bb571
 SINGULARITY_POLKIT_AGENT_SITE = $(call github,singularityos-lab,singularity-polkit-agent,$(SINGULARITY_POLKIT_AGENT_VERSION))
 SINGULARITY_POLKIT_AGENT_LICENSE = GPL-3.0+
 SINGULARITY_POLKIT_AGENT_LICENSE_FILES = LICENSE
-SINGULARITY_POLKIT_AGENT_DEPENDENCIES = \
-	host-pkgconf \
-	host-vala \
-	libsingularity \
-	sit \
-	polkit
+SINGULARITY_POLKIT_AGENT_DEPENDENCIES = host-pkgconf host-gettext \
+	singularity-toolkit polkit
+
+SINGULARITY_POLKIT_AGENT_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
+
+define SINGULARITY_POLKIT_AGENT_BUILD_FOUNDATION
+	$(call SINGULARITY_TOOLKIT_PROGRAM,singularity-polkit-agent,singularity-polkit-agent)
+	$(call SINGULARITY_TOOLKIT_PROGRAM,singularity-polkit-auth-helper,singularity-polkit-auth-helper)
+endef
+SINGULARITY_POLKIT_AGENT_PRE_CONFIGURE_HOOKS += SINGULARITY_POLKIT_AGENT_BUILD_FOUNDATION
+
+SINGULARITY_POLKIT_AGENT_CONF_OPTS = -Dfoundation_agent=$(@D)/build-foundation/singularity-polkit-agent \
+	-Dfoundation_helper=$(@D)/build-foundation/singularity-polkit-auth-helper
 
 define SINGULARITY_POLKIT_AGENT_BIN_SYMLINK
 	ln -sf ../libexec/singularity-polkit-agent $(TARGET_DIR)/usr/bin/singularity-polkit-agent

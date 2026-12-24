@@ -1,6 +1,8 @@
 config BR2_PACKAGE_SINTY_VIRTUALIZATION
 	bool "sinty-virtualization"
 	depends on BR2_x86_64
+	depends on BR2_PACKAGE_HAS_LIBEGL && BR2_PACKAGE_HAS_LIBGBM
+	select BR2_PACKAGE_VIRGLRENDERER
 	help
 	  The Sinty Virtualization monitor: runs a guest in a KVM
 	  microVM with its display, input, audio and disks, and

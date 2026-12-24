@@ -1,0 +1,110 @@
+From: mirkobrombin <brombin94@gmail.com>
+Subject: [PATCH] drm/tiny: sinty-display: show buffers of other devices
+
+Import the scatter list of a dma-buf without a mapping, so the buffers
+the GPU node exports can be put on a plane. Their pixels are fetched from
+the host before the commit reaches the monitor.
+
+---
+--- a/drivers/gpu/drm/tiny/sinty-display.c
++++ b/drivers/gpu/drm/tiny/sinty-display.c
+@@ -5,6 +5,8 @@
+  */
+ 
+ #include <linux/aperture.h>
++#include <linux/dma-buf.h>
++#include <linux/dma-mapping.h>
+ #include <linux/interrupt.h>
+ #include <linux/module.h>
+ #include <linux/pci.h>
+@@ -246,7 +248,7 @@
+ 	struct sinty_plane_state *ss = to_sinty_state(state);
+ 	struct drm_gem_shmem_object *shmem;
+ 	struct sg_table *sgt;
+-	struct sg_page_iter iter;
++	struct sg_dma_page_iter iter;
+ 	u32 count = 0;
+ 	int ret;
+ 
+@@ -256,7 +258,10 @@
+ 	if (ret)
+ 		return ret;
+ 	shmem = to_drm_gem_shmem_obj(drm_gem_fb_get_obj(state->fb, 0));
+-	sgt = drm_gem_shmem_get_pages_sgt(shmem);
++	if (drm_gem_is_imported(&shmem->base))
++		sgt = shmem->sgt ? shmem->sgt : ERR_PTR(-EINVAL);
++	else
++		sgt = drm_gem_shmem_get_pages_sgt(shmem);
+ 	if (IS_ERR(sgt))
+ 		return PTR_ERR(sgt);
+ 	ss->pages = shmem->base.size >> PAGE_SHIFT;
+@@ -265,11 +270,10 @@
+ 				      &ss->list_address, GFP_KERNEL);
+ 	if (!ss->list)
+ 		return -ENOMEM;
+-	for_each_sgtable_page(sgt, &iter, 0) {
++	for_each_sgtable_dma_page(sgt, &iter, 0) {
+ 		if (count == ss->pages)
+ 			break;
+-		ss->list[count++] =
+-			cpu_to_le64(page_to_phys(sg_page_iter_page(&iter)));
++		ss->list[count++] = cpu_to_le64(sg_page_iter_dma_address(&iter));
+ 	}
+ 	ss->pages = count;
+ 	return 0;
+@@ -536,6 +540,27 @@
+ };
+ 
+ /*
++ * A buffer the GPU drew keeps its pixels in the host: they are brought to the
++ * pages the monitor reads before those are shown.
++ */
++static void sinty_fetch_planes(struct drm_atomic_commit *state)
++{
++	struct drm_plane_state *new;
++	struct drm_plane *plane;
++	int i;
++
++	for_each_new_plane_in_state(state, plane, new, i) {
++		struct drm_gem_object *base;
++
++		if (!new->fb || !new->visible)
++			continue;
++		base = drm_gem_fb_get_obj(new->fb, 0);
++		if (drm_gem_is_imported(base))
++			dma_buf_begin_cpu_access(base->import_attach->dmabuf, DMA_FROM_DEVICE);
++	}
++}
++
++/*
+  * Commits to different heads may run at once; each takes the ring for its
+  * whole length, so the monitor never reads a slot still being filled.
+  */
+@@ -544,6 +569,7 @@
+ 	struct sinty_display *sd = to_sinty(state->dev);
+ 	struct drm_device *drm = state->dev;
+ 
++	sinty_fetch_planes(state);
+ 	if (!sd->release) {
+ 		mutex_lock(&sd->commit_lock);
+ 		drm_atomic_helper_commit_tail(state);
+@@ -878,7 +904,8 @@
+ 	.major = DRIVER_MAJOR,
+ 	.minor = DRIVER_MINOR,
+ 	.fops = &sinty_fops,
+-	DRM_GEM_SHMEM_DRIVER_OPS,
++	.gem_prime_import_sg_table = drm_gem_shmem_prime_import_sg_table,
++	.dumb_create = drm_gem_shmem_dumb_create,
+ 	DRM_FBDEV_SHMEM_DRIVER_OPS,
+ };
+ 
+@@ -896,6 +923,9 @@
+ 	if (ret)
+ 		return ret;
+ 	pci_set_master(pdev);
++	ret = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(64));
++	if (ret)
++		return ret;
+ 	sd = devm_drm_dev_alloc(&pdev->dev, &sinty_driver,
+ 				struct sinty_display, drm);
+ 	if (IS_ERR(sd))

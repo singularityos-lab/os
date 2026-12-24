@@ -59,8 +59,10 @@ sh "$(dirname "$0")/prepare"
 # package's compile flags when it compiles and the link flags when it links.
 if [ -n "${FOUNDATION_TRIPLE:-}" ]; then
     driver="${FOUNDATION_CLANG:?set FOUNDATION_CLANG to the target Clang} -Wno-unused-command-line-argument"
+    quiet=-Wno-fuse-ld-path
 else
     driver=${CC:-cc}
+    quiet=""
 fi
 cat > "$work/cc" <<EOF
 #!/bin/sh
@@ -69,7 +71,7 @@ for argument in "\$@"; do
         -c|-E|-S|--version|-v|-###) exec $driver ${CFLAGS:-} "\$@" ;;
     esac
 done
-exec $driver ${CFLAGS:-} "\$@" $static ${LDFLAGS:-} $links ${LIBS:-}
+exec $driver ${CFLAGS:-} "\$@" $static ${LDFLAGS:-} $links ${LIBS:-} $quiet
 EOF
 chmod 0755 "$work/cc"
 

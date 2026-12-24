@@ -9,3 +9,22 @@ fn fnshConfigure() void {
 fn ll() void {
     discard run("ls", ["-alh", "--color=auto"])
 }
+
+// Shows how to use this shell, with a link to its full guide.
+fn help() void {
+    print("fnsh runs Foundation code: a command is a call, and text goes in quotes.\n")
+    print("  ls()                          list this folder")
+    print("  ll()                          list it with sizes and dates")
+    print("  cd(\"~/Projects\")              go to a folder")
+    print("  pwd()                         say where you are")
+    print("  run(\"top\", [])                run a program")
+    print("  run(\"cp\", [\"a.txt\", \"b.txt\"])  run a program with its arguments")
+    print("  readText(\"notes.txt\")         read a file")
+    print("  writeText(\"notes.txt\", \"hi\")  write a file")
+    print("  which(\"git\")                  find where a program is")
+    print("  setEnv(\"EDITOR\", \"edit\")      set a variable for the programs you run")
+    print("  exit(0)                       leave; Ctrl+D does the same\n")
+    print("Tab completes folders, Up and Down go through the history, Ctrl+R searches it and Ctrl+C stops a program.")
+    print("Your own functions go in ~/.config/fnsh/config.fn.\n")
+    print("Guide: https://lang.foundation/fnsh/")
+}

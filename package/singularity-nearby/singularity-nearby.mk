@@ -4,12 +4,20 @@
 #
 ################################################################################
 
-SINGULARITY_NEARBY_VERSION = c2412f69fe3253ba261203a0fc57845914a2289b
+SINGULARITY_NEARBY_VERSION = 173ae677888b2261ff9f4e0aaeb45a198142d8f6
 SINGULARITY_NEARBY_SITE = $(call github,singularityos-lab,singularity-nearby,$(SINGULARITY_NEARBY_VERSION))
 SINGULARITY_NEARBY_LICENSE = GPL-3.0+
 SINGULARITY_NEARBY_LICENSE_FILES = LICENSE
-SINGULARITY_NEARBY_DEPENDENCIES = host-pkgconf host-vala libglib2 json-glib libgee gnutls
+SINGULARITY_NEARBY_DEPENDENCIES = host-pkgconf host-gettext singularity-toolkit \
+	gnutls
 
 SINGULARITY_NEARBY_NINJA_ENV = XDG_DATA_HOME=$(STAGING_DIR)/usr/share
+
+define SINGULARITY_NEARBY_BUILD_FOUNDATION
+	$(call SINGULARITY_TOOLKIT_PROGRAM,nearby,singularity-nearby)
+endef
+SINGULARITY_NEARBY_PRE_CONFIGURE_HOOKS += SINGULARITY_NEARBY_BUILD_FOUNDATION
+
+SINGULARITY_NEARBY_CONF_OPTS = -Dfoundation_binary=$(@D)/build-foundation/singularity-nearby
 
 $(eval $(meson-package))

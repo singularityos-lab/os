@@ -1,0 +1,1269 @@
+From: mirkobrombin <brombin94@gmail.com>
+Subject: [PATCH] drm: add the Sinty microVM GPU
+
+A render node that carries the virtio-gpu 3D interface over the Sinty
+microVM pipe to the renderer of the host. The user space drivers for
+virtio-gpu run on it unchanged.
+
+---
+--- a/drivers/gpu/drm/Kconfig
++++ b/drivers/gpu/drm/Kconfig
+@@ -311,6 +311,7 @@
+ source "drivers/gpu/drm/exynos/Kconfig"
+ source "drivers/gpu/drm/fsl-dcu/Kconfig"
+ source "drivers/gpu/drm/gma500/Kconfig"
++source "drivers/gpu/drm/google/Kconfig"
+ source "drivers/gpu/drm/gud/Kconfig"
+ source "drivers/gpu/drm/hisilicon/Kconfig"
+ source "drivers/gpu/drm/hyperv/Kconfig"
+@@ -350,6 +351,7 @@
+ source "drivers/gpu/drm/tidss/Kconfig"
+ source "drivers/gpu/drm/tilcdc/Kconfig"
+ source "drivers/gpu/drm/tiny/Kconfig"
++source "drivers/gpu/drm/sinty/Kconfig"
+ source "drivers/gpu/drm/tve200/Kconfig"
+ source "drivers/gpu/drm/tyr/Kconfig"
+ source "drivers/gpu/drm/udl/Kconfig"
+--- a/drivers/gpu/drm/Makefile
++++ b/drivers/gpu/drm/Makefile
+@@ -190,6 +190,7 @@
+ obj-$(CONFIG_DRM_EXYNOS) +=exynos/
+ obj-$(CONFIG_DRM_ROCKCHIP) +=rockchip/
+ obj-$(CONFIG_DRM_GMA500) += gma500/
++obj-y += google/
+ obj-$(CONFIG_DRM_UDL) += udl/
+ obj-$(CONFIG_DRM_AST) += ast/
+ obj-$(CONFIG_DRM_ARMADA) += armada/
+@@ -217,6 +218,7 @@
+ obj-y			+= mxsfb/
+ obj-y			+= sysfb/
+ obj-y			+= tiny/
++obj-$(CONFIG_DRM_SINTY_GPU) += sinty/
+ obj-$(CONFIG_DRM_PL111) += pl111/
+ obj-$(CONFIG_DRM_TVE200) += tve200/
+ obj-$(CONFIG_DRM_ADP) += adp/
+--- /dev/null
++++ b/drivers/gpu/drm/sinty/Kconfig
+@@ -0,0 +1,9 @@
++# SPDX-License-Identifier: GPL-2.0-only
++config DRM_SINTY_GPU
++	tristate "Sinty microVM GPU"
++	depends on DRM && SINTY_PIPE
++	select SYNC_FILE
++	help
++	  A render node with the virtio-gpu interface for Mesa's Venus
++	  driver, carried over the Sinty microVM pipe to the host's
++	  renderer.
+--- /dev/null
++++ b/drivers/gpu/drm/sinty/Makefile
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-$(CONFIG_DRM_SINTY_GPU) += sinty_gpu.o
+--- /dev/null
++++ b/drivers/gpu/drm/sinty/sinty_gpu.c
+@@ -0,0 +1,1205 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Sinty microVM GPU
++ *
++ * A render node with the virtio-gpu uAPI that Mesa's Venus driver uses,
++ * carried over the Sinty pipe instead of virtio. Every file that sets up
++ * a context gets a channel of its own to the host's vtest renderer: the
++ * ioctls become vtest commands, blobs arrive as host memory in the pipe's
++ * window, and each ring is a vtest timeline whose waits the host reports
++ * as ready records, which signal the fences handed to user space.
++ */
++
++#include <linux/dma-buf.h>
++#include <linux/dma-fence.h>
++#include <linux/dma-mapping.h>
++#include <linux/kref.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/sinty-pipe.h>
++#include <linux/slab.h>
++#include <linux/sync_file.h>
++#include <linux/wait.h>
++#include <linux/workqueue.h>
++#include <linux/xarray.h>
++
++#include <drm/drm_drv.h>
++#include <drm/drm_file.h>
++#include <drm/drm_gem.h>
++#include <drm/drm_ioctl.h>
++#include <drm/drm_prime.h>
++#include <drm/virtgpu_drm.h>
++
++#define VTEST_CMD_LEN			0
++#define VTEST_CMD_ID			1
++
++#define VCMD_RESOURCE_UNREF		3
++#define VCMD_CREATE_RENDERER		8
++#define VCMD_PING_PROTOCOL_VERSION	10
++#define VCMD_PROTOCOL_VERSION		11
++#define VCMD_GET_CAPSET			16
++#define VCMD_CONTEXT_INIT		17
++#define VCMD_RESOURCE_CREATE_BLOB	18
++#define VCMD_SYNC_CREATE		19
++#define VCMD_SYNC_WAIT			23
++#define VCMD_SUBMIT_CMD2		24
++#define VCMD_SINTY_ATTACH		64
++#define VCMD_SINTY_RESOURCE_CREATE	65
++#define VCMD_SINTY_TRANSFER_PUT		66
++#define VCMD_SINTY_TRANSFER_GET		67
++#define VCMD_SINTY_SETTLE		68
++
++#define VCMD_SUBMIT_CMD2_FLAG_RING_IDX	BIT(0)
++
++#define SINTY_GPU_PROTOCOL		4
++#define SINTY_GPU_RINGS			64
++#define SINTY_GPU_CAPSET_VIRGL2		2
++#define SINTY_GPU_CAPSET_VENUS		4
++#define SINTY_GPU_COMMAND_LIMIT		SZ_4M
++#define SINTY_GPU_REPLY_LIMIT		SZ_1M
++#define SINTY_GPU_WAIT_FOREVER		U32_MAX
++#define SINTY_GPU_TIMEOUT		(10 * HZ)
++
++struct sinty_gpu {
++	struct drm_device drm;
++	struct sinty_pipe *pipe;
++};
++
++struct sinty_gpu_blob {
++	u64 offset;
++	u64 size;
++	struct list_head link;
++};
++
++struct sinty_gpu_pending {
++	struct dma_fence *fence;
++	struct list_head link;
++};
++
++struct sinty_gpu_context {
++	struct kref ref;
++	struct sinty_gpu *gpu;
++	struct sinty_pipe_channel *channel;
++	struct mutex request;
++	bool ready;
++	u32 capset;
++	u32 rings;
++	u32 syncs[SINTY_GPU_RINGS];
++	u64 points[SINTY_GPU_RINGS];
++	u64 fence_context;
++	spinlock_t lock;
++	struct work_struct drain;
++	wait_queue_head_t replies;
++	u8 *stream;
++	size_t streamed;
++	u8 header[8];
++	size_t heard;
++	u32 kind;
++	u32 left;
++	u32 padding;
++	u8 small[16];
++	u32 have;
++	struct list_head blobs;
++	struct list_head pending;
++	struct xarray waits;
++	bool hung_up;
++};
++
++struct sinty_gpu_object {
++	struct drm_gem_object base;
++	struct sinty_gpu_context *owner;
++	u32 resource;
++	u64 offset;
++	u64 blob_id;
++	bool classic;
++	u32 width;
++	u32 height;
++	u32 stride;
++};
++
++struct sinty_gpu_fence {
++	struct dma_fence base;
++	spinlock_t lock;
++};
++
++static struct sinty_gpu *to_sinty_gpu(struct drm_device *drm)
++{
++	return container_of(drm, struct sinty_gpu, drm);
++}
++
++static struct sinty_gpu_object *to_sinty_object(struct drm_gem_object *base)
++{
++	return container_of(base, struct sinty_gpu_object, base);
++}
++
++static const char *sinty_gpu_fence_driver(struct dma_fence *fence)
++{
++	return "sinty-gpu";
++}
++
++static const char *sinty_gpu_fence_timeline(struct dma_fence *fence)
++{
++	return "ring";
++}
++
++static const struct dma_fence_ops sinty_gpu_fence_ops = {
++	.get_driver_name = sinty_gpu_fence_driver,
++	.get_timeline_name = sinty_gpu_fence_timeline,
++};
++
++static void sinty_gpu_fail_pending(struct sinty_gpu_context *context)
++{
++	struct sinty_gpu_pending *pending, *next;
++	struct dma_fence *fence;
++	unsigned long token;
++	LIST_HEAD(failed);
++
++	spin_lock(&context->lock);
++	list_splice_init(&context->pending, &failed);
++	spin_unlock(&context->lock);
++	list_for_each_entry_safe(pending, next, &failed, link) {
++		dma_fence_set_error(pending->fence, -ENODEV);
++		dma_fence_signal(pending->fence);
++		dma_fence_put(pending->fence);
++		kfree(pending);
++	}
++	xa_for_each(&context->waits, token, fence) {
++		xa_erase(&context->waits, token);
++		dma_fence_set_error(fence, -ENODEV);
++		dma_fence_signal(fence);
++		dma_fence_put(fence);
++	}
++}
++
++static void sinty_gpu_take_record(struct sinty_gpu_context *context, const u8 *data, u32 length)
++{
++	struct sinty_gpu_pending *pending;
++	struct sinty_gpu_blob *blob;
++	struct dma_fence *fence;
++	u32 token;
++
++	switch (context->kind) {
++	case SINTY_PIPE_RECORD_DATA:
++		spin_lock(&context->lock);
++		if (context->streamed + length <= SINTY_GPU_REPLY_LIMIT) {
++			memcpy(context->stream + context->streamed, data, length);
++			context->streamed += length;
++		} else {
++			context->hung_up = true;
++		}
++		spin_unlock(&context->lock);
++		break;
++	case SINTY_PIPE_RECORD_BLOB:
++		if (length < 16)
++			break;
++		blob = kzalloc(sizeof(*blob), GFP_KERNEL);
++		if (!blob) {
++			context->hung_up = true;
++			break;
++		}
++		memcpy(&blob->offset, data, 8);
++		memcpy(&blob->size, data + 8, 8);
++		spin_lock(&context->lock);
++		list_add_tail(&blob->link, &context->blobs);
++		spin_unlock(&context->lock);
++		break;
++	case SINTY_PIPE_RECORD_WAIT:
++		if (length < 4)
++			break;
++		memcpy(&token, data, 4);
++		spin_lock(&context->lock);
++		pending = list_first_entry_or_null(&context->pending, struct sinty_gpu_pending, link);
++		if (pending)
++			list_del(&pending->link);
++		spin_unlock(&context->lock);
++		if (!pending)
++			break;
++		if (xa_err(xa_store(&context->waits, token, pending->fence, GFP_KERNEL))) {
++			dma_fence_set_error(pending->fence, -ENOMEM);
++			dma_fence_signal(pending->fence);
++			dma_fence_put(pending->fence);
++		}
++		kfree(pending);
++		break;
++	case SINTY_PIPE_RECORD_READY:
++		if (length < 4)
++			break;
++		memcpy(&token, data, 4);
++		fence = xa_erase(&context->waits, token);
++		if (fence) {
++			dma_fence_signal(fence);
++			dma_fence_put(fence);
++		}
++		break;
++	case SINTY_PIPE_RECORD_HUNG_UP:
++		context->hung_up = true;
++		break;
++	}
++}
++
++static void sinty_gpu_drain(struct work_struct *work)
++{
++	struct sinty_gpu_context *context = container_of(work, struct sinty_gpu_context, drain);
++	u8 chunk[512];
++	size_t got, used;
++
++	for (;;) {
++		got = sinty_pipe_channel_receive(context->channel, chunk, sizeof(chunk));
++		if (!got)
++			break;
++		used = 0;
++		while (used < got) {
++			if (context->heard < sizeof(context->header)) {
++				size_t take = min(sizeof(context->header) - context->heard, got - used);
++
++				memcpy(context->header + context->heard, chunk + used, take);
++				context->heard += take;
++				used += take;
++				if (context->heard < sizeof(context->header))
++					continue;
++				memcpy(&context->kind, context->header, 4);
++				memcpy(&context->left, context->header + 4, 4);
++				context->padding = (8 - (context->left & 7)) & 7;
++				if (!context->left) {
++					sinty_gpu_take_record(context, NULL, 0);
++					if (!context->padding)
++						context->heard = 0;
++				}
++				continue;
++			}
++			if (context->left) {
++				u32 take = min_t(size_t, context->left, got - used);
++
++				if (context->kind == SINTY_PIPE_RECORD_DATA) {
++					sinty_gpu_take_record(context, chunk + used, take);
++				} else {
++					u32 room = sizeof(context->small) - context->have;
++					u32 kept = min(take, room);
++
++					memcpy(context->small + context->have, chunk + used, kept);
++					context->have += kept;
++				}
++				context->left -= take;
++				used += take;
++				if (!context->left && context->kind != SINTY_PIPE_RECORD_DATA) {
++					sinty_gpu_take_record(context, context->small, context->have);
++					context->have = 0;
++				}
++				if (!context->left && !context->padding)
++					context->heard = 0;
++				continue;
++			}
++			{
++				u32 take = min_t(size_t, context->padding, got - used);
++
++				context->padding -= take;
++				used += take;
++				if (!context->padding)
++					context->heard = 0;
++			}
++		}
++	}
++	if (context->hung_up || sinty_pipe_channel_hung_up(context->channel)) {
++		context->hung_up = true;
++		sinty_gpu_fail_pending(context);
++	}
++	wake_up_all(&context->replies);
++}
++
++static void sinty_gpu_notify(void *data)
++{
++	struct sinty_gpu_context *context = data;
++
++	queue_work(system_unbound_wq, &context->drain);
++}
++
++static int sinty_gpu_send(struct sinty_gpu_context *context, u32 command,
++			  const void *words, u32 length)
++{
++	u32 header[2] = { DIV_ROUND_UP(length, 4), command };
++	int ret;
++
++	if (command == VCMD_CREATE_RENDERER)
++		header[0] = length;
++	ret = sinty_pipe_channel_send(context->channel, header, sizeof(header));
++	if (ret || !length)
++		return ret;
++	return sinty_pipe_channel_send(context->channel, words, length);
++}
++
++static bool sinty_gpu_heard(struct sinty_gpu_context *context, size_t want)
++{
++	bool done;
++
++	spin_lock(&context->lock);
++	done = context->streamed >= want || context->hung_up;
++	spin_unlock(&context->lock);
++	return done;
++}
++
++static int sinty_gpu_answer(struct sinty_gpu_context *context, u32 command, void *out,
++			    size_t need, size_t room, bool handed)
++{
++	size_t want = 8 + need + (handed ? 1 : 0);
++	size_t body;
++	u32 header[2];
++	long left;
++
++	left = wait_event_timeout(context->replies, sinty_gpu_heard(context, want),
++				  SINTY_GPU_TIMEOUT);
++	spin_lock(&context->lock);
++	if (context->hung_up || !left || context->streamed < want) {
++		context->hung_up = true;
++		spin_unlock(&context->lock);
++		return -EIO;
++	}
++	memcpy(header, context->stream, 8);
++	body = (size_t)header[VTEST_CMD_LEN] * 4;
++	if (header[VTEST_CMD_ID] != command || body < need ||
++	    8 + body + 1 > SINTY_GPU_REPLY_LIMIT) {
++		context->hung_up = true;
++		spin_unlock(&context->lock);
++		return -EPROTO;
++	}
++	want = 8 + body + (handed ? 1 : 0);
++	if (context->streamed < want) {
++		spin_unlock(&context->lock);
++		left = wait_event_timeout(context->replies, sinty_gpu_heard(context, want),
++					  SINTY_GPU_TIMEOUT);
++		spin_lock(&context->lock);
++		if (context->hung_up || !left || context->streamed < want) {
++			context->hung_up = true;
++			spin_unlock(&context->lock);
++			return -EIO;
++		}
++	}
++	memcpy(out, context->stream + 8, min(body, room));
++	memmove(context->stream, context->stream + want, context->streamed - want);
++	context->streamed -= want;
++	spin_unlock(&context->lock);
++	return min(body, room);
++}
++
++static int sinty_gpu_reply(struct sinty_gpu_context *context, u32 command, void *out,
++			   size_t size, bool handed)
++{
++	int ret = sinty_gpu_answer(context, command, out, size, size, handed);
++
++	return ret < 0 ? ret : 0;
++}
++
++static struct sinty_gpu_blob *sinty_gpu_take_blob(struct sinty_gpu_context *context)
++{
++	struct sinty_gpu_blob *blob;
++
++	spin_lock(&context->lock);
++	blob = list_first_entry_or_null(&context->blobs, struct sinty_gpu_blob, link);
++	if (blob)
++		list_del(&blob->link);
++	spin_unlock(&context->lock);
++	return blob;
++}
++
++static int sinty_gpu_connect(struct sinty_gpu_context *context)
++{
++	static const char name[] = "sinty";
++	u32 version = SINTY_GPU_PROTOCOL;
++	u32 spoken;
++	int ret;
++
++	if (context->channel)
++		return context->hung_up ? -EIO : 0;
++	context->channel = sinty_pipe_channel_open(context->gpu->pipe, sinty_gpu_notify, context);
++	if (IS_ERR(context->channel)) {
++		ret = PTR_ERR(context->channel);
++		context->channel = NULL;
++		return ret;
++	}
++	ret = sinty_pipe_channel_connect(context->channel, SINTY_PIPE_SERVICE_VTEST);
++	if (!ret)
++		ret = sinty_gpu_send(context, VCMD_CREATE_RENDERER, name, sizeof(name));
++	if (!ret)
++		ret = sinty_gpu_send(context, VCMD_PING_PROTOCOL_VERSION, NULL, 0);
++	if (!ret)
++		ret = sinty_gpu_reply(context, VCMD_PING_PROTOCOL_VERSION, &spoken, 0, false);
++	if (!ret)
++		ret = sinty_gpu_send(context, VCMD_PROTOCOL_VERSION, &version, sizeof(version));
++	if (!ret)
++		ret = sinty_gpu_reply(context, VCMD_PROTOCOL_VERSION, &spoken, sizeof(spoken), false);
++	if (!ret && spoken < 3)
++		ret = -EPROTONOSUPPORT;
++	if (ret)
++		context->hung_up = true;
++	return ret;
++}
++
++static int sinty_gpu_getparam(struct drm_device *drm, void *data, struct drm_file *file)
++{
++	struct drm_virtgpu_getparam *param = data;
++	int value;
++
++	switch (param->param) {
++	case VIRTGPU_PARAM_3D_FEATURES:
++	case VIRTGPU_PARAM_CAPSET_QUERY_FIX:
++	case VIRTGPU_PARAM_RESOURCE_BLOB:
++	case VIRTGPU_PARAM_HOST_VISIBLE:
++	case VIRTGPU_PARAM_CONTEXT_INIT:
++		value = 1;
++		break;
++	case VIRTGPU_PARAM_CROSS_DEVICE:
++		value = 0;
++		break;
++	case VIRTGPU_PARAM_SUPPORTED_CAPSET_IDs:
++		value = BIT(SINTY_GPU_CAPSET_VIRGL2) | BIT(SINTY_GPU_CAPSET_VENUS);
++		break;
++	default:
++		return -EINVAL;
++	}
++	if (copy_to_user(u64_to_user_ptr(param->value), &value, sizeof(value)))
++		return -EFAULT;
++	return 0;
++}
++
++static int sinty_gpu_get_caps(struct drm_device *drm, void *data, struct drm_file *file)
++{
++	struct sinty_gpu_context *context = file->driver_priv;
++	struct drm_virtgpu_get_caps *caps = data;
++	u32 request[2] = { caps->cap_set_id, caps->cap_set_ver };
++	u32 *answer;
++	int got, ret;
++
++	if ((caps->cap_set_id != SINTY_GPU_CAPSET_VENUS &&
++	     caps->cap_set_id != SINTY_GPU_CAPSET_VIRGL2) ||
++	    caps->size > SINTY_GPU_REPLY_LIMIT / 2)
++		return -EINVAL;
++	answer = kvzalloc(4 + caps->size, GFP_KERNEL);
++	if (!answer)
++		return -ENOMEM;
++	mutex_lock(&context->request);
++	ret = sinty_gpu_connect(context);
++	if (!ret)
++		ret = sinty_gpu_send(context, VCMD_GET_CAPSET, request, sizeof(request));
++	got = ret ? ret : sinty_gpu_answer(context, VCMD_GET_CAPSET, answer, 4, 4 + caps->size,
++					   false);
++	mutex_unlock(&context->request);
++	if (got < 0) {
++		ret = got;
++		goto out;
++	}
++	if (!answer[0]) {
++		ret = -EINVAL;
++		goto out;
++	}
++	ret = 0;
++	if (copy_to_user(u64_to_user_ptr(caps->addr), answer + 1, caps->size))
++		ret = -EFAULT;
++out:
++	kvfree(answer);
++	return ret;
++}
++
++static int sinty_gpu_context_init(struct drm_device *drm, void *data, struct drm_file *file)
++{
++	struct sinty_gpu_context *context = file->driver_priv;
++	struct drm_virtgpu_context_init *init = data;
++	struct drm_virtgpu_context_set_param param;
++	u32 capset = 0, rings = 1;
++	u32 index;
++	int ret;
++
++	for (index = 0; index < init->num_params; index++) {
++		if (copy_from_user(&param, u64_to_user_ptr(init->ctx_set_params) +
++				   index * sizeof(param), sizeof(param)))
++			return -EFAULT;
++		switch (param.param) {
++		case VIRTGPU_CONTEXT_PARAM_CAPSET_ID:
++			capset = param.value;
++			break;
++		case VIRTGPU_CONTEXT_PARAM_NUM_RINGS:
++			if (!param.value || param.value > SINTY_GPU_RINGS)
++				return -EINVAL;
++			rings = param.value;
++			break;
++		case VIRTGPU_CONTEXT_PARAM_POLL_RINGS_MASK:
++			break;
++		default:
++			return -EINVAL;
++		}
++	}
++	if (capset != SINTY_GPU_CAPSET_VENUS && capset != SINTY_GPU_CAPSET_VIRGL2)
++		return -EINVAL;
++	mutex_lock(&context->request);
++	if (context->ready) {
++		ret = -EEXIST;
++		goto out;
++	}
++	ret = sinty_gpu_connect(context);
++	if (!ret)
++		ret = sinty_gpu_send(context, VCMD_CONTEXT_INIT, &capset, sizeof(capset));
++	for (index = 0; !ret && index < rings; index++) {
++		u64 zero = 0;
++
++		ret = sinty_gpu_send(context, VCMD_SYNC_CREATE, &zero, sizeof(zero));
++		if (!ret)
++			ret = sinty_gpu_reply(context, VCMD_SYNC_CREATE, &context->syncs[index],
++					      sizeof(u32), false);
++		context->points[index] = 0;
++	}
++	if (!ret) {
++		context->capset = capset;
++		context->rings = rings;
++		context->fence_context = dma_fence_context_alloc(rings);
++		context->ready = true;
++	}
++out:
++	mutex_unlock(&context->request);
++	return ret;
++}
++
++static void sinty_gpu_context_free(struct kref *ref)
++{
++	struct sinty_gpu_context *context = container_of(ref, struct sinty_gpu_context, ref);
++
++	xa_destroy(&context->waits);
++	kvfree(context->stream);
++	kfree(context);
++}
++
++static void sinty_gpu_object_free(struct drm_gem_object *base)
++{
++	struct sinty_gpu_object *object = to_sinty_object(base);
++	struct sinty_gpu *gpu = to_sinty_gpu(base->dev);
++	struct sinty_gpu_context *owner = object->owner;
++
++	mutex_lock(&owner->request);
++	if (owner->channel && !owner->hung_up)
++		sinty_gpu_send(owner, VCMD_RESOURCE_UNREF, &object->resource, sizeof(u32));
++	mutex_unlock(&owner->request);
++	kref_put(&owner->ref, sinty_gpu_context_free);
++	sinty_pipe_free(gpu->pipe, object->offset);
++	drm_gem_object_release(base);
++	kfree(object);
++}
++
++static int sinty_gpu_object_mmap(struct drm_gem_object *base, struct vm_area_struct *vma)
++{
++	struct sinty_gpu_object *object = to_sinty_object(base);
++	struct sinty_gpu *gpu = to_sinty_gpu(base->dev);
++	unsigned long start = PHYS_PFN(sinty_pipe_window(gpu->pipe) + object->offset);
++
++	if (vma->vm_end - vma->vm_start > base->size)
++		return -EINVAL;
++	vma->vm_pgoff = 0;
++	vm_flags_set(vma, VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP);
++	return remap_pfn_range(vma, vma->vm_start, start, vma->vm_end - vma->vm_start,
++			       vma->vm_page_prot);
++}
++
++static struct sg_table *sinty_gpu_map_dma_buf(struct dma_buf_attachment *attach,
++					      enum dma_data_direction dir)
++{
++	struct drm_gem_object *base = attach->dmabuf->priv;
++	struct sinty_gpu *gpu = to_sinty_gpu(base->dev);
++	phys_addr_t start = sinty_pipe_window(gpu->pipe) + to_sinty_object(base)->offset;
++	struct sg_table *sgt;
++	dma_addr_t address;
++	int ret;
++
++	sgt = kzalloc(sizeof(*sgt), GFP_KERNEL);
++	if (!sgt)
++		return ERR_PTR(-ENOMEM);
++	ret = sg_alloc_table(sgt, 1, GFP_KERNEL);
++	if (ret) {
++		kfree(sgt);
++		return ERR_PTR(ret);
++	}
++	address = dma_map_resource(attach->dev, start, base->size, dir, DMA_ATTR_SKIP_CPU_SYNC);
++	if (dma_mapping_error(attach->dev, address)) {
++		sg_free_table(sgt);
++		kfree(sgt);
++		return ERR_PTR(-EIO);
++	}
++	sgt->sgl->length = base->size;
++	sg_dma_address(sgt->sgl) = address;
++	sg_dma_len(sgt->sgl) = base->size;
++	return sgt;
++}
++
++static void sinty_gpu_unmap_dma_buf(struct dma_buf_attachment *attach, struct sg_table *sgt,
++				    enum dma_data_direction dir)
++{
++	dma_unmap_resource(attach->dev, sg_dma_address(sgt->sgl), sg_dma_len(sgt->sgl), dir,
++			   DMA_ATTR_SKIP_CPU_SYNC);
++	sg_free_table(sgt);
++	kfree(sgt);
++}
++
++/*
++ * Copies an image of the host's GPU into the pages of its buffer, so whoever
++ * reads those outside the GPU finds what was drawn.
++ */
++static int sinty_gpu_begin_cpu_access(struct dma_buf *dmabuf, enum dma_data_direction dir)
++{
++	struct sinty_gpu_object *object = to_sinty_object(dmabuf->priv);
++	struct sinty_gpu_context *owner = object->owner;
++	u32 request[12] = { object->resource, 0, object->stride };
++	u32 none;
++	int ret;
++
++	if (!object->width || dir == DMA_TO_DEVICE)
++		return 0;
++	request[7] = object->width;
++	request[8] = object->height;
++	request[9] = 1;
++	mutex_lock(&owner->request);
++	ret = sinty_gpu_send(owner, VCMD_SINTY_TRANSFER_GET, request, sizeof(request));
++	if (!ret)
++		ret = sinty_gpu_send(owner, VCMD_SINTY_SETTLE, NULL, 0);
++	if (!ret)
++		ret = sinty_gpu_reply(owner, VCMD_SINTY_SETTLE, &none, 0, false);
++	mutex_unlock(&owner->request);
++	return ret;
++}
++
++static const struct dma_buf_ops sinty_gpu_dmabuf_ops = {
++	.begin_cpu_access = sinty_gpu_begin_cpu_access,
++	.map_dma_buf = sinty_gpu_map_dma_buf,
++	.unmap_dma_buf = sinty_gpu_unmap_dma_buf,
++	.release = drm_gem_dmabuf_release,
++	.mmap = drm_gem_dmabuf_mmap,
++};
++
++static struct dma_buf *sinty_gpu_object_export(struct drm_gem_object *base, int flags)
++{
++	DEFINE_DMA_BUF_EXPORT_INFO(info);
++
++	info.ops = &sinty_gpu_dmabuf_ops;
++	info.size = base->size;
++	info.flags = flags;
++	info.priv = base;
++	info.resv = base->resv;
++	return drm_gem_dmabuf_export(base->dev, &info);
++}
++
++static struct drm_gem_object *sinty_gpu_import(struct drm_device *drm, struct dma_buf *dmabuf)
++{
++	struct drm_gem_object *base = dmabuf->priv;
++
++	if (dmabuf->ops != &sinty_gpu_dmabuf_ops || base->dev != drm)
++		return ERR_PTR(-EOPNOTSUPP);
++	drm_gem_object_get(base);
++	return base;
++}
++
++static int sinty_gpu_object_open(struct drm_gem_object *base, struct drm_file *file)
++{
++	struct sinty_gpu_object *object = to_sinty_object(base);
++	struct sinty_gpu_context *context = file->driver_priv;
++	u32 held = 0;
++	int ret;
++
++	if (!context || context == object->owner)
++		return 0;
++	mutex_lock(&context->request);
++	ret = sinty_gpu_connect(context);
++	if (!ret)
++		ret = sinty_gpu_send(context, VCMD_SINTY_ATTACH, &object->resource, sizeof(u32));
++	if (!ret)
++		ret = sinty_gpu_reply(context, VCMD_SINTY_ATTACH, &held, sizeof(held), false);
++	mutex_unlock(&context->request);
++	if (ret)
++		return ret;
++	return held ? 0 : -ENOENT;
++}
++
++static void sinty_gpu_object_close(struct drm_gem_object *base, struct drm_file *file)
++{
++	struct sinty_gpu_object *object = to_sinty_object(base);
++	struct sinty_gpu_context *context = file->driver_priv;
++
++	if (!context || context == object->owner)
++		return;
++	mutex_lock(&context->request);
++	if (context->channel && !context->hung_up)
++		sinty_gpu_send(context, VCMD_RESOURCE_UNREF, &object->resource, sizeof(u32));
++	mutex_unlock(&context->request);
++}
++
++static const struct drm_gem_object_funcs sinty_gpu_object_funcs = {
++	.free = sinty_gpu_object_free,
++	.open = sinty_gpu_object_open,
++	.close = sinty_gpu_object_close,
++	.mmap = sinty_gpu_object_mmap,
++	.export = sinty_gpu_object_export,
++};
++
++static int sinty_gpu_publish(struct drm_device *drm, struct drm_file *file,
++			     struct sinty_gpu_context *context, u32 resource,
++			     struct sinty_gpu_blob *blob, u64 size, u64 blob_id,
++			     const struct drm_virtgpu_resource_create *image, u32 *handle)
++{
++	struct sinty_gpu *gpu = to_sinty_gpu(drm);
++	struct sinty_gpu_object *object;
++	int ret;
++
++	sinty_pipe_claim(gpu->pipe, blob->offset);
++	object = kzalloc(sizeof(*object), GFP_KERNEL);
++	if (!object) {
++		sinty_pipe_free(gpu->pipe, blob->offset);
++		kfree(blob);
++		return -ENOMEM;
++	}
++	object->base.funcs = &sinty_gpu_object_funcs;
++	kref_get(&context->ref);
++	object->owner = context;
++	object->resource = resource;
++	object->offset = blob->offset;
++	object->blob_id = blob_id;
++	if (image) {
++		object->classic = true;
++		object->stride = image->stride;
++	}
++	if (image && image->height > 1 && image->depth <= 1 && !image->nr_samples) {
++		object->width = image->width;
++		object->height = image->height;
++	}
++	drm_gem_private_object_init(drm, &object->base, PAGE_ALIGN(min_t(u64, size, blob->size)));
++	kfree(blob);
++	ret = drm_gem_create_mmap_offset(&object->base);
++	if (!ret)
++		ret = drm_gem_handle_create(file, &object->base, handle);
++	drm_gem_object_put(&object->base);
++	return ret;
++}
++
++static int sinty_gpu_take_resource(struct sinty_gpu_context *context, u32 resource,
++				   struct sinty_gpu_blob **taken)
++{
++	struct sinty_gpu *gpu = context->gpu;
++	struct sinty_gpu_blob *blob = sinty_gpu_take_blob(context);
++
++	if (!blob || !blob->size || blob->offset >= sinty_pipe_window_size(gpu->pipe)) {
++		sinty_gpu_send(context, VCMD_RESOURCE_UNREF, &resource, sizeof(resource));
++		kfree(blob);
++		return -ENOMEM;
++	}
++	*taken = blob;
++	return 0;
++}
++
++static int sinty_gpu_resource_create(struct drm_device *drm, void *data, struct drm_file *file)
++{
++	struct sinty_gpu_context *context = file->driver_priv;
++	struct drm_virtgpu_resource_create *create = data;
++	struct sinty_gpu_blob *blob = NULL;
++	u32 request[11];
++	u32 resource;
++	int ret;
++
++	if (!create->size || create->size > SZ_1G)
++		return -EINVAL;
++	request[0] = create->target;
++	request[1] = create->format;
++	request[2] = create->bind;
++	request[3] = create->width;
++	request[4] = create->height;
++	request[5] = create->depth;
++	request[6] = create->array_size;
++	request[7] = create->last_level;
++	request[8] = create->nr_samples;
++	request[9] = create->flags;
++	request[10] = PAGE_ALIGN(create->size);
++
++	mutex_lock(&context->request);
++	ret = sinty_gpu_connect(context);
++	if (!ret)
++		ret = sinty_gpu_send(context, VCMD_SINTY_RESOURCE_CREATE, request, sizeof(request));
++	if (!ret)
++		ret = sinty_gpu_reply(context, VCMD_SINTY_RESOURCE_CREATE, &resource,
++				      sizeof(resource), true);
++	if (!ret)
++		ret = sinty_gpu_take_resource(context, resource, &blob);
++	mutex_unlock(&context->request);
++	if (ret)
++		return ret;
++	ret = sinty_gpu_publish(drm, file, context, resource, blob, request[10], 0, create,
++				&create->bo_handle);
++	if (ret)
++		return ret;
++	create->res_handle = resource;
++	return 0;
++}
++
++static int sinty_gpu_transfer(struct drm_file *file, u32 handle, u32 command,
++			      const struct drm_virtgpu_3d_box *box, u32 level, u64 offset,
++			      u32 stride, u32 layer_stride)
++{
++	struct sinty_gpu_context *context = file->driver_priv;
++	struct drm_gem_object *base = drm_gem_object_lookup(file, handle);
++	u32 request[12];
++	int ret;
++
++	if (!base)
++		return -ENOENT;
++	request[0] = to_sinty_object(base)->resource;
++	request[1] = level;
++	request[2] = stride;
++	request[3] = layer_stride;
++	request[4] = box->x;
++	request[5] = box->y;
++	request[6] = box->z;
++	request[7] = box->w;
++	request[8] = box->h;
++	request[9] = box->d;
++	request[10] = lower_32_bits(offset);
++	request[11] = upper_32_bits(offset);
++	drm_gem_object_put(base);
++	mutex_lock(&context->request);
++	ret = sinty_gpu_connect(context);
++	if (!ret)
++		ret = sinty_gpu_send(context, command, request, sizeof(request));
++	mutex_unlock(&context->request);
++	return ret;
++}
++
++static int sinty_gpu_transfer_to_host(struct drm_device *drm, void *data, struct drm_file *file)
++{
++	struct drm_virtgpu_3d_transfer_to_host *put = data;
++
++	return sinty_gpu_transfer(file, put->bo_handle, VCMD_SINTY_TRANSFER_PUT, &put->box,
++				  put->level, put->offset, put->stride, put->layer_stride);
++}
++
++static int sinty_gpu_transfer_from_host(struct drm_device *drm, void *data, struct drm_file *file)
++{
++	struct drm_virtgpu_3d_transfer_from_host *get = data;
++
++	return sinty_gpu_transfer(file, get->bo_handle, VCMD_SINTY_TRANSFER_GET, &get->box,
++				  get->level, get->offset, get->stride, get->layer_stride);
++}
++
++static int sinty_gpu_create_blob(struct drm_device *drm, void *data, struct drm_file *file)
++{
++	struct sinty_gpu_context *context = file->driver_priv;
++	struct drm_virtgpu_resource_create_blob *create = data;
++	struct sinty_gpu_blob *blob = NULL;
++	u32 request[6];
++	u32 resource;
++	int ret;
++
++	if (create->blob_mem != VIRTGPU_BLOB_MEM_HOST3D || !create->size ||
++	    !PAGE_ALIGNED(create->size) || create->cmd_size)
++		return -EINVAL;
++	request[0] = create->blob_mem;
++	request[1] = create->blob_flags;
++	request[2] = lower_32_bits(create->size);
++	request[3] = upper_32_bits(create->size);
++	request[4] = lower_32_bits(create->blob_id);
++	request[5] = upper_32_bits(create->blob_id);
++
++	mutex_lock(&context->request);
++	ret = context->ready ? 0 : -EINVAL;
++	if (!ret)
++		ret = sinty_gpu_send(context, VCMD_RESOURCE_CREATE_BLOB, request, sizeof(request));
++	if (!ret)
++		ret = sinty_gpu_reply(context, VCMD_RESOURCE_CREATE_BLOB, &resource,
++				      sizeof(resource), true);
++	if (!ret)
++		ret = sinty_gpu_take_resource(context, resource, &blob);
++	mutex_unlock(&context->request);
++	if (ret)
++		return ret;
++
++	ret = sinty_gpu_publish(drm, file, context, resource, blob, create->size, create->blob_id,
++				NULL, &create->bo_handle);
++	if (ret)
++		return ret;
++	create->res_handle = resource;
++	return 0;
++}
++
++static int sinty_gpu_resource_info(struct drm_device *drm, void *data, struct drm_file *file)
++{
++	struct drm_virtgpu_resource_info *info = data;
++	struct drm_gem_object *base = drm_gem_object_lookup(file, info->bo_handle);
++
++	if (!base)
++		return -ENOENT;
++	info->res_handle = to_sinty_object(base)->resource;
++	info->size = base->size;
++	info->blob_mem = to_sinty_object(base)->classic ? 0 : VIRTGPU_BLOB_MEM_HOST3D;
++	drm_gem_object_put(base);
++	return 0;
++}
++
++static int sinty_gpu_map(struct drm_device *drm, void *data, struct drm_file *file)
++{
++	struct drm_virtgpu_map *map = data;
++	struct drm_gem_object *base = drm_gem_object_lookup(file, map->handle);
++
++	if (!base)
++		return -ENOENT;
++	map->offset = drm_vma_node_offset_addr(&base->vma_node);
++	drm_gem_object_put(base);
++	return 0;
++}
++
++static int sinty_gpu_execbuffer(struct drm_device *drm, void *data, struct drm_file *file)
++{
++	struct sinty_gpu_context *context = file->driver_priv;
++	struct drm_virtgpu_execbuffer *exec = data;
++	struct sinty_gpu_pending *pending = NULL;
++	struct sinty_gpu_fence *fence = NULL;
++	struct sync_file *sync = NULL;
++	u32 ring = 0, words, *submit = NULL;
++	u32 wait[5];
++	int out = -1;
++	int ret;
++
++	if (exec->flags & ~(VIRTGPU_EXECBUF_FENCE_FD_IN | VIRTGPU_EXECBUF_FENCE_FD_OUT |
++			    VIRTGPU_EXECBUF_RING_IDX))
++		return -EINVAL;
++	if (exec->num_in_syncobjs || exec->num_out_syncobjs)
++		return -EINVAL;
++	if (exec->size > SINTY_GPU_COMMAND_LIMIT || exec->size % 4)
++		return -EINVAL;
++	if (exec->flags & VIRTGPU_EXECBUF_RING_IDX)
++		ring = exec->ring_idx;
++
++	if (exec->flags & VIRTGPU_EXECBUF_FENCE_FD_IN) {
++		struct dma_fence *in = sync_file_get_fence(exec->fence_fd);
++		long waited;
++
++		if (!in)
++			return -EINVAL;
++		waited = dma_fence_wait(in, true);
++		dma_fence_put(in);
++		if (waited < 0)
++			return waited;
++	}
++
++	words = 9 + exec->size / 4 + 3;
++	submit = kvmalloc_array(words, sizeof(u32), GFP_KERNEL);
++	if (!submit)
++		return -ENOMEM;
++	if (copy_from_user(submit + 9, u64_to_user_ptr(exec->command), exec->size)) {
++		ret = -EFAULT;
++		goto free;
++	}
++
++	if (exec->flags & VIRTGPU_EXECBUF_FENCE_FD_OUT) {
++		fence = kzalloc(sizeof(*fence), GFP_KERNEL);
++		pending = kzalloc(sizeof(*pending), GFP_KERNEL);
++		out = get_unused_fd_flags(O_CLOEXEC);
++		if (!fence || !pending || out < 0) {
++			ret = out < 0 ? out : -ENOMEM;
++			goto free;
++		}
++		spin_lock_init(&fence->lock);
++	}
++
++	mutex_lock(&context->request);
++	if (!context->ready || ring >= context->rings) {
++		ret = -EINVAL;
++		goto unlock;
++	}
++	context->points[ring]++;
++	submit[0] = 1;
++	submit[1] = VCMD_SUBMIT_CMD2_FLAG_RING_IDX;
++	submit[2] = 9;
++	submit[3] = exec->size / 4;
++	submit[4] = 9 + exec->size / 4;
++	submit[5] = 1;
++	submit[6] = ring;
++	submit[7] = 0;
++	submit[8] = 0;
++	submit[words - 3] = context->syncs[ring];
++	submit[words - 2] = lower_32_bits(context->points[ring]);
++	submit[words - 1] = upper_32_bits(context->points[ring]);
++	ret = sinty_gpu_send(context, VCMD_SUBMIT_CMD2, submit, words * 4);
++	if (ret || !fence)
++		goto unlock;
++
++	dma_fence_init(&fence->base, &sinty_gpu_fence_ops, &fence->lock,
++		       context->fence_context + ring, context->points[ring]);
++	pending->fence = dma_fence_get(&fence->base);
++	spin_lock(&context->lock);
++	list_add_tail(&pending->link, &context->pending);
++	spin_unlock(&context->lock);
++	pending = NULL;
++	wait[0] = 0;
++	wait[1] = SINTY_GPU_WAIT_FOREVER;
++	wait[2] = context->syncs[ring];
++	wait[3] = lower_32_bits(context->points[ring]);
++	wait[4] = upper_32_bits(context->points[ring]);
++	ret = sinty_gpu_send(context, VCMD_SYNC_WAIT, wait, sizeof(wait));
++	if (!ret)
++		ret = sinty_gpu_reply(context, VCMD_SYNC_WAIT, wait, 0, true);
++	if (ret) {
++		mutex_unlock(&context->request);
++		sinty_gpu_fail_pending(context);
++		goto drop;
++	}
++	sync = sync_file_create(&fence->base);
++	mutex_unlock(&context->request);
++	if (!sync) {
++		ret = -ENOMEM;
++		goto drop;
++	}
++	exec->fence_fd = out;
++	fd_install(out, sync->file);
++	dma_fence_put(&fence->base);
++	kvfree(submit);
++	return 0;
++
++unlock:
++	mutex_unlock(&context->request);
++free:
++	kfree(fence);
++	kfree(pending);
++	if (out >= 0)
++		put_unused_fd(out);
++	kvfree(submit);
++	return ret;
++drop:
++	dma_fence_put(&fence->base);
++	put_unused_fd(out);
++	kvfree(submit);
++	return ret;
++}
++
++static int sinty_gpu_wait(struct drm_device *drm, void *data, struct drm_file *file)
++{
++	struct sinty_gpu_context *context = file->driver_priv;
++	struct drm_virtgpu_3d_wait *wait = data;
++	struct drm_gem_object *base = drm_gem_object_lookup(file, wait->handle);
++	u32 none;
++	int ret;
++
++	if (!base)
++		return -ENOENT;
++	drm_gem_object_put(base);
++	if (wait->flags & VIRTGPU_WAIT_NOWAIT)
++		return 0;
++	mutex_lock(&context->request);
++	ret = sinty_gpu_connect(context);
++	if (!ret)
++		ret = sinty_gpu_send(context, VCMD_SINTY_SETTLE, NULL, 0);
++	if (!ret)
++		ret = sinty_gpu_reply(context, VCMD_SINTY_SETTLE, &none, 0, false);
++	mutex_unlock(&context->request);
++	return ret;
++}
++
++static int sinty_gpu_open(struct drm_device *drm, struct drm_file *file)
++{
++	struct sinty_gpu_context *context;
++
++	context = kzalloc(sizeof(*context), GFP_KERNEL);
++	if (!context)
++		return -ENOMEM;
++	context->stream = kvmalloc(SINTY_GPU_REPLY_LIMIT, GFP_KERNEL);
++	if (!context->stream) {
++		kfree(context);
++		return -ENOMEM;
++	}
++	kref_init(&context->ref);
++	context->gpu = to_sinty_gpu(drm);
++	mutex_init(&context->request);
++	spin_lock_init(&context->lock);
++	INIT_WORK(&context->drain, sinty_gpu_drain);
++	init_waitqueue_head(&context->replies);
++	INIT_LIST_HEAD(&context->blobs);
++	INIT_LIST_HEAD(&context->pending);
++	xa_init(&context->waits);
++	file->driver_priv = context;
++	return 0;
++}
++
++static void sinty_gpu_postclose(struct drm_device *drm, struct drm_file *file)
++{
++	struct sinty_gpu_context *context = file->driver_priv;
++	struct sinty_gpu_blob *blob, *next;
++
++	mutex_lock(&context->request);
++	if (context->channel) {
++		sinty_pipe_channel_mute(context->channel);
++		cancel_work_sync(&context->drain);
++		sinty_pipe_channel_close(context->channel);
++		context->channel = NULL;
++	}
++	context->hung_up = true;
++	mutex_unlock(&context->request);
++	sinty_gpu_fail_pending(context);
++	list_for_each_entry_safe(blob, next, &context->blobs, link) {
++		sinty_pipe_free(context->gpu->pipe, blob->offset);
++		kfree(blob);
++	}
++	kref_put(&context->ref, sinty_gpu_context_free);
++}
++
++static const struct drm_ioctl_desc sinty_gpu_ioctls[] = {
++	DRM_IOCTL_DEF_DRV(VIRTGPU_MAP, sinty_gpu_map, DRM_RENDER_ALLOW),
++	DRM_IOCTL_DEF_DRV(VIRTGPU_RESOURCE_CREATE, sinty_gpu_resource_create, DRM_RENDER_ALLOW),
++	DRM_IOCTL_DEF_DRV(VIRTGPU_TRANSFER_FROM_HOST, sinty_gpu_transfer_from_host,
++			  DRM_RENDER_ALLOW),
++	DRM_IOCTL_DEF_DRV(VIRTGPU_TRANSFER_TO_HOST, sinty_gpu_transfer_to_host, DRM_RENDER_ALLOW),
++	DRM_IOCTL_DEF_DRV(VIRTGPU_EXECBUFFER, sinty_gpu_execbuffer, DRM_RENDER_ALLOW),
++	DRM_IOCTL_DEF_DRV(VIRTGPU_GETPARAM, sinty_gpu_getparam, DRM_RENDER_ALLOW),
++	DRM_IOCTL_DEF_DRV(VIRTGPU_RESOURCE_INFO, sinty_gpu_resource_info, DRM_RENDER_ALLOW),
++	DRM_IOCTL_DEF_DRV(VIRTGPU_WAIT, sinty_gpu_wait, DRM_RENDER_ALLOW),
++	DRM_IOCTL_DEF_DRV(VIRTGPU_GET_CAPS, sinty_gpu_get_caps, DRM_RENDER_ALLOW),
++	DRM_IOCTL_DEF_DRV(VIRTGPU_RESOURCE_CREATE_BLOB, sinty_gpu_create_blob, DRM_RENDER_ALLOW),
++	DRM_IOCTL_DEF_DRV(VIRTGPU_CONTEXT_INIT, sinty_gpu_context_init, DRM_RENDER_ALLOW),
++};
++
++DEFINE_DRM_GEM_FOPS(sinty_gpu_fops);
++
++static const struct drm_driver sinty_gpu_driver = {
++	.driver_features = DRIVER_GEM | DRIVER_RENDER,
++	.open = sinty_gpu_open,
++	.postclose = sinty_gpu_postclose,
++	.ioctls = sinty_gpu_ioctls,
++	.num_ioctls = ARRAY_SIZE(sinty_gpu_ioctls),
++	.fops = &sinty_gpu_fops,
++	.gem_prime_import = sinty_gpu_import,
++	.name = "virtio_gpu",
++	.desc = "Sinty microVM GPU",
++	.major = 0,
++	.minor = 1,
++	.patchlevel = 0,
++};
++
++static int sinty_gpu_probe(struct platform_device *pdev)
++{
++	struct sinty_pipe *pipe = sinty_pipe_from_device(&pdev->dev);
++	struct sinty_gpu *gpu;
++
++	if (!pipe)
++		return -ENODEV;
++	gpu = devm_drm_dev_alloc(&pdev->dev, &sinty_gpu_driver, struct sinty_gpu, drm);
++	if (IS_ERR(gpu))
++		return PTR_ERR(gpu);
++	gpu->pipe = pipe;
++	platform_set_drvdata(pdev, gpu);
++	return drm_dev_register(&gpu->drm, 0);
++}
++
++static void sinty_gpu_remove(struct platform_device *pdev)
++{
++	struct sinty_gpu *gpu = platform_get_drvdata(pdev);
++
++	drm_dev_unregister(&gpu->drm);
++}
++
++static struct platform_driver sinty_gpu_platform = {
++	.driver = {
++		.name = "sinty-gpu",
++	},
++	.probe = sinty_gpu_probe,
++	.remove = sinty_gpu_remove,
++};
++module_platform_driver(sinty_gpu_platform);
++
++MODULE_DESCRIPTION("Sinty microVM GPU");
++MODULE_LICENSE("GPL");
