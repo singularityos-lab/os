@@ -112,8 +112,7 @@ PY
 echo "[package] loader trust root verified: $(sha256sum "${ATOM_ROOT_PUB}" | cut -c1-16)"
 
 # RootFS
-ROOTFS_TAR=artifacts/rootfs.tar
-bzcat "${BUILD_DIR}/images/rootfs.tar.bz2" > "$ROOTFS_TAR"
+ROOTFS_TAR="${BUILD_DIR}/images/rootfs.tar"
 python3 - "${ATOM_ROOT_PUB}" "$ROOTFS_TAR" <<'PY' || exit 1
 import sys, tarfile
 key = open(sys.argv[1], 'rb').read()
@@ -141,6 +140,7 @@ echo "[package] update agent trust root verified"
 # current tarball.
 rm -f artifacts/rootfs.erofs
 mkfs.erofs --tar=f -z lz4hc,9 ${EROFS_FEATURES} -T"$SOURCE_DATE_EPOCH" -U "$(seed_uuid erofs)" artifacts/rootfs.erofs "$ROOTFS_TAR"
+rm -f "$ROOTFS_TAR"
 
 # Verity
 # Same class as the erofs above: veritysetup format does not truncate a pre-existing
