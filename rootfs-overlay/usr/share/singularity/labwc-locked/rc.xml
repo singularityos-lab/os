@@ -64,6 +64,8 @@
     <keybind key="W-Right"><action name="Execute"><command>/usr/bin/singularity-shortcut snap_right</command></action></keybind>
     <keybind key="W-Up"><action name="Execute"><command>/usr/bin/singularity-shortcut snap_up</command></action></keybind>
     <keybind key="W-Down"><action name="Execute"><command>/usr/bin/singularity-shortcut snap_down</command></action></keybind>
+    <keybind key="W-S-Left"><action name="Execute"><command>/usr/bin/singularity-shortcut send_to_workspace_left</command></action></keybind>
+    <keybind key="W-S-Right"><action name="Execute"><command>/usr/bin/singularity-shortcut send_to_workspace_right</command></action></keybind>
     <keybind key="W-m"><action name="Execute"><command>/usr/bin/singularity-shortcut volume_mute</command></action></keybind>
     <keybind key="Print"><action name="Execute"><command>/usr/bin/singularity-shortcut screenshot_tool</command></action></keybind>
     <keybind key="S-Print"><action name="Execute"><command>/usr/bin/singularity-shortcut screenshot_region</command></action></keybind>
