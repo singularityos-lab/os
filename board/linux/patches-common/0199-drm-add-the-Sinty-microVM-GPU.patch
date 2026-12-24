@@ -8,15 +8,7 @@ virtio-gpu run on it unchanged.
 ---
 --- a/drivers/gpu/drm/Kconfig
 +++ b/drivers/gpu/drm/Kconfig
-@@ -311,6 +311,7 @@
- source "drivers/gpu/drm/exynos/Kconfig"
- source "drivers/gpu/drm/fsl-dcu/Kconfig"
- source "drivers/gpu/drm/gma500/Kconfig"
-+source "drivers/gpu/drm/google/Kconfig"
- source "drivers/gpu/drm/gud/Kconfig"
- source "drivers/gpu/drm/hisilicon/Kconfig"
- source "drivers/gpu/drm/hyperv/Kconfig"
-@@ -350,6 +351,7 @@
+@@ -351,6 +351,7 @@
  source "drivers/gpu/drm/tidss/Kconfig"
  source "drivers/gpu/drm/tilcdc/Kconfig"
  source "drivers/gpu/drm/tiny/Kconfig"
@@ -26,15 +18,7 @@ virtio-gpu run on it unchanged.
  source "drivers/gpu/drm/udl/Kconfig"
 --- a/drivers/gpu/drm/Makefile
 +++ b/drivers/gpu/drm/Makefile
-@@ -190,6 +190,7 @@
- obj-$(CONFIG_DRM_EXYNOS) +=exynos/
- obj-$(CONFIG_DRM_ROCKCHIP) +=rockchip/
- obj-$(CONFIG_DRM_GMA500) += gma500/
-+obj-y += google/
- obj-$(CONFIG_DRM_UDL) += udl/
- obj-$(CONFIG_DRM_AST) += ast/
- obj-$(CONFIG_DRM_ARMADA) += armada/
-@@ -217,6 +218,7 @@
+@@ -218,6 +218,7 @@
  obj-y			+= mxsfb/
  obj-y			+= sysfb/
  obj-y			+= tiny/
