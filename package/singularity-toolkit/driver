@@ -26,7 +26,15 @@ share() {
         '/^dependency (sit|sit\.gio|sinty|sinty\.i18n) .* path /{/scope test|link shared/!s/$/ link shared/}' {} +
 }
 
+# Takes the digests of the local packages again. That reads every package of
+# the lock, so the ones the cache does not hold yet are fetched first.
+refresh() {
+    "$compiler" package refresh-paths . > /dev/null 2>&1 && return
+    "${FOUNDATION_CLI:-foundation}" package prepare . --compiler "$compiler" > /dev/null 2>&1 || true
+    "$compiler" package refresh-paths .
+}
+
 prepare() {
-    "$compiler" package refresh-paths . > /dev/null
+    refresh > /dev/null
     sh "$(dirname "$0")/../foundation/prepare"
 }

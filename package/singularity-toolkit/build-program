@@ -37,7 +37,7 @@ if grep -q '^package sit .* path .*libsinty-own/' foundation.lock; then
         {print ($2 in pinned) ? pinned[$2] : $0}
     ' program=foundation.lock $toolkit_locks foundation.lock > "$work/lock"
     cp "$work/lock" foundation.lock
-    if ! "$compiler" package refresh-paths . > "$work/update" 2>&1; then
+    if ! refresh > "$work/update" 2>&1; then
         echo "${output##*/}: resolving a stale foundation.lock" >&2
         awk '
             FILENAME != manifest && $1 == "package" && $5 == "registry" {pinned[$2] = $3; next}
