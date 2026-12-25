@@ -1,0 +1,32 @@
+package main
+
+import texts
+
+fn base() String { "BR2_x86_64=y\nBR2_PACKAGE_GTK=y\n# note\nBR2_PACKAGE_GTK_DEMO=y\n# BR2_PACKAGE_VIM is not set\nBR2_NAME=\"a b\"\n" }
+
+test "a fragment replaces the settings it names and nothing else" {
+    const made = laid(base(), "# Small.\n# BR2_PACKAGE_GTK is not set\nBR2_NAME=\"c\"\nBR2_NEW=y\n")
+    expect(made == "BR2_x86_64=y\n# note\nBR2_PACKAGE_GTK_DEMO=y\n# BR2_PACKAGE_VIM is not set\n# Small.\n# BR2_PACKAGE_GTK is not set\nBR2_NAME=\"c\"\nBR2_NEW=y\n")
+    expect(laid(base(), "") == base())
+}
+
+test "a fragment that turns off what is not there is reported" {
+    const found = idle(base(), "# BR2_PACKAGE_GTK is not set\n# BR2_PACKAGE_VIM is not set\n# BR2_PACKAGE_GKT is not set\n")
+    expect(texts.Join(found, " ") == "BR2_PACKAGE_VIM BR2_PACKAGE_GKT")
+}
+
+test "a package another one asks for is reported" {
+    const found = returned("# BR2_PACKAGE_GTK is not set\n# BR2_PACKAGE_GTK_DEMO is not set\n", "BR2_PACKAGE_GTK=y\n")
+    expect(texts.Join(found, " ") == "BR2_PACKAGE_GTK")
+}
+
+test "names of packages become symbols and a profile says what it is for" {
+    expect(symbolOf("mesa3d-demos") == "BR2_PACKAGE_MESA3D_DEMOS")
+    expect(summaryOf("# A watch.\n# BR2_X is not set\n") == "A watch.")
+    expect(summaryOf("# BR2_X is not set\n") == "")
+}
+
+test "a package that lost what it needs is reported" {
+    const found = lost("BR2_PACKAGE_SHELL=y\nBR2_PACKAGE_SIT=y\nBR2_NAME=\"x\"\n", "BR2_PACKAGE_SIT=y\n")
+    expect(texts.Join(found, " ") == "BR2_PACKAGE_SHELL")
+}

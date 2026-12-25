@@ -34,7 +34,7 @@ for _ in $(seq 180); do [ -S $sock ] && break; sleep 1; done
 waitfor singularity-desktop 900 || finish "FAIL no desktop session"
 sleep 20
 shell0=$(pidof singularity-desktop)
-labwc0=$(pidof labwc)
+labwc0=$(pidof sinty-compositor)
 for _ in $(seq 60); do
 	st=$(q GET /check 120)
 	case "$st" in *'"state":"available"'*) break ;; esac
@@ -65,7 +65,7 @@ grep -q "ATOM_VERSION=$to" /run/atomloops/live/identity 2>/dev/null || finish "F
 waitfor singularity-desktop 900 || finish "FAIL the desktop did not come back"
 sleep 30
 shell1=$(pidof singularity-desktop)
-labwc1=$(pidof labwc)
+labwc1=$(pidof sinty-compositor)
 echo "shell $shell0 -> $shell1, labwc $labwc0 -> $labwc1"
 [ "$shell1" != "$shell0" ] || finish "FAIL the shell was not restarted"
 case "$class" in

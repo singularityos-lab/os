@@ -1,0 +1,154 @@
+package main
+
+import std.text
+import texts
+
+/// One setting of a Buildroot configuration: the symbol and the whole line.
+struct setting {
+    symbol String
+    on bool
+    line String
+}
+
+/// Reads a line such as BR2_X=y or "# BR2_X is not set"; anything else is no setting.
+fn settingOf(line String) Option<setting> {
+    if text.StartsWith(line, "# BR2_") && text.EndsWith(line, " is not set") {
+        const name = texts.TrimSpace(texts.Cut(texts.Slice(line, 2, text.ByteLen(line)), " ").Before)
+        return .Some(setting { symbol = name on = false line = text.Copy(line) })
+    }
+    if !text.StartsWith(line, "BR2_") || !text.Contains(line, "=") return .None
+    .Some(setting { symbol = text.Copy(texts.Cut(line, "=").Before) on = !text.EndsWith(line, "=n") line = text.Copy(line) })
+}
+
+/// The symbols a configuration sets, one for each line, with a line feed at both ends of each.
+fn symbolsOf(source String) String {
+    const lines = texts.Split(source, 10)
+    var names = "\n"
+    var index = 0
+    while index < lines.Len() {
+        const found = settingOf(lines.At(index))
+        index += 1
+        match found {
+            Some(item): { names += item.symbol + "\n" }
+            None: {}
+        }
+    }
+    names
+}
+
+fn holds(names String, symbol String) bool { text.Contains(names, "\n" + symbol + "\n") }
+
+/// Lays a fragment over a configuration: its settings replace those of the same symbols and go last.
+fn laid(base String, fragment String) String {
+    const replaced = symbolsOf(fragment)
+    const lines = texts.Split(base, 10)
+    var kept = ""
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if line == "" && index == lines.Len() break
+        const dropped = match settingOf(line) {
+            Some(item): holds(replaced, item.symbol)
+            None: false
+        }
+        if !dropped { kept += line + "\n" }
+    }
+    const end = if fragment == "" || text.EndsWith(fragment, "\n") { "" } else { "\n" }
+    kept + fragment + end
+}
+
+/// The symbols a fragment turns off that the configuration under it does not turn on: they are misspelled, or gone.
+fn idle(base String, fragment String) texts.List {
+    const lines = texts.Split(fragment, 10)
+    const wanted = onIn(base)
+    var found = texts.NewList()
+    var index = 0
+    while index < lines.Len() {
+        const one = settingOf(lines.At(index))
+        index += 1
+        match one {
+            Some(item): {
+                if !item.on && !holds(wanted, item.symbol) { found.Append(text.Copy(item.symbol)) }
+            }
+            None: {}
+        }
+    }
+    found
+}
+
+/// The symbols that are on, in the shape of symbolsOf.
+fn onIn(source String) String {
+    const lines = texts.Split(source, 10)
+    var names = "\n"
+    var index = 0
+    while index < lines.Len() {
+        const one = settingOf(lines.At(index))
+        index += 1
+        match one {
+            Some(item): { if item.on { names += item.symbol + "\n" } }
+            None: {}
+        }
+    }
+    names
+}
+
+/// The symbols a fragment turns off that a finished configuration has on, because another package asks for them.
+fn returned(fragment String, config String) texts.List {
+    const lines = texts.Split(fragment, 10)
+    const wanted = onIn(config)
+    var found = texts.NewList()
+    var index = 0
+    while index < lines.Len() {
+        const one = settingOf(lines.At(index))
+        index += 1
+        match one {
+            Some(item): {
+                if !item.on && holds(wanted, item.symbol) { found.Append(text.Copy(item.symbol)) }
+            }
+            None: {}
+        }
+    }
+    found
+}
+
+/// The packages a requested configuration turns on that the finished one does not have, because something they need is off.
+fn lost(requested String, config String) texts.List {
+    const lines = texts.Split(requested, 10)
+    const there = onIn(config)
+    var found = texts.NewList()
+    var index = 0
+    while index < lines.Len() {
+        const one = settingOf(lines.At(index))
+        index += 1
+        match one {
+            Some(item): {
+                const asked = item.on && text.StartsWith(item.symbol, "BR2_PACKAGE_")
+                if asked && !holds(there, item.symbol) { found.Append(text.Copy(item.symbol)) }
+            }
+            None: {}
+        }
+    }
+    found
+}
+
+/// The symbol of a package.
+fn symbolOf(name String) String {
+    var made = "BR2_PACKAGE_"
+    var at u64 = 0
+    while at < text.ByteLen(name) {
+        const byte = text.ByteAt(name, at) else { return made }
+        const code = u64.From(byte)
+        at += 1
+        const shown = if code >= 97 && code <= 122 { code - 32 } else { if code == 45 || code == 46 { 95 } else { code } }
+        made += texts.FromCode(shown)
+    }
+    made
+}
+
+/// The first comment of a fragment, which says what the profile is for.
+fn summaryOf(fragment String) String {
+    if !text.StartsWith(fragment, "# ") || text.StartsWith(fragment, "# BR2_") return ""
+    const first = text.Copy(texts.Cut(fragment, "\n").Before)
+    texts.TrimSpace(texts.Slice(first, 2, text.ByteLen(first)))
+}

@@ -1,0 +1,8 @@
+format foundation.package/v1
+name builder
+version 0.1.0
+language 1
+target linux
+source src
+test_source tests
+dependency texts ^0.1.15 registry foundation

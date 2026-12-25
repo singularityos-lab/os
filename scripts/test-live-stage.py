@@ -16,7 +16,7 @@ spec.loader.exec_module(ls)
 
 TABLE = """3 /usr/lib/modules/**
 1 /usr/lib/libsingularity.so* abi:2
-2 /usr/bin/labwc
+2 /usr/bin/sinty-compositor
 0 /usr/share/glib-2.0/schemas/*.gschema.xml keys:2
 1 /usr/bin/singularity-desktop
 0 /usr/share/**
@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(stage == 0, "data only is silent")
     stage, _ = ls.decide(rules, *lists([f("/usr/bin/singularity-desktop", "1")], [f("/usr/bin/singularity-desktop", "2")]))
     check(stage == 1, "the shell needs a reload")
-    stage, _ = ls.decide(rules, *lists([f("/usr/bin/labwc", "1")], [f("/usr/bin/labwc", "2"), f("/usr/share/a", "1")]))
+    stage, _ = ls.decide(rules, *lists([f("/usr/bin/sinty-compositor", "1")], [f("/usr/bin/sinty-compositor", "2"), f("/usr/share/a", "1")]))
     check(stage == 2, "the compositor needs a new session")
     stage, reasons = ls.decide(rules, *lists([], [f("/usr/bin/unknown", "1")]))
     check(stage == 3 and reasons[0][2] == "not covered by the stage table", "an uncovered file needs a reboot")

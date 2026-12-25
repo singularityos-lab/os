@@ -1,33 +1,20 @@
 config BR2_PACKAGE_SINGULARITY_SESSION
 	bool "singularity-session (full desktop)"
 	depends on BR2_PACKAGE_SIT
-	depends on BR2_PACKAGE_FOTONE
 	depends on BR2_PACKAGE_GSTREAMER1
 	select BR2_PACKAGE_LABWC
 	select BR2_PACKAGE_SINGULARITY_SHELL
 	select BR2_PACKAGE_SINGULARITY_DESKTOP_DATA
-	select BR2_PACKAGE_SINGULARITY_THEMES
-	select BR2_PACKAGE_SINGULARITY_WALLPAPERS
-	select BR2_PACKAGE_SINGULARITY_WIDGETS
-	select BR2_PACKAGE_SINGULARITY_PLUGINS
 	select BR2_PACKAGE_SINGULARITY_POLKIT_AGENT
 	select BR2_PACKAGE_XDG_DESKTOP_PORTAL_SINGULARITY
 	select BR2_PACKAGE_SINGULARITY_SPLASH
 	select BR2_PACKAGE_SINGULARITY_GREETER
 	select BR2_PACKAGE_SINGULARITY_KEYRING
-	select BR2_PACKAGE_SINGULARITY_FILES
-	select BR2_PACKAGE_SINGULARITY_EDIT
-	select BR2_PACKAGE_SINGULARITY_STORE
-	select BR2_PACKAGE_SINGULARITY_MONITOR
-	select BR2_PACKAGE_SINGULARITY_CALENDAR
-	select BR2_PACKAGE_SINGULARITY_CALCULATOR
-	select BR2_PACKAGE_SINGULARITY_LEAFS
-	select BR2_PACKAGE_SINGULARITY_COLLECTION_RUNTIME
 	help
 	  The Singularity session: labwc session launcher and config plus
-	  the Singularity desktop (shell, greeter, keyring and the core
-	  apps). The other first-party apps install from the Singularity
-	  collection.
+	  the Singularity desktop (shell, greeter and keyring). The
+	  applications are chosen by the configuration, or install from
+	  the Singularity collection.
 
 	  https://github.com/singularityos-lab/singularity-session
 

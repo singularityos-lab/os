@@ -1,7 +1,9 @@
 ARCH="${ARCH:-x86_64}"
+PROFILE="${PROFILE:-full}"
+[ "$PROFILE" = full ] && PROFILE_SUFFIX="" || PROFILE_SUFFIX="-$PROFILE"
 case "$ARCH" in
     x86_64)
-        BUILD_DIR="${BUILD_DIR:-buildroot-build}"
+        BUILD_DIR="${BUILD_DIR:-buildroot-build$PROFILE_SUFFIX}"
         EFI_ARCH=x64
         KERNEL_IMAGE=bzImage
         GO_ARCH=amd64
@@ -11,7 +13,7 @@ case "$ARCH" in
         ESP_MB=256
         ;;
     aarch64)
-        BUILD_DIR="${BUILD_DIR:-buildroot-build-aarch64}"
+        BUILD_DIR="${BUILD_DIR:-buildroot-build-aarch64$PROFILE_SUFFIX}"
         EFI_ARCH=aa64
         KERNEL_IMAGE=Image
         GO_ARCH=arm64
@@ -27,7 +29,7 @@ case "$ARCH" in
 esac
 LOADER_NAME="boot${EFI_ARCH}.efi"
 LOADER_ESP_NAME="BOOT$(printf '%s' "$EFI_ARCH" | tr a-z A-Z).EFI"
-export ARCH BUILD_DIR GO_ARCH ELF_MACHINE EFI_ARCH LOADER_NAME LOADER_ESP_NAME EROFS_FEATURES ESP_MB
+export ARCH PROFILE BUILD_DIR GO_ARCH ELF_MACHINE EFI_ARCH LOADER_NAME LOADER_ESP_NAME EROFS_FEATURES ESP_MB
 
 STUB_DEB_VERSION="257.13-1~deb13u1"
 STUB_DEB_SHA256_arm64="0e4529d9a72b35c31f34151ef8a0df20f322cfef679f4f5439394e60505b91a2"

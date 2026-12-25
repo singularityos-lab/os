@@ -73,7 +73,7 @@ rm -rf "$TARGET_DIR/usr/share/locale"
 # Remove headers
 rm -rf "$TARGET_DIR/usr/include"
 
-rm -f "$TARGET_DIR/usr/share/wayland-sessions/labwc.desktop"
+rm -f "$TARGET_DIR/usr/share/wayland-sessions/sinty-compositor.desktop"
 
 # iwd is the wifi backend (NM wifi.backend=iwd); the system wpa_supplicant.service must not
 # auto-start or it contends with iwd for the radio. Overlay-copy cannot remove a stale wants

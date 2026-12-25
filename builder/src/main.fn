@@ -1,0 +1,139 @@
+package main
+
+import std.format
+import std.fs
+import std.io
+import std.text
+import texts
+
+fn usage() i32 {
+    say("usage: builder COMMAND
+
+  list                                the profiles
+  config ARCH PROFILE OUTPUT          write the Buildroot configuration of a profile
+  check PROFILE REQUESTED CONFIG      the packages that came back or got lost once Buildroot
+                                      turned the requested configuration into the finished one
+  size CONFIG FILES TARGET            what the packages of a configuration weigh in a finished build
+
+ARCH is x86_64 or aarch64. The profile full is the whole system.
+Run it in the root of the repository.
+")
+    2
+}
+
+// FCS4001: there is nothing to do when the terminal is gone.
+fn say(value String) void { discard io.WriteStdoutText(value) }
+
+fn fail(why String) i32 {
+    // FCS4001: there is nothing to do when the terminal is gone.
+    discard io.WriteStderrText("builder: " + why + "\n")
+    1
+}
+
+fn read(path String) Option<String> {
+    const content = fs.ReadTextSync(path, 67108864) else { return .None }
+    .Some(content)
+}
+
+fn fragmentPath(profile String) String { "buildroot-config/profiles/" + profile + ".fragment" }
+
+fn main(args [String]) i32 {
+    if len(args) == 1 && args[0] == "list" return list()
+    if len(args) == 4 && args[0] == "config" return config(args[1], args[2], args[3])
+    if len(args) == 4 && args[0] == "check" return check(args[1], args[2], args[3])
+    if len(args) == 4 && args[0] == "size" return size(args[1], args[2], args[3])
+    usage()
+}
+
+fn list() i32 {
+    say("full  The whole system, for computers, tablets, phones and televisions.\n")
+    const opened = fs.OpenDir("buildroot-config/profiles") else { return 0 }
+    var folder = opened
+    while true {
+        const next = folder.Next() else { return fail("cannot read the profiles") }
+        const name = next else { return 0 }
+        if !text.EndsWith(name, ".fragment") { continue }
+        const content = read("buildroot-config/profiles/" + name) else { continue }
+        say(texts.Cut(name, ".fragment").Before + "  " + summaryOf(content) + "\n")
+    }
+    0
+}
+
+fn config(arch String, profile String, output String) i32 {
+    const base = read("buildroot-config/singularity_defconfig") else { return fail("no configuration here: run it in the root of the repository") }
+    var made = base
+    if arch != "x86_64" {
+        const fragment = read("buildroot-config/" + arch + ".fragment") else { return fail("unknown architecture " + arch) }
+        made = laid(laid(made, "# BR2_x86_64 is not set\n"), fragment)
+        made = texts.Replace(made, "# BR2_x86_64 is not set\n", "")
+    }
+    if profile != "full" {
+        const fragment = read(fragmentPath(profile)) else { return fail("unknown profile " + profile) }
+        const gone = idle(made, fragment)
+        if gone.Len() > 0 return fail("profile " + profile + " turns off what the system does not have: " + texts.Join(gone, " "))
+        made = laid(made, fragment)
+    }
+    fs.WriteTextAtomic(output, made, 16777216) else { return fail("cannot write " + output) }
+    0
+}
+
+fn check(profile String, requested String, path String) i32 {
+    const fragment = if profile == "full" { "" } else {
+        const found = read(fragmentPath(profile)) else { return fail("unknown profile " + profile) }
+        found
+    }
+    const wanted = read(requested) else { return fail("cannot read " + requested) }
+    const content = read(path) else { return fail("cannot read " + path) }
+    const back = returned(fragment, content)
+    const gone = lost(wanted, content)
+    if back.Len() > 0 { say("back: " + texts.Join(back, " ") + "\n") }
+    if gone.Len() > 0 { say("lost: " + texts.Join(gone, " ") + "\n") }
+    if back.Len() + gone.Len() > 0 return 1
+    0
+}
+
+/// The weight of the files of one package.
+struct weight {
+    name String
+    bytes u64
+}
+
+fn size(path String, files String, target String) i32 {
+    const content = read(path) else { return fail("cannot read " + path) }
+    const enabled = onIn(content)
+    const lines = fs.OpenLines(files) else { return fail("cannot read " + files) }
+    var reader = lines
+    var current = weight { name = "" bytes = 0 }
+    var total u64 = 0
+    while true {
+        const next = reader.Next() else { return fail("cannot read " + files) }
+        const line = next else { break }
+        const parts = texts.Cut(line, ",")
+        if parts.Before != current.name {
+            total += told(current, enabled)
+            current = weight { name = text.Copy(parts.Before) bytes = 0 }
+        }
+        current.bytes += bytesAt(target + "/" + parts.After)
+    }
+    total += told(current, enabled)
+    say(format.U64(total / 1048576) + "\ttotal\n")
+    0
+}
+
+/// Writes the weight of a package that is part of the configuration, and returns its bytes.
+fn told(found weight, enabled String) u64 {
+    const always = found.name == "linux" || found.name == "glibc"
+    if found.bytes == 0 || (!always && !holds(enabled, symbolOf(found.name))) return 0
+    if found.bytes >= 1048576 { say(format.U64(found.bytes / 1048576) + "\t" + found.name + "\n") }
+    found.bytes
+}
+
+fn bytesAt(path String) u64 {
+    const kind = fs.Kind(path) else { return 0 }
+    match kind {
+        File: {}
+        _: { return 0 }
+    }
+    const found = fs.Size(path) else { return 0 }
+    found
+}

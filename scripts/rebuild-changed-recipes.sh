@@ -2,14 +2,23 @@
 
 set -euo pipefail
 
+FOUNDATION_VERIFY_SDK=${FOUNDATION_VERIFY_SDK:-}
+
 build="$1/build"
 rec="$build/.recipe-hashes"
 mkdir -p "$build"
 
 pkgs=$(grep -L 'SITE_METHOD = local' package/*/*.mk | xargs -n1 dirname | xargs -n1 basename | sort -u)
 
+# A package compiled for the target by Foundation is rebuilt with its compiler too.
 recipe() {
-	find "package/$1" -type f | sort | xargs cat | sha256sum | cut -c1-16
+	{
+		find "package/$1" -type f | sort | xargs cat
+		if grep -qsE 'FOUNDATION_(TARGET_ENV|VERIFY_SDK)' "package/$1/$1.mk"; then
+			cat package/foundation/*
+			echo "${FOUNDATION_VERIFY_SDK##*/}"
+		fi
+	} | sha256sum | cut -c1-16
 }
 
 if [ ! -e "$rec" ]; then

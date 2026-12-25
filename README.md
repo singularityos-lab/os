@@ -39,6 +39,21 @@ command line; the normal image never opts into it. Boot confirmation and update
 staging stay disabled in portable sessions so the installed deployment state is
 not changed by a removable root.
 
+### Profiles
+
+One tree builds every system. The default profile, `full`, is the same image for
+computers, tablets, phones and televisions. Devices with little storage have a
+profile of their own in `buildroot-config/profiles`, a fragment laid over the
+default configuration by the program in `builder/`:
+
+```bash
+PROFILE=watch ./scripts/prepare.sh
+PROFILE=watch ./scripts/compile.sh
+```
+
+`builder size` tells what the packages of a configuration weigh in a finished
+build. Profiles need `foundationc` in the path.
+
 ## License
 
 The build system and the original Sinty OS components in this repository are

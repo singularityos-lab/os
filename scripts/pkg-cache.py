@@ -23,6 +23,20 @@ GLOBAL_CONFIG = re.compile(r"^BR2_(ARCH|NORMALIZED_ARCH|aarch64|x86_64|cortex|x8
                            r"SHARED_|STATIC_|ENABLE_DEBUG|STRIP_|TARGET_OPTIMIZATION|USE_WCHAR|INSTALL_LIBSTDCPP)")
 
 
+FOUNDATION_USE = re.compile(rb"FOUNDATION_(TARGET_ENV|VERIFY_SDK)|SINGULARITY_TOOLKIT_PROGRAM")
+
+
+def foundation_digest():
+    h = hashlib.sha256()
+    for package in ("foundation", "singularity-toolkit"):
+        folder = os.path.join(REPO_DIR, "package", package)
+        for f in sorted(os.listdir(folder)):
+            with open(os.path.join(folder, f), "rb") as fh:
+                h.update(fh.read())
+    h.update(os.path.basename(os.environ.get("FOUNDATION_VERIFY_SDK", "")).encode())
+    return h.digest()
+
+
 def make_vars(build_dir, names):
     wanted = []
     for n in names:
@@ -46,6 +60,7 @@ def package_key(name, vals, config_lines, arch):
     h.update(("%s\n%s\n%s\n" % (vals.get("BR2_VERSION", ""), arch, os.path.basename(vals[u + "_DIR"]))).encode())
     if name in ("host-llvm", "host-clang", "host-lld"):
         h.update(vals.get("HOST_LLVM_TARGETS_TO_BUILD", "").encode())
+    foundation = False
     pkgdir = vals.get(u + "_PKGDIR", "")
     if pkgdir and os.path.isdir(pkgdir):
         for root, dirs, files in sorted(os.walk(pkgdir)):
@@ -54,7 +69,11 @@ def package_key(name, vals, config_lines, arch):
                 p = os.path.join(root, f)
                 h.update(os.path.relpath(p, pkgdir).encode())
                 with open(p, "rb") as fh:
-                    h.update(fh.read())
+                    data = fh.read()
+                h.update(data)
+                foundation = foundation or (f.endswith(".mk") and FOUNDATION_USE.search(data) is not None)
+    if foundation:
+        h.update(foundation_digest())
     base = u[5:] if u.startswith("HOST_") else u
     syms = ("BR2_PACKAGE_%s=" % base, "BR2_PACKAGE_%s_" % base, "BR2_PACKAGE_HOST_%s" % base)
     for line in config_lines:
