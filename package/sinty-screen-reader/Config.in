@@ -1,0 +1,7 @@
+config BR2_PACKAGE_SINTY_SCREEN_READER
+	bool "sinty-screen-reader"
+	help
+	  Screen reader of the desktop. The shell starts it when it is
+	  turned on in the accessibility settings.
+
+	  https://github.com/singularityos-lab/sinty-screen-reader

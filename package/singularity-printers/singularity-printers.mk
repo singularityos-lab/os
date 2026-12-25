@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_PRINTERS_VERSION = 3d2fde3e17431e0960068bdf9088a48cbd685fed
+SINGULARITY_PRINTERS_VERSION = 7ad230af44c5027b41f2c216bb9425ec7c6e35ae
 SINGULARITY_PRINTERS_SITE = $(call github,singularityos-lab,singularity-printers,$(SINGULARITY_PRINTERS_VERSION))
 SINGULARITY_PRINTERS_LICENSE = GPL-3.0+
 SINGULARITY_PRINTERS_LICENSE_FILES = LICENSE

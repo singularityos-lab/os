@@ -46,7 +46,7 @@
 3 /etc/atom-fw-root.pub
 3 /usr/lib/systemd/system/**
 3 /etc/systemd/system/**
-2 /usr/bin/labwc
+2 /usr/bin/sinty-compositor
 2 /usr/bin/Xwayland
 2 /usr/lib/sinty-xwayland/**
 2 /usr/libexec/xdg-desktop-portal*

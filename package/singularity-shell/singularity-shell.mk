@@ -6,7 +6,7 @@
 
 # Local dev builds from buildroot-build/local.mk _OVERRIDE_SRCDIR (build dir -custom),
 # which supersedes this github SITE. Keep the pin for RC/CI (no override present).
-SINGULARITY_SHELL_VERSION = 203e3976463e2401d66035a7850758d36dc20ac5
+SINGULARITY_SHELL_VERSION = 54f7be7358b80358af72ea44d3f1fe6ca20cd17f
 SINGULARITY_SHELL_SITE = $(call github,singularityos-lab,singularity-shell,$(SINGULARITY_SHELL_VERSION))
 SINGULARITY_SHELL_LICENSE = GPL-3.0+
 SINGULARITY_SHELL_LICENSE_FILES = LICENSE
@@ -55,25 +55,12 @@ SINGULARITY_SHELL_DEPENDENCIES = \
 SINGULARITY_SHELL_DEPENDENCIES += host-iride
 SINGULARITY_SHELL_CONF_OPTS = -Dbinary=false -Diride=enabled
 
-SINGULARITY_SHELL_TOOLS = keyboardreset:keyboard-reset \
+SINGULARITY_SHELL_PROGRAMS = shell:desktop keyboardreset:keyboard-reset \
 	regionpicker:region-picker fancontrol:fan-control markup:markup \
 	profiles:profiles recorder:recorder
-SINGULARITY_SHELL_PROGRAMS = shell:desktop $(SINGULARITY_SHELL_TOOLS)
 
-# The helper programs carry their own released packages, so the released
-# compiler builds them.
 define SINGULARITY_SHELL_BUILD_PROGRAMS
-	$(call SINGULARITY_TOOLKIT_PROGRAM,shell,singularity-desktop)
-	mkdir -p $(@D)/foundation-out
-	cflags="$$( $(TARGET_MAKE_ENV) $(HOST_DIR)/bin/pkg-config \
-		--cflags sit-1 gio-unix-2.0 gdk-pixbuf-2.0 )" && \
-	(cd $(@D) && $(FOUNDATION_TARGET_ENV) FOUNDATION_REPORT_MEMORY=1 \
-		CFLAGS="$(TARGET_CFLAGS) $$cflags" FOUNDATION_JOBS=$(PARALLEL_JOBS) \
-		bash $(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation/build-workspace \
-			$(BUILD_DIR)/.singularity-shell tools $(SINGULARITY_SHELL_TOOLS))
-	for program in $(SINGULARITY_SHELL_TOOLS); do \
-		mv $(@D)/foundation-out/singularity-$${program#*:} $(@D)/build-foundation/ || exit 1; \
-	done
+	$(foreach program,$(SINGULARITY_SHELL_PROGRAMS),$(call SINGULARITY_TOOLKIT_PROGRAM,$(firstword $(subst :, ,$(program))),singularity-$(lastword $(subst :, ,$(program))))$(sep))
 endef
 SINGULARITY_SHELL_POST_BUILD_HOOKS += SINGULARITY_SHELL_BUILD_PROGRAMS
 

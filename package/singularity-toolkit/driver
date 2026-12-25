@@ -19,22 +19,14 @@ chmod 0755 "$driver"
 set -- --triple "$FOUNDATION_TRIPLE" --sysroot "$FOUNDATION_SYSROOT" \
     --cc "$driver" --library-path "$TOOLKIT_TREE/lib"
 
-# The toolkit packages are linked as shared libraries instead of being
-# compiled into each program.
-share() {
-    find "$@" -name foundation.package -exec sed -i -E \
-        '/^dependency (sit|sit\.gio|sinty|sinty\.i18n) .* path /{/scope test|link shared/!s/$/ link shared/}' {} +
+# The programs of a tree take sit and libsinty from the sources of the toolkit
+# and link them as shared libraries.
+use_toolkit() {
+    python3 "$TOOLKIT_TREE/sources/libsinty/scripts/link-toolkit.py" "$TOOLKIT_TREE/sources" "$1"
 }
 
-# Takes the digests of the local packages again. That reads every package of
-# the lock, so the ones the cache does not hold yet are fetched first.
-refresh() {
-    "$compiler" package refresh-paths . > /dev/null 2>&1 && return
-    "${FOUNDATION_CLI:-foundation}" package prepare . --compiler "$compiler" > /dev/null 2>&1 || true
-    "$compiler" package refresh-paths .
-}
-
-prepare() {
-    refresh > /dev/null
-    sh "$(dirname "$0")/../foundation/prepare"
+# Writes the lock of the package in the current folder and fetches what it names.
+resolve() {
+    "${FOUNDATION_CLI:-foundation}" package update . --compiler "$compiler" > "$work/resolve" 2>&1 ||
+        { cat "$work/resolve" >&2; exit 1; }
 }

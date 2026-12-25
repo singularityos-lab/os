@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_BACKUPS_VERSION = 3e2dbbed391d9e4dc8c1901408cd9495f60bd0bb
+SINGULARITY_BACKUPS_VERSION = 6d9130efcdc72cb89aa56361ea2ad9b843e30977
 SINGULARITY_BACKUPS_SITE = $(call github,singularityos-lab,singularity-backups,$(SINGULARITY_BACKUPS_VERSION))
 SINGULARITY_BACKUPS_LICENSE = GPL-3.0+
 SINGULARITY_BACKUPS_LICENSE_FILES = LICENSE

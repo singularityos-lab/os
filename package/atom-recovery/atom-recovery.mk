@@ -1,7 +1,6 @@
 ATOM_RECOVERY_VERSION = 85050ce01378e91fbf9872211bdcbc6d8a5ece0c
 ATOM_RECOVERY_SITE = https://github.com/singularityos-lab/sinty-recovery.git
 ATOM_RECOVERY_SITE_METHOD = git
-ATOM_RECOVERY_GIT_SUBMODULES = YES
 ATOM_RECOVERY_LICENSE = GPL-3.0-only
 ATOM_RECOVERY_LICENSE_FILES = LICENSE
 ATOM_RECOVERY_DEPENDENCIES = host-foundation host-foundation-build openssl

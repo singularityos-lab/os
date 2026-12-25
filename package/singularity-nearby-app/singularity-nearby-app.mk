@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_NEARBY_APP_VERSION = 1a61f8cc0b78f439cd27fd798572481d89b32fba
+SINGULARITY_NEARBY_APP_VERSION = 0cada03f8058e4c0af2b0599757d368a3a45d620
 SINGULARITY_NEARBY_APP_SITE = $(call github,singularityos-lab,singularity-nearby-app,$(SINGULARITY_NEARBY_APP_VERSION))
 SINGULARITY_NEARBY_APP_LICENSE = GPL-3.0+
 SINGULARITY_NEARBY_APP_LICENSE_FILES = LICENSE

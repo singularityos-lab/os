@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_LEAFS_VERSION = 4ead8bbb026ad40a81d79d2f5486321614c32ce5
+SINGULARITY_LEAFS_VERSION = a0a765f2c02d04589c567d6f7a082ce51ee82783
 SINGULARITY_LEAFS_SITE = $(call github,singularityos-lab,singularity-leafs,$(SINGULARITY_LEAFS_VERSION))
 SINGULARITY_LEAFS_LICENSE = GPL-3.0+
 SINGULARITY_LEAFS_LICENSE_FILES = LICENSE

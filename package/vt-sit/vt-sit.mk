@@ -11,6 +11,9 @@ VT_SIT_LICENSE_FILES = LICENSE-MIT LICENSE-APACHE
 VT_SIT_INSTALL_STAGING = YES
 VT_SIT_DEPENDENCIES = host-foundation host-foundation-build sit cairo pango libglib2
 
+# The toolkit it uses is written for the released compiler.
+VT_SIT_FOUNDATION_SDK = $(HOST_FOUNDATION_SDK)
+
 define VT_SIT_BUILD_CMDS
 	cd $(@D)/sit && $(FOUNDATION_TARGET_ENV) \
 		CFLAGS="$(TARGET_CFLAGS) -I$(STAGING_DIR)/usr/include/glib-2.0 -I$(STAGING_DIR)/usr/lib/glib-2.0/include" \

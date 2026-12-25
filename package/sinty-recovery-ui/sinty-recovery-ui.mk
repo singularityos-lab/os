@@ -25,6 +25,9 @@ SINTY_RECOVERY_UI_LOGINUI_LIBS = \
 	pangocairo pango gdk-pixbuf-2.0 gio-2.0 gobject-2.0 glib-2.0 \
 	wayland-client cairo
 
+# The toolkit it uses is written for the released compiler.
+SINTY_RECOVERY_UI_FOUNDATION_SDK = $(HOST_FOUNDATION_SDK)
+
 define SINTY_RECOVERY_UI_BUILD_CMDS
 	cd $(@D)/sinty-recovery-ui && $(FOUNDATION_TARGET_ENV) \
 		CFLAGS="$(TARGET_CFLAGS) $$($(PKG_CONFIG_HOST_BINARY) --cflags pangocairo)" \

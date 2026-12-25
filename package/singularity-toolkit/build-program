@@ -3,55 +3,20 @@
 # ending in .so is a module the shell loads.
 #
 # usage: build-program SOURCES MEMBER OUTPUT
-#   TOOLKIT_SIBLINGS  folder with the sources of the applications it takes
-#                     packages from
 set -eu
 
 sources=$1
 member=$2
 output=$3
-name=$(basename "$sources")
 . "$(dirname "$0")/driver"
 tree=$sources/.toolkit
 rm -rf "$tree"
-mkdir -p "$tree/$name" "$(dirname "$output")"
+mkdir -p "$tree" "$(dirname "$output")"
 tar -C "$sources" --exclude=./.toolkit --exclude=./build --exclude=./build-foundation \
-    --exclude=./.foundation-home -cf - . | tar -C "$tree/$name" -xf -
-cp -al "$TOOLKIT_TREE/libsinty-own" "$tree/libsinty-own"
-for sibling in ${TOOLKIT_SIBLINGS:+"$TOOLKIT_SIBLINGS"/*/}; do
-    [ -d "$sibling" ] || continue
-    cp -a "$sibling" "$tree/"
-done
-find "$tree" -mindepth 1 -maxdepth 1 ! -name libsinty-own | while read -r folder; do share "$folder"; done
-cd "$tree/$name/$member"
-
-# A program loads the registry packages the toolkit was built with, so it takes
-# the versions and digests of the toolkit's own locks. A lock that no longer
-# fits the packages of the toolkit is resolved again with those versions.
-if grep -q '^package sit .* path .*libsinty-own/' foundation.lock; then
-    toolkit_locks="$TOOLKIT_TREE/libsinty-own/sit/foundation/sit/foundation.lock
-        $TOOLKIT_TREE/libsinty-own/repo/sinty/foundation.lock"
-    awk '
-        $1 != "package" || $5 != "registry" {if (FILENAME == program) print; next}
-        FILENAME != program {pinned[$2] = $0; next}
-        {print ($2 in pinned) ? pinned[$2] : $0}
-    ' program=foundation.lock $toolkit_locks foundation.lock > "$work/lock"
-    cp "$work/lock" foundation.lock
-    if ! refresh > "$work/update" 2>&1; then
-        echo "${output##*/}: resolving a stale foundation.lock" >&2
-        awk '
-            FILENAME != manifest && $1 == "package" && $5 == "registry" {pinned[$2] = $3; next}
-            FILENAME != manifest {next}
-            $1 == "dependency" && $4 == "registry" && ($2 in pinned) {$3 = pinned[$2]; delete pinned[$2]}
-            {print}
-            END {for (name in pinned) print "dependency", name, pinned[name], "registry foundation"}
-        ' manifest=foundation.package $toolkit_locks foundation.package > "$work/manifest"
-        cp "$work/manifest" foundation.package
-        "${FOUNDATION_CLI:-foundation}" package update . --compiler "$compiler" > "$work/update" 2>&1 ||
-            { cat "$work/update" >&2; exit 1; }
-    fi
-fi
-prepare
+    --exclude=./.foundation-home -cf - . | tar -C "$tree" -xf -
+use_toolkit "$tree"
+cd "$tree/$member"
+resolve
 
 echo "Building ${output##*/} ($(unset SOURCE_DATE_EPOCH; date -u +%T) UTC)"
 case "$output" in

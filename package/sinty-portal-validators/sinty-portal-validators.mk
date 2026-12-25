@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_PORTAL_VALIDATORS_VERSION = db629240294da967ec58c6897b2338ae1014a1c2
+SINTY_PORTAL_VALIDATORS_VERSION = 9ce03b38914be3cfac0d33e7f55fe7d4b407cc45
 SINTY_PORTAL_VALIDATORS_SITE = $(call github,singularityos-lab,sinty-portal-validators,$(SINTY_PORTAL_VALIDATORS_VERSION))
 SINTY_PORTAL_VALIDATORS_LICENSE = GPL-3.0-only
 SINTY_PORTAL_VALIDATORS_LICENSE_FILES = LICENSE

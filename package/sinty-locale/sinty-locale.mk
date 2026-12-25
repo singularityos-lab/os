@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_LOCALE_VERSION = 676f919a7c065e2b49547018a2887305609184d1
+SINTY_LOCALE_VERSION = 27d3c33f151658ea130fa8625ede3b22574c1505
 SINTY_LOCALE_SITE = $(call github,singularityos-lab,sinty-locale,$(SINTY_LOCALE_VERSION))
 SINTY_LOCALE_LICENSE = GPL-3.0-only
 SINTY_LOCALE_LICENSE_FILES = LICENSE

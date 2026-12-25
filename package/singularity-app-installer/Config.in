@@ -1,0 +1,11 @@
+config BR2_PACKAGE_SINGULARITY_APP_INSTALLER
+	bool "singularity-app-installer"
+	depends on BR2_PACKAGE_SIT
+	select BR2_PACKAGE_SINGULARITY_TOOLKIT
+	select BR2_PACKAGE_XZ
+	select BR2_PACKAGE_ZLIB
+	select BR2_PACKAGE_ZSTD
+	help
+	  Installs AppImage files, and Debian packages in the Linux shell.
+
+	  https://github.com/singularityos-lab/singularity-app-installer

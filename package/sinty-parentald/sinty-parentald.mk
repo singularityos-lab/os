@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_PARENTALD_VERSION = 47cfa8d5756e97783cd2e54bd1f04aa6dedf159d
+SINTY_PARENTALD_VERSION = bce62bc3d87200295c9405f77fd1ec7fbae466ba
 SINTY_PARENTALD_SITE = $(call github,singularityos-lab,sinty-parentald,$(SINTY_PARENTALD_VERSION))
 SINTY_PARENTALD_LICENSE = GPL-3.0-only
 SINTY_PARENTALD_LICENSE_FILES = LICENSE

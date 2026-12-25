@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_HOSTNAME_VERSION = 4796666f8855debf323d19b2d4648f11b8358f26
+SINTY_HOSTNAME_VERSION = 44ba66a6744a0844f9bc3906c04e87e7df75fcbf
 SINTY_HOSTNAME_SITE = $(call github,singularityos-lab,sinty-hostname,$(SINTY_HOSTNAME_VERSION))
 SINTY_HOSTNAME_LICENSE = GPL-3.0-only
 SINTY_HOSTNAME_LICENSE_FILES = LICENSE

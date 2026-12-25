@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-IRIDE_VERSION = 6abf4d5c32e95fe507806e5a0da0488798bfce8f
+IRIDE_VERSION = 92f1aed35d526a28bb636f93f7dbb6635c0ef05b
 IRIDE_SITE = $(call github,singularityos-lab,iride,$(IRIDE_VERSION))
 IRIDE_LICENSE = GPL-3.0-only
 IRIDE_LICENSE_FILES = LICENSE

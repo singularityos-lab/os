@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_IT_APP_VERSION = 346439845e3c84a76b667d0841c03076f925478a
+SINTY_IT_APP_VERSION = f63c4ef074604a00c94f12b7b09ddf25192511db
 SINTY_IT_APP_SITE = $(call github,singularityos-lab,sinty-it,$(SINTY_IT_APP_VERSION))
 SINTY_IT_APP_DL_SUBDIR = sinty-it
 SINTY_IT_APP_SUBDIR = app

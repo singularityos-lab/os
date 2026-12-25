@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_WINDOWS_VERSION = 57068312fdcf92d9b1e3574c43456843e355de13
+SINTY_WINDOWS_VERSION = 8ea6122b08dc438601aaf11851996973b1dd7c2b
 SINTY_WINDOWS_SITE = $(call github,singularityos-lab,sinty-android,$(SINTY_WINDOWS_VERSION))
 SINTY_WINDOWS_LICENSE = GPL-3.0-only
 SINTY_WINDOWS_LICENSE_FILES = LICENSE

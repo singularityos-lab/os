@@ -47,6 +47,8 @@ SINGULARITY_PLUGINS_SHELL_LIST = \
 	weather \
 	workspaces-indicator
 
+SINGULARITY_PLUGINS_FOUNDATION_SDK = $(HOST_FOUNDATION_SDK)
+
 define SINGULARITY_PLUGINS_BUILD_CMDS
 	cflags="$$( $(TARGET_MAKE_ENV) $(HOST_DIR)/bin/pkg-config --cflags gobject-2.0 )" && \
 	(cd $(@D) && $(FOUNDATION_TARGET_ENV) \

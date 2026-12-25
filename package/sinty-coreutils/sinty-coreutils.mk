@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_COREUTILS_VERSION = 8f8366338efd69283039ad78f6c3a4aa5bb02cb8
+SINTY_COREUTILS_VERSION = 4a77332942bc0622d5ee9ad5713ebb11f0bfb41b
 SINTY_COREUTILS_SITE = $(call github,singularityos-lab,sinty-coreutils,$(SINTY_COREUTILS_VERSION))
 SINTY_COREUTILS_LICENSE = GPL-3.0-only
 SINTY_COREUTILS_LICENSE_FILES = LICENSE

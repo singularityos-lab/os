@@ -32,3 +32,7 @@ application/x-cd-image=dev.sinty.files.desktop
 application/x-raw-disk-image=dev.sinty.drivewriter.desktop
 text/calendar=dev.sinty.calendar.desktop
 text/vcard=dev.sinty.contacts.desktop
+application/vnd.appimage=dev.sinty.app-installer.desktop
+application/x-iso9660-appimage=dev.sinty.app-installer.desktop
+application/vnd.debian.binary-package=dev.sinty.app-installer.desktop
+application/x-deb=dev.sinty.app-installer.desktop

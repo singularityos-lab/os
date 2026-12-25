@@ -12,6 +12,8 @@ FOUNDATION_FNSH_DEPENDENCIES = host-foundation host-foundation-build llvm zlib
 
 FOUNDATION_FNSH_PREFIX = /usr/lib/foundation
 
+FOUNDATION_FNSH_FOUNDATION_SDK = $(HOST_FOUNDATION_SDK)
+
 define FOUNDATION_FNSH_BUILD_CMDS
 	$(FOUNDATION_TARGET_ENV) \
 	FOUNDATION_TARGET_BUILD=$(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation/foundation-target-build \

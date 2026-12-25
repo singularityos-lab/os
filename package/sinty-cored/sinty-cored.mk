@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_CORED_VERSION = c3f2f53cefa4860dac2b163aad3cd89116464e08
+SINTY_CORED_VERSION = 547b04449e9d915828d86d247ed7f07e550f06b4
 SINTY_CORED_SITE = $(call github,singularityos-lab,sinty-cored,$(SINTY_CORED_VERSION))
 SINTY_CORED_LICENSE = GPL-3.0-only
 SINTY_CORED_LICENSE_FILES = LICENSE

@@ -7,7 +7,7 @@
 # The Foundation SDK, as released: the compiler runs on the build machine and
 # emits C, which each package then compiles for the target with the cross
 # toolchain and the runtime sources the SDK carries.
-FOUNDATION_VERSION = 1.4.11
+FOUNDATION_VERSION = 1.7.1
 FOUNDATION_HOST_ARCH = $(if $(filter aarch64 arm64,$(HOSTARCH)),aarch64,x86_64)
 FOUNDATION_SOURCE = foundation-$(FOUNDATION_VERSION)-linux-$(FOUNDATION_HOST_ARCH).tar.gz
 FOUNDATION_SITE = https://github.com/mirkobrombin/foundation-lang/releases/download/v$(FOUNDATION_VERSION)
@@ -32,13 +32,17 @@ endef
 # it from this tree, so a change to it reaches every build at once.
 FOUNDATION_TARGET_BUILD = sh $(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation/foundation-target-build
 
+# The compiler for the target: the one a package asks for with <PKG>_FOUNDATION_SDK,
+# else the one a verification build was given, else the released one.
+FOUNDATION_TARGET_SDK = $(or $($(PKG)_FOUNDATION_SDK),$(FOUNDATION_VERIFY_SDK),$(HOST_FOUNDATION_SDK))
+
 # What a package passes to foundation-target-build to build for the target.
 FOUNDATION_TARGET_ENV = \
 	PATH=$(BR_PATH) \
 	HOME=$(@D)/.foundation-home \
 	XDG_CACHE_HOME=$(BUILD_DIR)/.foundation-cache \
 	FOUNDATION_BUILD_CACHE=$(BUILD_DIR)/.foundation-build \
-	FOUNDATION_SDK_ROOT=$(HOST_FOUNDATION_SDK) \
+	FOUNDATION_SDK_ROOT=$(FOUNDATION_TARGET_SDK) \
 	FOUNDATION_TRIPLE=$(GNU_TARGET_NAME) \
 	FOUNDATION_SYSROOT=$(STAGING_DIR) \
 	FOUNDATION_CLANG=$(HOST_DIR)/bin/clang \
