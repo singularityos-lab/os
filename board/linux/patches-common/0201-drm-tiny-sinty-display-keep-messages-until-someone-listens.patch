@@ -1,0 +1,40 @@
+From: mirkobrombin <brombin94@gmail.com>
+Subject: [PATCH] drm/tiny: sinty-display: keep messages until someone listens
+
+A message of the monitor that came before a program listened was dropped,
+so an app asked for while Android booted never opened. It stays in the
+ring until there is a listener.
+
+---
+--- a/drivers/gpu/drm/tiny/sinty-display.c
++++ b/drivers/gpu/drm/tiny/sinty-display.c
+@@ -604,8 +604,6 @@
+ 	struct sinty_task_event *pending;
+ 	struct drm_sinty_task *task;
+ 
+-	if (!sd->listener)
+-		return;
+ 	pending = kzalloc(sizeof(*pending), GFP_ATOMIC);
+ 	if (!pending)
+ 		return;
+@@ -629,7 +627,10 @@
+ 	drm_send_event_locked(drm, &pending->base);
+ }
+ 
+-/* Hands the messages the monitor queued to the listening file. */
++/*
++ * Hands the messages the monitor queued to the listening file. They stay in
++ * the ring until there is one, such as an app asked for while Android boots.
++ */
+ static void sinty_receive(struct sinty_display *sd)
+ {
+ 	struct drm_device *drm = &sd->drm;
+@@ -638,7 +639,7 @@
+ 
+ 	rmb();
+ 	spin_lock_irqsave(&drm->event_lock, flags);
+-	while (sd->in_tail != head) {
++	while (sd->listener && sd->in_tail != head) {
+ 		sinty_deliver(sd, &sd->inbox[sd->in_tail]);
+ 		sd->in_tail = (sd->in_tail + 1) % TASK_ENTRIES;
+ 	}
