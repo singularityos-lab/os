@@ -1,0 +1,61 @@
+From: Sinty OS <dev@sinty.dev>
+Subject: [PATCH] package/linux-firmware: add Qualcomm QCM6490 and X1P42100 firmware
+
+The files without a vendor signature: WCN6750 WiFi and Bluetooth of
+the QCM6490 platform, WCN7850 Bluetooth and the Adreno X1-45 GPU of
+the X1P42100 platform. The Adreno 643 ones come with the Adreno
+option, the WCN7850 WiFi with its own.
+---
+diff --git a/package/linux-firmware/Config.in b/package/linux-firmware/Config.in
+--- a/package/linux-firmware/Config.in
++++ b/package/linux-firmware/Config.in
+@@ -76,6 +76,18 @@
+ 	  Adreno 702 GPU, ADSP and modem DSPs, Venus video codec,
+ 	  WCN3990 WiFi and WCN3988 Bluetooth.
+ 
++config BR2_PACKAGE_LINUX_FIRMWARE_QCOM_QCM6490
++	bool "Qualcomm QCM6490 platform"
++	help
++	  Firmware files for the Qualcomm QCM6490 platform:
++	  WCN6750 WiFi and Bluetooth.
++
++config BR2_PACKAGE_LINUX_FIRMWARE_QCOM_X1P42100
++	bool "Qualcomm X1P42100 platform"
++	help
++	  Firmware files for the Qualcomm X1P42100 platform:
++	  Adreno X1-45 GPU and WCN7850 Bluetooth.
++
+ config BR2_PACKAGE_LINUX_FIRMWARE_MFC_V8
+ 	bool "Samsung MFC video encoder/decoder v8 firmware"
+ 	help
+diff --git a/package/linux-firmware/linux-firmware.mk b/package/linux-firmware/linux-firmware.mk
+--- a/package/linux-firmware/linux-firmware.mk
++++ b/package/linux-firmware/linux-firmware.mk
+@@ -72,6 +72,27 @@
+ 	ath10k/WCN3990/hw1.0/notice.txt_wlanmdsp
+ endif
+ 
++ifeq ($(BR2_PACKAGE_LINUX_FIRMWARE_QCOM_QCM6490),y)
++LINUX_FIRMWARE_FILES += \
++	ath11k/WCN6750/hw1.0/board-2.bin \
++	qca/msbtfw11.mbn \
++	qca/msbtfw11.tlv \
++	qca/msnv11.b* \
++	qca/msnv11.bin
++LINUX_FIRMWARE_ALL_LICENSE_FILES += LICENSE.qcom LICENSE.QualcommAtheros_ath10k
++endif
++
++ifeq ($(BR2_PACKAGE_LINUX_FIRMWARE_QCOM_X1P42100),y)
++LINUX_FIRMWARE_FILES += \
++	qcom/gen71500_gmu.bin \
++	qcom/gen71500_sqe.fw \
++	qcom/x1p42100/gen71500_zap.mbn \
++	qca/hmtbtfw20.tlv \
++	qca/hmtnv20.b* \
++	qca/hmtnv20.bin
++LINUX_FIRMWARE_ALL_LICENSE_FILES += LICENSE.qcom qcom/NOTICE.txt
++endif
++
+ ifeq ($(BR2_PACKAGE_LINUX_FIRMWARE_MFC_V8),y)
+ LINUX_FIRMWARE_FILES += \
+ 	s5p-mfc.fw \

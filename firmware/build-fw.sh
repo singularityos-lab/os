@@ -40,6 +40,10 @@ NVIDIA_VERSION="${NVIDIA_VERSION:-latest}"
 
 FW_BUNDLES="${FW_BUNDLES:-nvidia amd gs201-cheetah}"
 
+FP5_REV="149f00f936c517d3aef84c6f3ad7df778573a1ce"
+FP6_REV="e58a5be8fa0fb6bc5a5f2e29cc01c036ccf75710"
+SURFACE12_FW_DIR="${SURFACE12_FW_DIR:-}"
+
 CHEETAH_FACTORY="${CHEETAH_FACTORY:-}"
 CHEETAH_FACTORY_SHA256="${CHEETAH_FACTORY_SHA256:-23d564ad5d0db2d04fa4bbde43930c9b0f8e570a51e8090c8d37c71dc96a2c0c}"
 OMAMOBILE_REV="17f9a3c"
@@ -92,6 +96,46 @@ resolve_cheetah() {
 	log "gs201-cheetah: vendor firmware extracted at $CHEETAH_FW_DIR"
 }
 
+# Fairphone signs its Qualcomm firmware for its own phones, so linux-firmware has
+# none of it. FairBlobs keeps the files of the stock images; the commit names their
+# content. The images stay split: the kernel finds segment NN of adsp.mbn in
+# adsp.bNN, so only the headers change name. FP_FW_DIR gets the staged tree.
+resolve_fairphone() {
+	local repo="$1" rev="$2" dest="$3" git="$DL/$1" out="$DL/$1-fw"
+	mkdir -p "$DL"
+	[ -d "$git/.git" ] || git init -q "$git"
+	git -C "$git" cat-file -e "$rev^{commit}" 2>/dev/null ||
+		git -C "$git" fetch -q --depth 1 "https://github.com/FairBlobs/$repo.git" "$rev"
+	git -C "$git" checkout -q --force "$rev"
+	rm -rf "$out"; mkdir -p "$out/$dest"
+	local f name
+	for f in "$git"/*; do
+		[ -f "$f" ] || continue
+		name="$(basename "$f")"
+		case "$name" in
+		extract.sh|README*|LICENSE*) continue ;;
+		aw882xx_acf.bin) name=aw88261_acf.bin ;;
+		yupik_ipa_fws.*) name="${name#yupik_}" ;;
+		vpu20_1v.mbn) name=venus.mbn ;;
+		esac
+		case "$name" in *.mdt) name="${name%.mdt}.mbn" ;; esac
+		cp "$f" "$out/$dest/$name"
+	done
+	[ -f "$out/$dest/adsp.mbn" ] || die "$repo carries no audio DSP firmware"
+	FP_FW_DIR="$out"
+	log "$repo: firmware of commit $rev at $out"
+}
+
+# Microsoft signs the firmware of the Surface too and only Windows carries it: copy the
+# files that the device tree names out of its driver store.
+resolve_surface12() {
+	[ -n "$SURFACE12_FW_DIR" ] || die "x1p42100-surface12 needs SURFACE12_FW_DIR (directory with the Qualcomm firmware of its Windows installation)"
+	local f
+	for f in qcdxkmsucpurwa.mbn qcadsp8380.mbn adsp_dtbs.elf qccdsp8380.mbn cdsp_dtbs.elf; do
+		[ -f "$SURFACE12_FW_DIR/$f" ] || die "$SURFACE12_FW_DIR has no $f"
+	done
+}
+
 # --- tooling: build atom-sign + fw-verify from AtomLoops if absent ------------
 mkdir -p "$TOOLS"
 ATOM_SIGN="${ATOM_SIGN:-$TOOLS/atom-sign}"
@@ -111,6 +155,9 @@ BUNDLES=()
 if wanted nvidia; then resolve_nvidia; BUNDLES+=("nvidia $NVIDIA_FW_DIR $NVIDIA_DEST 0x10de"); fi
 if wanted amd; then BUNDLES+=("amd $LINUX_FIRMWARE/amdgpu amdgpu 0x1002"); fi
 if wanted gs201-cheetah; then resolve_cheetah; BUNDLES+=("gs201-cheetah $CHEETAH_FW_DIR updates"); fi
+if wanted qcm6490-fairphone5; then resolve_fairphone FP5-firmware "$FP5_REV" fairphone5; BUNDLES+=("qcm6490-fairphone5 $FP_FW_DIR/fairphone5 qcom/qcm6490/fairphone5"); fi
+if wanted milos-fairphone6; then resolve_fairphone FP6-firmware "$FP6_REV" fp6; BUNDLES+=("milos-fairphone6 $FP_FW_DIR/fp6 qcom/milos/fairphone/fp6"); fi
+if wanted x1p42100-surface12; then resolve_surface12; BUNDLES+=("x1p42100-surface12 $SURFACE12_FW_DIR qcom/x1p42100/Microsoft/Surface12"); fi
 [ "${#BUNDLES[@]}" -gt 0 ] || die "FW_BUNDLES selects no known bundle"
 
 # "<name> <source-tree> <dest-subdir under /usr/lib/firmware>". nvidia is the

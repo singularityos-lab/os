@@ -22,6 +22,12 @@ not fully applied yet (AMD still ships in the base).
 | `nvidia` | the **proprietary** driver (`nvidia.ko` + userspace + GSP), built and **bound to the shipped kernel version** | dedicated NVIDIA GPUs |
 | `amd`    | `linux-firmware/amdgpu/` (redistributable) | dedicated AMD GPUs (also already in the base) |
 | `gs201-cheetah` | Wi-Fi, Bluetooth, AoC and amplifier firmware from Google's factory image, extracted at build time by Omarchy Mobile's `extract-vendor-firmware` (pinned by commit and checksum) | Pixel 7 Pro |
+| `qcm6490-fairphone5` | signed Qualcomm firmware of the stock image, from FairBlobs (pinned by commit) | Fairphone 5 |
+| `milos-fairphone6` | the same for the newer model | Fairphone 6 |
+| `x1p42100-surface12` | signed Qualcomm firmware out of the Windows driver store of the device | Surface Pro 12-inch |
+
+The Fairphone and Surface bundles are not in the default set: no one has started Sinty
+on those devices yet. The arm64 kernel carries their device trees and drivers.
 
 A driver bundle is bound to the exact kernel it was built against: the boot path
 refuses a bundle whose kernel does not match the running one, so a kernel update
@@ -78,6 +84,7 @@ Overrides (env):
 - `LINUX_FIRMWARE`, `ATOMLOOPS`: source trees.
 - `FW_BUNDLES`: bundles to build (default `nvidia amd gs201-cheetah`).
 - `CHEETAH_FACTORY`: path or URL of the Google cheetah factory image (checked against `CHEETAH_FACTORY_SHA256`); `CHEETAH_FW_DIR` reuses an extracted tree. The files are Google-licensed and never committed.
+- `SURFACE12_FW_DIR`: directory with the five Qualcomm files that the Surface Pro 12-inch device tree names.
 
 The signer and verifier (`atom-sign`, `fw-verify`) build from AtomLoops on first run.
 
