@@ -24,9 +24,10 @@ not fully applied yet (AMD still ships in the base).
 | `gs201-cheetah` | Wi-Fi, Bluetooth, AoC and amplifier firmware from Google's factory image, extracted at build time by Omarchy Mobile's `extract-vendor-firmware` (pinned by commit and checksum) | Pixel 7 Pro |
 | `qcm6490-fairphone5` | signed Qualcomm firmware of the stock image, from FairBlobs (pinned by commit) | Fairphone 5 |
 | `milos-fairphone6` | the same for the newer model | Fairphone 6 |
+| `sm6350-nordn10` | signed Qualcomm firmware of the stock image, from danascape/billie-firmware (pinned by commit) | OnePlus Nord N10 5G |
 | `x1p42100-surface12` | signed Qualcomm firmware out of the Windows driver store of the device | Surface Pro 12-inch |
 
-The Fairphone and Surface bundles are not in the default set: no one has started Sinty
+The Fairphone, Nord N10 and Surface bundles are not in the default set: no one has started Sinty
 on those devices yet. The arm64 kernel carries their device trees and drivers.
 
 A driver bundle is bound to the exact kernel it was built against: the boot path

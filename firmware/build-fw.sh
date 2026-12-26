@@ -42,6 +42,7 @@ FW_BUNDLES="${FW_BUNDLES:-nvidia amd gs201-cheetah}"
 
 FP5_REV="149f00f936c517d3aef84c6f3ad7df778573a1ce"
 FP6_REV="e58a5be8fa0fb6bc5a5f2e29cc01c036ccf75710"
+N10_REV="300826712da37ed8c6fb0d4c3df295dd84885b8c"
 SURFACE12_FW_DIR="${SURFACE12_FW_DIR:-}"
 
 CHEETAH_FACTORY="${CHEETAH_FACTORY:-}"
@@ -97,15 +98,16 @@ resolve_cheetah() {
 }
 
 # Fairphone signs its Qualcomm firmware for its own phones, so linux-firmware has
-# none of it. FairBlobs keeps the files of the stock images; the commit names their
+# none of it; OnePlus does the same. FairBlobs, and danascape for the Nord N10, keep
+# the files of the stock images; the commit names their
 # content. The images stay split: the kernel finds segment NN of adsp.mbn in
 # adsp.bNN, so only the headers change name. FP_FW_DIR gets the staged tree.
-resolve_fairphone() {
-	local repo="$1" rev="$2" dest="$3" git="$DL/$1" out="$DL/$1-fw"
+resolve_split() {
+	local repo="$1" rev="$2" dest="$3" git="$DL/${1##*/}" out="$DL/${1##*/}-fw"
 	mkdir -p "$DL"
 	[ -d "$git/.git" ] || git init -q "$git"
 	git -C "$git" cat-file -e "$rev^{commit}" 2>/dev/null ||
-		git -C "$git" fetch -q --depth 1 "https://github.com/FairBlobs/$repo.git" "$rev"
+		git -C "$git" fetch -q --depth 1 "https://github.com/$repo.git" "$rev"
 	git -C "$git" checkout -q --force "$rev"
 	rm -rf "$out"; mkdir -p "$out/$dest"
 	local f name
@@ -155,8 +157,9 @@ BUNDLES=()
 if wanted nvidia; then resolve_nvidia; BUNDLES+=("nvidia $NVIDIA_FW_DIR $NVIDIA_DEST 0x10de"); fi
 if wanted amd; then BUNDLES+=("amd $LINUX_FIRMWARE/amdgpu amdgpu 0x1002"); fi
 if wanted gs201-cheetah; then resolve_cheetah; BUNDLES+=("gs201-cheetah $CHEETAH_FW_DIR updates"); fi
-if wanted qcm6490-fairphone5; then resolve_fairphone FP5-firmware "$FP5_REV" fairphone5; BUNDLES+=("qcm6490-fairphone5 $FP_FW_DIR/fairphone5 qcom/qcm6490/fairphone5"); fi
-if wanted milos-fairphone6; then resolve_fairphone FP6-firmware "$FP6_REV" fp6; BUNDLES+=("milos-fairphone6 $FP_FW_DIR/fp6 qcom/milos/fairphone/fp6"); fi
+if wanted qcm6490-fairphone5; then resolve_split FairBlobs/FP5-firmware "$FP5_REV" fairphone5; BUNDLES+=("qcm6490-fairphone5 $FP_FW_DIR/fairphone5 qcom/qcm6490/fairphone5"); fi
+if wanted milos-fairphone6; then resolve_split FairBlobs/FP6-firmware "$FP6_REV" fp6; BUNDLES+=("milos-fairphone6 $FP_FW_DIR/fp6 qcom/milos/fairphone/fp6"); fi
+if wanted sm6350-nordn10; then resolve_split danascape/billie-firmware "$N10_REV" billie; BUNDLES+=("sm6350-nordn10 $FP_FW_DIR/billie qcom/sm6350/Oneplus/billie"); fi
 if wanted x1p42100-surface12; then resolve_surface12; BUNDLES+=("x1p42100-surface12 $SURFACE12_FW_DIR qcom/x1p42100/Microsoft/Surface12"); fi
 [ "${#BUNDLES[@]}" -gt 0 ] || die "FW_BUNDLES selects no known bundle"
 

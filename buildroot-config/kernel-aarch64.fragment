@@ -492,12 +492,13 @@ CONFIG_FW_LOADER_COMPRESS_XZ=y
 CONFIG_USB_DUMMY_HCD=m
 CONFIG_BT_HCIVHCI=m
 
-# Fairphone 5, Fairphone 6 and Surface Pro 12-inch: what their device trees need beyond the defconfig
+# Fairphone 5, Fairphone 6, Nord N10 and Surface Pro 12-inch: what their device trees need beyond the defconfig
 CONFIG_SND_SOC_AW88261=m
 CONFIG_VIDEO_DW9719=m
 CONFIG_QCOM_SPMI_ADC5_GEN3=m
 CONFIG_ATH11K_AHB=m
 CONFIG_ATH12K=m
+CONFIG_DRM_PANEL_HIMAX_HX83112F=m
 CONFIG_SURFACE_PLATFORMS=y
 CONFIG_SURFACE_AGGREGATOR=m
 CONFIG_SURFACE_AGGREGATOR_BUS=y
