@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_LETTERE_VERSION = e44ca5c25705ee857aee96e9e154808bbb50a4b7
+SINGULARITY_LETTERE_VERSION = 0a67991ad961b50d8a4e2ead654495de6d478a0a
 SINGULARITY_LETTERE_SITE = $(call github,singularityos-lab,singularity-lettere,$(SINGULARITY_LETTERE_VERSION))
 SINGULARITY_LETTERE_LICENSE = GPL-3.0+
 SINGULARITY_LETTERE_LICENSE_FILES = LICENSE

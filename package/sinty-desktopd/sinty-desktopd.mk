@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_DESKTOPD_VERSION = 699fb3710d2c6e4763aa477a2ba7f8551648838d
+SINTY_DESKTOPD_VERSION = 72e2943cced6213d5297092e43f6f6e757cf2267
 SINTY_DESKTOPD_SITE = $(call github,singularityos-lab,sinty-desktopd,$(SINTY_DESKTOPD_VERSION))
 SINTY_DESKTOPD_LICENSE = GPL-3.0-only
 SINTY_DESKTOPD_LICENSE_FILES = LICENSE

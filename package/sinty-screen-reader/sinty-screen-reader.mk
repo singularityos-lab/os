@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_SCREEN_READER_VERSION = 7cf3c90ff5995eed7a501983741ceabf043283f8
+SINTY_SCREEN_READER_VERSION = 6718705debde7ac3ca33ef58c29f08a68c8305d3
 SINTY_SCREEN_READER_SITE = $(call github,singularityos-lab,sinty-screen-reader,$(SINTY_SCREEN_READER_VERSION))
 SINTY_SCREEN_READER_LICENSE = GPL-3.0-only
 SINTY_SCREEN_READER_LICENSE_FILES = LICENSE

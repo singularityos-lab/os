@@ -339,7 +339,7 @@ fn setUEFIEntry(disk String, espNum i64) void {
     if !sysfiles.Exists("/sys/firmware/efi") return
     var arguments = texts.Split("-c\n-d\n" + disk + "\n-p\n" + format.I64(espNum), 10)
     arguments.Append("-L")
-    arguments.Append("Singularity")
+    arguments.Append("Sinty OS")
     arguments.Append("-l")
     arguments.Append("\\EFI\\BOOT\\" + loaderFileName(machineArch()))
     // A machine that boots the default loader path needs no entry.

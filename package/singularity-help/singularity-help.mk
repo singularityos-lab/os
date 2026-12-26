@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_HELP_VERSION = e54e749f0452fe72bb25446d6ab523d3d7eb21d7
+SINGULARITY_HELP_VERSION = 1d9286f353f1449594401637871ec3cea13dcbdf
 SINGULARITY_HELP_SITE = $(call github,singularityos-lab,singularity-help,$(SINGULARITY_HELP_VERSION))
 SINGULARITY_HELP_LICENSE = GPL-3.0+
 SINGULARITY_HELP_LICENSE_FILES = LICENSE

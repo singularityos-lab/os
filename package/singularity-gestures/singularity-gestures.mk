@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_GESTURES_VERSION = 967fb98ee9b54945be21dcf39234d36467beac08
+SINGULARITY_GESTURES_VERSION = c250ee6a6edce9739b569ef8030940b9e9138a61
 SINGULARITY_GESTURES_SITE = $(call github,singularityos-lab,singularity-gestures,$(SINGULARITY_GESTURES_VERSION))
 SINGULARITY_GESTURES_LICENSE = LGPL-2.1+
 SINGULARITY_GESTURES_LICENSE_FILES = LICENSE
