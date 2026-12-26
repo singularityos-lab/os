@@ -6,7 +6,7 @@
 
 # Shared by every Foundation application. The soname of each library carries
 # the digest of its interface, so applications are built against this very tree.
-SINGULARITY_TOOLKIT_VERSION = fc47ad34dfe9816970312abe0d983f7a23322e52
+SINGULARITY_TOOLKIT_VERSION = 8dae2da7dfaba548ee2f6833959c72b5c2858171
 SINGULARITY_TOOLKIT_SITE = $(call github,singularityos-lab,libsinty,$(SINGULARITY_TOOLKIT_VERSION))
 SINGULARITY_TOOLKIT_SIT_VERSION = 537b3e2e46b19c82438150c9d9f71b318fa6a6cd
 # The office applications share a package of singularity-draw that uses sit.
@@ -60,7 +60,7 @@ define SINGULARITY_TOOLKIT_INSTALL_TARGET_CMDS
 	mkdir -p $(TARGET_DIR)/usr/lib $(TARGET_DIR)/usr/share/sit/icons
 	rm -f $(TARGET_DIR)/usr/lib/libfoundation-runtime.so.* \
 		$(TARGET_DIR)/usr/lib/libsit.so.* $(TARGET_DIR)/usr/lib/libsit.gio.so.* \
-		$(TARGET_DIR)/usr/lib/libsinty.so.* $(TARGET_DIR)/usr/lib/libsinty.i18n.so.*
+		$(TARGET_DIR)/usr/lib/libsinty.so.* $(TARGET_DIR)/usr/lib/libsinty.*.so.*
 	find $(SINGULARITY_TOOLKIT_TREE)/lib -type f -name '*.so.*' \
 		-exec $(INSTALL) -m 0755 -t $(TARGET_DIR)/usr/lib {} +
 	cp -r $(SINGULARITY_TOOLKIT_TREE)/sources/sit/foundation/sit/icons/. \

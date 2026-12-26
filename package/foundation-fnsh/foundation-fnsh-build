@@ -58,21 +58,32 @@ if [ ! -e "$LLVM_LIBRARY/libLLVM.so" ]; then
 	done
 fi
 
-for name in llvm_target llvm_session shell_batch shell_cache; do
-	$CXX -std=c++20 $CXXFLAGS $LLVM_DEFINITIONS -I"$source/compiler/include" \
+for name in llvm_target llvm_session; do
+	$CXX -std=c++20 -fPIC -fno-rtti $CXXFLAGS $LLVM_DEFINITIONS -I"$source/compiler/include" \
 		$runtime_include -I"$LLVM_INCLUDE" -c "$source/compiler/src/$name.cpp" \
 		-o "$build/$name.o"
 done
-bridges="$build/llvm_target.o $build/llvm_session.o $build/shell_batch.o"
+for name in llvm_loader companion_process object_file process_memory \
+	shell_batch shell_cache shell_terminal; do
+	$CC -std=c11 $CFLAGS -I"$source/compiler/include" \
+		$runtime_include -c "$source/compiler/src/$name.c" -o "$build/$name.o"
+done
+$CC -std=c11 -fPIC -fvisibility=hidden $CFLAGS -I"$source/compiler/include" \
+	$runtime_include -c "$source/compiler/src/llvm_library.c" -o "$build/llvm_library.o"
+llvm_bridge="$build/llvm_target.o $build/llvm_session.o"
+shell_host="$build/companion_process.o $build/object_file.o $build/process_memory.o \
+	$build/shell_batch.o $build/shell_terminal.o $build/shell_cache.o"
 
 for name in foundationc foundation-ls fnsh; do
 	$CC -std=c11 $CFLAGS $runtime_include -c "$build/$name.c" -o "$build/$name.o"
 done
-$CXX $LDFLAGS -rdynamic -o "$build/foundationc" "$build/foundationc.o" $bridges \
-	"$build/shell_cache.o" -Wl,--whole-archive "$runtime" -Wl,--no-whole-archive \
-	-L"$LLVM_LIBRARY" $llvm -lm -pthread -ldl -lutil
-$CXX $LDFLAGS -o "$build/foundation-ls" "$build/foundation-ls.o" $bridges \
-	"$build/shell_cache.o" "$runtime" -L"$LLVM_LIBRARY" $llvm -lm -pthread -ldl -lutil
+$CXX $LDFLAGS -shared -o "$build/libexec/foundation-llvm.so" "$build/llvm_library.o" $llvm_bridge \
+	-Wl,--exclude-libs,ALL -Wl,-Bsymbolic -L"$LLVM_LIBRARY" $llvm
+$CXX $LDFLAGS -rdynamic -o "$build/foundationc" "$build/foundationc.o" "$build/llvm_loader.o" \
+	$shell_host -Wl,--whole-archive "$runtime" -Wl,--no-whole-archive \
+	-lm -pthread -ldl -lutil
+$CXX $LDFLAGS -o "$build/foundation-ls" "$build/foundation-ls.o" $llvm_bridge \
+	$shell_host "$runtime" -L"$LLVM_LIBRARY" $llvm -lm -pthread -ldl -lutil
 $CXX $LDFLAGS -o "$build/fnsh" "$build/fnsh.o" "$build/shell_cache.o" "$runtime" \
 	-lm -pthread -ldl -lutil
 
@@ -96,6 +107,7 @@ for name in foundationc foundation-ls fnsh fnsh-sh-compact; do
 done
 ln -sf foundationc "$root/bin/foundationc-selfhost"
 install -m 0755 "$build/fnsh" "$root/libexec/foundation/fnsh"
+install -m 0755 "$build/libexec/foundation-llvm.so" "$root/libexec/foundation/foundation-llvm.so"
 install -m 0755 "$build/libexec/generator-sandbox" "$root/libexec/foundation/generator-sandbox"
 for name in $generators; do
 	target="$root/libexec/foundation/generators/$name"

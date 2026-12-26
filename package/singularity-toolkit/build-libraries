@@ -8,7 +8,8 @@ sources=$TOOLKIT_TREE/sources
 use_toolkit "$sources"
 rm -rf "$TOOLKIT_TREE/lib"
 mkdir -p "$TOOLKIT_TREE/lib"
-for package in sit/foundation/gio sit/foundation/sit libsinty/i18n libsinty/sinty; do
+for package in sit/foundation/gio sit/foundation/sit libsinty/i18n libsinty/sinty \
+    libsinty/mediasources libsinty/messaging; do
     echo "Building $package ($(unset SOURCE_DATE_EPOCH; date -u +%T) UTC)"
     cd "$sources/$package"
     resolve
