@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_CONTACTS_VERSION = ff1390fbc34371411cd2bb25c43d7ed2dc1b6631
+SINGULARITY_CONTACTS_VERSION = 371f630667ba99bba5bbc59ae6c63dc7b61c8dbc
 SINGULARITY_CONTACTS_SITE = $(call github,singularityos-lab,singularity-contacts,$(SINGULARITY_CONTACTS_VERSION))
 SINGULARITY_CONTACTS_LICENSE = GPL-3.0+
 SINGULARITY_CONTACTS_LICENSE_FILES = LICENSE

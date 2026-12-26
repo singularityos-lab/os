@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_CAMERA_VERSION = 13a3613043f41e5dae3ec01664d0767ecb8240b4
+SINGULARITY_CAMERA_VERSION = 1dc77ee506d243b10ebe0c0283a70c393402c1aa
 SINGULARITY_CAMERA_SITE = $(call github,singularityos-lab,singularity-camera,$(SINGULARITY_CAMERA_VERSION))
 SINGULARITY_CAMERA_LICENSE = GPL-3.0+
 SINGULARITY_CAMERA_LICENSE_FILES = LICENSE

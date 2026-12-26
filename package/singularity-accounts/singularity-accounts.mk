@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_ACCOUNTS_VERSION = 2cba6fe5143f970b21323e69976690d7cfea7c7a
+SINGULARITY_ACCOUNTS_VERSION = 121bbc600fb4c881a0e2f31f36c810baeb71b659
 SINGULARITY_ACCOUNTS_SITE = $(call github,singularityos-lab,singularity-accounts,$(SINGULARITY_ACCOUNTS_VERSION))
 SINGULARITY_ACCOUNTS_LICENSE = GPL-3.0+
 SINGULARITY_ACCOUNTS_LICENSE_FILES = LICENSE

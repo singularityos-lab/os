@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_ATELIER_VERSION = 344f22ecf2bbbfdfb339034737d2e4bc65ec8251
+SINGULARITY_ATELIER_VERSION = 01b6cf2f9354cd43f17fc61dedd4b36d636a9d25
 SINGULARITY_ATELIER_SITE = $(call github,singularityos-lab,singularity-atelier,$(SINGULARITY_ATELIER_VERSION))
 SINGULARITY_ATELIER_LICENSE = GPL-3.0+
 SINGULARITY_ATELIER_LICENSE_FILES = LICENSE

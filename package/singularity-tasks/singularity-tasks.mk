@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_TASKS_VERSION = 7da552719b59748881cdf3d359e672e95c7539b1
+SINGULARITY_TASKS_VERSION = 47a83912f5f4a2bc1cfdd1ce364ce038005f0402
 SINGULARITY_TASKS_SITE = $(call github,singularityos-lab,singularity-tasks,$(SINGULARITY_TASKS_VERSION))
 SINGULARITY_TASKS_LICENSE = GPL-3.0+
 SINGULARITY_TASKS_LICENSE_FILES = LICENSE
