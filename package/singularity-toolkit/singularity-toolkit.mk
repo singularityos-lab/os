@@ -8,7 +8,7 @@
 # the digest of its interface, so applications are built against this very tree.
 SINGULARITY_TOOLKIT_VERSION = 601addc84d04b1f52b64f2b3a6f0731cc5cd0905
 SINGULARITY_TOOLKIT_SITE = $(call github,singularityos-lab,libsinty,$(SINGULARITY_TOOLKIT_VERSION))
-SINGULARITY_TOOLKIT_SIT_VERSION = d291f1449ef0379b372459b1462451a56418008e
+SINGULARITY_TOOLKIT_SIT_VERSION = bb0cd955641d542a7429b6656d661de906fcc030
 # The office applications share a package of singularity-draw that uses sit.
 SINGULARITY_TOOLKIT_DRAW_VERSION = 1be9d2f00ad27387d9f7de5406d7bd650d11a9a3
 SINGULARITY_TOOLKIT_EXTRA_DOWNLOADS = \
