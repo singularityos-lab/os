@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_WAVE_VERSION = 734ac29c44abc3185e7927c0f7ea988c4b64901e
+SINGULARITY_WAVE_VERSION = 9f56c5828ec68f13a7ed76a1163a86e4d6f58131
 SINGULARITY_WAVE_SITE = $(call github,singularityos-lab,singularity-wave,$(SINGULARITY_WAVE_VERSION))
 SINGULARITY_WAVE_LICENSE = GPL-3.0+
 SINGULARITY_WAVE_LICENSE_FILES = LICENSE

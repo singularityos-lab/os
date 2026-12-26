@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_CALCULATOR_VERSION = c385bdfae633db665237fa9a3fca6e1fe7835cf5
+SINGULARITY_CALCULATOR_VERSION = 7271f6bcf6e6fa401153bf7aef57da4703e6b80f
 SINGULARITY_CALCULATOR_SITE = $(call github,singularityos-lab,singularity-calculator,$(SINGULARITY_CALCULATOR_VERSION))
 SINGULARITY_CALCULATOR_LICENSE = GPL-3.0+
 SINGULARITY_CALCULATOR_LICENSE_FILES = LICENSE

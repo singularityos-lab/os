@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_MONITOR_VERSION = 33b74e4d98de519bd786a92e970738a9532bf65d
+SINGULARITY_MONITOR_VERSION = 96d22d4486b45e2676514ec8f3e6e5e450aa54e1
 SINGULARITY_MONITOR_SITE = $(call github,singularityos-lab,singularity-monitor,$(SINGULARITY_MONITOR_VERSION))
 SINGULARITY_MONITOR_LICENSE = GPL-3.0+
 SINGULARITY_MONITOR_LICENSE_FILES = LICENSE

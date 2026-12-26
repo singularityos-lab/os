@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_VECTOR_VERSION = e7d69a32f9e8cc12fa5d22ce83bc93e28b357aeb
+SINGULARITY_VECTOR_VERSION = b414fb71456063d91e2488b631c5d86229d0ef0a
 SINGULARITY_VECTOR_SITE = $(call github,singularityos-lab,singularity-vector,$(SINGULARITY_VECTOR_VERSION))
 SINGULARITY_VECTOR_LICENSE = GPL-3.0+
 SINGULARITY_VECTOR_LICENSE_FILES = LICENSE
