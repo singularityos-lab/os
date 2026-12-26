@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_THEMES_VERSION = 4635c44da7fdedaee15f895bb328e8d1fd3e263e
+SINGULARITY_THEMES_VERSION = 47d9179f8fc6057d0c43537a023e74efb9a98e25
 SINGULARITY_THEMES_SITE = $(call github,singularityos-lab,singularity-themes,$(SINGULARITY_THEMES_VERSION))
 SINGULARITY_THEMES_LICENSE = GPL-3.0+
 SINGULARITY_THEMES_LICENSE_FILES = LICENSE

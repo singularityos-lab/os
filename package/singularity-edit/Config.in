@@ -4,7 +4,6 @@ config BR2_PACKAGE_SINGULARITY_EDIT
 	depends on BR2_PACKAGE_FOTONE
 	select BR2_PACKAGE_SINGULARITY_TOOLKIT
 	select BR2_PACKAGE_GTKSOURCEVIEW
-	select BR2_PACKAGE_VT_SIT
 	help
 	  Singularity Edit: the code editor.
 

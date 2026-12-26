@@ -8,14 +8,10 @@ SINGULARITY_PLUGINS_VERSION = e3b960900f4f4017671c2d7a4044e84fde48db04
 SINGULARITY_PLUGINS_SITE = $(call github,singularityos-lab,singularity-plugins,$(SINGULARITY_PLUGINS_VERSION))
 SINGULARITY_PLUGINS_LICENSE = GPL-3.0+
 SINGULARITY_PLUGINS_LICENSE_FILES = LICENSE
-SINGULARITY_PLUGINS_DEPENDENCIES = host-foundation host-foundation-build host-pkgconf \
-	libsingularity sit libpeas2
 
-# These load in applications; the shell carries the code of all the others, which
-# install only their descriptions.
-SINGULARITY_PLUGINS_APP_LIST = exe-icon
-
-SINGULARITY_PLUGINS_SHELL_LIST = \
+# The code of these plugins is in the shell and in the toolkit, which read the
+# descriptions installed here to know which ones there are.
+SINGULARITY_PLUGINS_LIST = \
 	backups-status \
 	caffeine \
 	camera-indicator \
@@ -27,6 +23,7 @@ SINGULARITY_PLUGINS_SHELL_LIST = \
 	downloads-dock \
 	emoji-search \
 	example-dock \
+	exe-icon \
 	launcher-entry-dock \
 	media-controls \
 	mpris-dock \
@@ -47,23 +44,8 @@ SINGULARITY_PLUGINS_SHELL_LIST = \
 	weather \
 	workspaces-indicator
 
-SINGULARITY_PLUGINS_FOUNDATION_SDK = $(HOST_FOUNDATION_SDK)
-
-define SINGULARITY_PLUGINS_BUILD_CMDS
-	cflags="$$( $(TARGET_MAKE_ENV) $(HOST_DIR)/bin/pkg-config --cflags gobject-2.0 )" && \
-	(cd $(@D) && $(FOUNDATION_TARGET_ENV) \
-		CFLAGS="$(TARGET_CFLAGS) $$cflags" \
-		FOUNDATION_JOBS=$(PARALLEL_JOBS) \
-		bash $(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation/build-workspace \
-			$(BUILD_DIR)/.singularity-plugins plugins $(SINGULARITY_PLUGINS_APP_LIST))
-endef
-
 define SINGULARITY_PLUGINS_INSTALL_TARGET_CMDS
-	$(foreach plugin,$(SINGULARITY_PLUGINS_APP_LIST),\
-		$(INSTALL) -D -m 0755 \
-			$(@D)/build-foundation/$(plugin)/lib$(plugin).so \
-			$(TARGET_DIR)/usr/lib/singularity/plugins/$(plugin)/lib$(plugin).so$(sep))
-	$(foreach plugin,$(SINGULARITY_PLUGINS_APP_LIST) $(SINGULARITY_PLUGINS_SHELL_LIST),\
+	$(foreach plugin,$(SINGULARITY_PLUGINS_LIST),\
 		$(INSTALL) -D -m 0644 $(@D)/$(plugin)/$(plugin).plugin \
 			$(TARGET_DIR)/usr/lib/singularity/plugins/$(plugin)/$(plugin).plugin$(sep))
 endef
