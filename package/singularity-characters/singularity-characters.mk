@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_CHARACTERS_VERSION = e226cadf13cd52c2c01219a69789c27d3e9a874d
+SINGULARITY_CHARACTERS_VERSION = 3b6f98bfdc1de738ca828c723d20c3a7df09eccd
 SINGULARITY_CHARACTERS_SITE = $(call github,singularityos-lab,singularity-characters,$(SINGULARITY_CHARACTERS_VERSION))
 SINGULARITY_CHARACTERS_LICENSE = GPL-3.0+
 SINGULARITY_CHARACTERS_LICENSE_FILES = LICENSE

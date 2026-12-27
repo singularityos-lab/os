@@ -6,11 +6,11 @@
 
 # Shared by every Foundation application. The soname of each library carries
 # the digest of its interface, so applications are built against this very tree.
-SINGULARITY_TOOLKIT_VERSION = 2d0551f0b787af237ba03eaea282993044398dc2
+SINGULARITY_TOOLKIT_VERSION = 39f10f3246becbca349979a3f5328e4690590646
 SINGULARITY_TOOLKIT_SITE = $(call github,singularityos-lab,libsinty,$(SINGULARITY_TOOLKIT_VERSION))
-SINGULARITY_TOOLKIT_SIT_VERSION = 7d0128b32af9d62daa6aa86fa30c104fa5280097
+SINGULARITY_TOOLKIT_SIT_VERSION = d7842349717eab3359f86532fd29b83db88873f0
 # The office applications share a package of singularity-draw that uses sit.
-SINGULARITY_TOOLKIT_DRAW_VERSION = 956951de5ea6efaeb9a80394b804740a9c49b948
+SINGULARITY_TOOLKIT_DRAW_VERSION = 4929e54ac4baaaa99b5f7ac9636989777aa889b0
 SINGULARITY_TOOLKIT_EXTRA_DOWNLOADS = \
 	$(call github,singularityos-lab,sit,$(SINGULARITY_TOOLKIT_SIT_VERSION))/sit-$(SINGULARITY_TOOLKIT_SIT_VERSION).tar.gz \
 	$(call github,singularityos-lab,singularity-draw,$(SINGULARITY_TOOLKIT_DRAW_VERSION))/singularity-draw-$(SINGULARITY_TOOLKIT_DRAW_VERSION).tar.gz

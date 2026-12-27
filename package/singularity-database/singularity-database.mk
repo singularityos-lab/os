@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_DATABASE_VERSION = 51477dc1282fa61470525240aaf8a5f9af53ac52
+SINGULARITY_DATABASE_VERSION = 831a6dd69bc7223c0ad774fd6befbf319f628c38
 SINGULARITY_DATABASE_SITE = $(call github,singularityos-lab,singularity-database,$(SINGULARITY_DATABASE_VERSION))
 SINGULARITY_DATABASE_LICENSE = GPL-3.0+
 SINGULARITY_DATABASE_LICENSE_FILES = LICENSE
