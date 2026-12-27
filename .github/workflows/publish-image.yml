@@ -1,0 +1,88 @@
+name: Publish the installer image
+
+on:
+  workflow_dispatch:
+    inputs:
+      sign_run:
+        description: Id of the run that signed the release
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: publish-image
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SIGN_RUN: ${{ inputs.sign_run }}
+    steps:
+      - name: Find the signed release
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$SIGN_RUN" | grep -Eq '^[0-9]+$' || { echo "sign run must be a number"; exit 1; }
+          path=$(gh api "repos/$GH_REPO/actions/runs/$SIGN_RUN" --jq .path)
+          [ "$path" = .github/workflows/release-sign.yml ] || { echo "run $SIGN_RUN is not a signing run"; exit 1; }
+          name=$(gh api "repos/$GH_REPO/actions/runs/$SIGN_RUN/artifacts" --jq '[.artifacts[] | select(.expired | not) | select(.name | test("^signed-[0-9a-f]{40}$")) | .name] | .[]')
+          [ "$(printf '%s' "$name" | grep -c .)" = 1 ] || { echo "run $SIGN_RUN kept no signed release"; exit 1; }
+          { echo "SIGNED=$name"; echo "SHA=${name#signed-}"; } >> "$GITHUB_ENV"
+
+      - name: Download the signed release
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ env.SIGNED }}
+          path: rel
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.sign_run }}
+
+      - name: Check the image against the stable release
+        run: |
+          set -euo pipefail
+          cd rel
+          version=v$(tr -d ' \nv' < release-version.txt)
+          curl -fsS https://updates.sinty.dev/stable/manifest.json -o "$RUNNER_TEMP/manifest.json"
+          stable=$(jq -r .version "$RUNNER_TEMP/manifest.json")
+          [ "$stable" = "$version" ] || { echo "stable serves $stable, the signed release is $version"; exit 1; }
+          hash=$(jq -r .rootfs_hash "$RUNNER_TEMP/manifest.json")
+          echo "$hash  rootfs.erofs" | sha256sum -c -
+          grep ' \*\?\(\./\)\?sinty-os\.iso$' signed.sha256 | sha256sum -c -
+          [ "$(stat -c %s sinty-os.iso)" -lt 2147483648 ] || { echo "the image is too large for a release file"; exit 1; }
+          build=$(jq -r .product_build "$RUNNER_TEMP/manifest.json")
+          {
+            echo "VERSION=$version"
+            echo "BUILD=$build"
+            echo "PRODUCT=$(jq -r .product_version "$RUNNER_TEMP/manifest.json")"
+          } >> "$GITHUB_ENV"
+          mkdir ../out
+          mv sinty-os.iso "../out/sinty-os-$build.iso"
+          cd ../out
+          sha256sum "sinty-os-$build.iso" > SHA256SUMS
+
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          Sinty OS $PRODUCT, build $BUILD, for 64-bit Intel and AMD computers.
+
+          Write \`sinty-os-$BUILD.iso\` to a USB drive of 4 GB or more, or start it in a virtual machine with UEFI:
+
+              sha256sum -c SHA256SUMS
+              sudo dd if=sinty-os-$BUILD.iso of=/dev/sdX bs=4M status=progress conv=fsync
+
+          Replace \`/dev/sdX\` with the USB drive: everything on it is erased.
+
+          An installed system gets this release from Settings, on the Updates page.
+          EOF
+          gh release create "$VERSION" --target "$SHA" --title "Sinty OS $PRODUCT ($BUILD)" --notes-file notes.md --latest --draft
+          gh release upload "$VERSION" "out/sinty-os-$BUILD.iso" out/SHA256SUMS
+          size=$(gh release view "$VERSION" --json assets --jq '.assets[] | select(.name | endswith(".iso")) | .size')
+          [ "$size" = "$(stat -c %s "out/sinty-os-$BUILD.iso")" ] || { echo "the image did not upload intact"; exit 1; }
+          gh release edit "$VERSION" --draft=false --latest
