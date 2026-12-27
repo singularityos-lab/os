@@ -8,6 +8,18 @@ INTEL_WIRELESS_LEGACY_FIRMWARE_VERSION = a2dcb924f0897368b0b4f305cbf9808cdda90ce
 INTEL_WIRELESS_LEGACY_FIRMWARE_SITE = https://gitlab.com/kernel-firmware/linux-firmware/-/raw/$(INTEL_WIRELESS_LEGACY_FIRMWARE_VERSION)
 INTEL_WIRELESS_LEGACY_FIRMWARE_SOURCE =
 INTEL_WIRELESS_LEGACY_FIRMWARE_WIFI = \
+	iwlwifi-100-5.ucode \
+	iwlwifi-1000-5.ucode \
+	iwlwifi-105-6.ucode \
+	iwlwifi-135-6.ucode \
+	iwlwifi-2000-6.ucode \
+	iwlwifi-2030-6.ucode \
+	iwlwifi-5000-5.ucode \
+	iwlwifi-5150-2.ucode \
+	iwlwifi-6000-4.ucode \
+	iwlwifi-6000g2a-6.ucode \
+	iwlwifi-6000g2b-6.ucode \
+	iwlwifi-6050-5.ucode \
 	iwlwifi-3160-17.ucode \
 	iwlwifi-3168-29.ucode \
 	iwlwifi-7265-17.ucode \
