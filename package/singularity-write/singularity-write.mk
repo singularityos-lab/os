@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_WRITE_VERSION = 77a07dbf4c64eed51c2cb631697bb940096c1824
+SINGULARITY_WRITE_VERSION = b45874245c9f9013e2bd5100445cd1d6932fb7f7
 SINGULARITY_WRITE_SITE = $(call github,singularityos-lab,singularity-write,$(SINGULARITY_WRITE_VERSION))
 SINGULARITY_WRITE_LICENSE = GPL-3.0+
 SINGULARITY_WRITE_LICENSE_FILES = LICENSE

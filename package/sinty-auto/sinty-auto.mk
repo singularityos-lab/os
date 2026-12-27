@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_AUTO_VERSION = 7b2ecb18f08bba31241bbcc1797867d62d84d62f
+SINTY_AUTO_VERSION = 2769c42ac341a8ce786df57582eb1b3b394c70e1
 SINTY_AUTO_SITE = https://github.com/singularityos-lab/sinty-auto.git
 SINTY_AUTO_SITE_METHOD = git
 SINTY_AUTO_LICENSE = GPL-3.0

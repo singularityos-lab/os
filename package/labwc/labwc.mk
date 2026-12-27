@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-LABWC_VERSION = 9955da9b9dec2a7f5f8f7a43c75fa5fe0737e33a
+LABWC_VERSION = 7dfc74456b0e6e932df5885f714cfd1ea5444054
 LABWC_SITE = $(call github,singularityos-lab,labwc,$(LABWC_VERSION))
 LABWC_LICENSE = GPL-2.0
 LABWC_LICENSE_FILES = LICENSE
@@ -22,6 +22,7 @@ LABWC_DEPENDENCIES = \
 	libxkbcommon \
 	librsvg \
 	libpng \
+	lcms2 \
 	libxcb \
 	xcb-util-wm \
 	xwayland
@@ -51,7 +52,8 @@ LABWC_PRE_CONFIGURE_HOOKS += LABWC_EXTRACT_SCENEFX
 LABWC_CONF_OPTS = \
 	-Dxwayland=enabled \
 	-Dman-pages=disabled \
-	-Dicon=disabled
+	-Dicon=disabled \
+	-Dicc=enabled
 
 define LABWC_XKB_NO_SECURE_GETENV
 	$(SED) 's/ctx_flags = XKB_CONTEXT_NO_FLAGS;/ctx_flags = XKB_CONTEXT_NO_SECURE_GETENV;/' \

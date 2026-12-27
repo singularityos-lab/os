@@ -12,6 +12,7 @@ config BR2_PACKAGE_LABWC
 	select BR2_PACKAGE_PANGO
 	select BR2_PACKAGE_LIBGLIB2
 	select BR2_PACKAGE_LIBRSVG
+	select BR2_PACKAGE_LCMS2
 	help
 	  labwc, the wlroots-based stacking Wayland compositor, in the
 	  Singularity build that the shell drives.
