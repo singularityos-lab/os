@@ -519,7 +519,7 @@ fn liveReport() String {
         index += 1
     }
     line(&out, "-- lsmod wifi --")
-    put(&out, KeepLines(output(program("lsmod"), [], false), "iwl cfg80211 mac80211 rfkill"))
+    put(&out, KeepLines(output(program("lsmod"), [], false), "iwl mt7 ath rtw brcmfmac cfg80211 mac80211 rfkill"))
     line(&out, "-- rfkill --")
     put(&out, output(program("rfkill"), ["list"], false))
     line(&out, "-- lsusb --")

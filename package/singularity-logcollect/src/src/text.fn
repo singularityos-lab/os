@@ -86,7 +86,7 @@ fn NetworkKernelLines(value String) String {
         const line = lines.At(index)
         index += 1
         if line == "" continue
-        if ContainsAny(line, "iwlwifi firmware wlan cfg80211 rndis cdc_ether cdc_ncm") ||
+        if ContainsAny(line, "iwlwifi mt76 mt79 ath10k ath11k ath12k rtw88 rtw89 brcmfmac firmware wlan cfg80211 rndis cdc_ether cdc_ncm") ||
             USBNetwork(line) {
             out.Append(text.Copy(line))
         }

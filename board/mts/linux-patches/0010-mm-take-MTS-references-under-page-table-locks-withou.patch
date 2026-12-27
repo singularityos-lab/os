@@ -88,7 +88,7 @@ index 9088f93a0..96412d390 100644
 +	} else if (ret == -ESTALE) {
 +		ret = -ENOMEM;
 +		goto out;
- 	} else if (ret == -EBUSY || unlikely(ret == -EHWPOISON)) {
+ 	} else if (ret == -EBUSY || ret == -ENOMEM || unlikely(ret == -EHWPOISON)) {
  		goto out;
  	} else if (ret ==  -EAGAIN) {
 @@ -1480,6 +1493,8 @@ copy_pte_range(struct vm_area_struct *dst_vma, struct vm_area_struct *src_vma,
