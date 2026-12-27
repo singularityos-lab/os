@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_TOUR_VERSION = efa437abdf5fad2c01f06e2301552afe61bf6e3f
+SINGULARITY_TOUR_VERSION = 2bbd19b42cd3a74044a9b2200e137c62d4c50479
 SINGULARITY_TOUR_SITE = $(call github,singularityos-lab,singularity-tour,$(SINGULARITY_TOUR_VERSION))
 SINGULARITY_TOUR_LICENSE = GPL-3.0+
 SINGULARITY_TOUR_LICENSE_FILES = LICENSE

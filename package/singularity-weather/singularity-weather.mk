@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_WEATHER_VERSION = 3b1523dffcf06d1a83c5e9d709c10e3aef55532a
+SINGULARITY_WEATHER_VERSION = 39db4475878a2c570a8bc3a19ac3db565594412e
 SINGULARITY_WEATHER_SITE = $(call github,singularityos-lab,singularity-weather,$(SINGULARITY_WEATHER_VERSION))
 SINGULARITY_WEATHER_LICENSE = GPL-3.0+
 SINGULARITY_WEATHER_LICENSE_FILES = LICENSE

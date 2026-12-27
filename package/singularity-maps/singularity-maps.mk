@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_MAPS_VERSION = cb090bdc2788262c42d01c42396ea0f70fa63c35
+SINGULARITY_MAPS_VERSION = a23aae05d6d1f2aa7a2425c1919ac5fa5c6e1399
 SINGULARITY_MAPS_SITE = $(call github,singularityos-lab,singularity-maps,$(SINGULARITY_MAPS_VERSION))
 SINGULARITY_MAPS_LICENSE = GPL-3.0+
 SINGULARITY_MAPS_LICENSE_FILES = LICENSE

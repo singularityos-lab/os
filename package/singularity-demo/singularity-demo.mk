@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_DEMO_VERSION = 74e7346c73cd72a2dc1663ba36cf267909743e7d
+SINGULARITY_DEMO_VERSION = a958e2ddde50d26386e87645740a5d98b147db4e
 SINGULARITY_DEMO_SITE = $(call github,singularityos-lab,singularity-demo,$(SINGULARITY_DEMO_VERSION))
 SINGULARITY_DEMO_LICENSE = GPL-3.0+
 SINGULARITY_DEMO_LICENSE_FILES = LICENSE

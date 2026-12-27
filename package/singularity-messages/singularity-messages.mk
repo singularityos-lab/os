@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_MESSAGES_VERSION = f2e6d5de5f5cc6e5b4a30b0f4adc7957fd3fc08d
+SINGULARITY_MESSAGES_VERSION = abe84ccbd07971e07b8e7499fe0b6b7595f5da55
 SINGULARITY_MESSAGES_SITE = $(call github,singularityos-lab,singularity-messages,$(SINGULARITY_MESSAGES_VERSION))
 SINGULARITY_MESSAGES_LICENSE = GPL-3.0+
 SINGULARITY_MESSAGES_LICENSE_FILES = LICENSE

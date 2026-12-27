@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_VOICE_VERSION = ac6999c4c5ff60f8676c8d1b3d2d1b6a17c7a938
+SINGULARITY_VOICE_VERSION = 0f9918d6df1122d2127db9b08fdda52ae7cc2ea9
 SINGULARITY_VOICE_SITE = $(call github,singularityos-lab,singularity-voice,$(SINGULARITY_VOICE_VERSION))
 SINGULARITY_VOICE_LICENSE = GPL-3.0+
 SINGULARITY_VOICE_LICENSE_FILES = LICENSE
