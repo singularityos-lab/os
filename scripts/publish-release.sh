@@ -106,8 +106,10 @@ done
 
 if [ "$BODY_DONE" = 0 ]; then
     gh release view "$TAG" -R "$REPO" --json body -q .body > "$OUT.body"
-    python3 "$HERE/release-table.py" "$OUT.body" "$REPO" "$TAG" "$REVIEW" "$VERSION" "$DATE" "$S" "$FW" "$ARCH" "$FAMILIES" > "$OUT.notes"
-    gh release edit "$TAG" -R "$REPO" --notes-file "$OUT.notes"
+    if grep -q "^| review |" "$OUT.body"; then
+        python3 "$HERE/release-table.py" "$OUT.body" "$REPO" "$TAG" "$REVIEW" "$VERSION" "$DATE" "$S" "$FW" "$ARCH" "$FAMILIES" > "$OUT.notes"
+        gh release edit "$TAG" -R "$REPO" --notes-file "$OUT.notes"
+    fi
     rm -f "$OUT.body" "$OUT.notes"
 fi
 
