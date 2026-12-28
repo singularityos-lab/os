@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_BROWSER_VERSION = 5d7367c465bbc3c7e61f7cc21698fa0a156c0c96
+SINGULARITY_BROWSER_VERSION = 4f408f1bf7593be4a435b69c38282de2466c3ecf
 SINGULARITY_BROWSER_SITE = $(call github,singularityos-lab,singularity-browser,$(SINGULARITY_BROWSER_VERSION))
 SINGULARITY_BROWSER_LICENSE = GPL-3.0+
 SINGULARITY_BROWSER_LICENSE_FILES = LICENSE

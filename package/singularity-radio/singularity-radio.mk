@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_RADIO_VERSION = b499e332fe2be6a47b11ffcaa2f22c2366397b87
+SINGULARITY_RADIO_VERSION = fd9fea6b2be5258af553574b9115f175d140a3a4
 SINGULARITY_RADIO_SITE = $(call github,singularityos-lab,singularity-radio,$(SINGULARITY_RADIO_VERSION))
 SINGULARITY_RADIO_LICENSE = GPL-3.0+
 SINGULARITY_RADIO_LICENSE_FILES = LICENSE
