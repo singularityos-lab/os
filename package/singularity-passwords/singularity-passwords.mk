@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_PASSWORDS_VERSION = 5ec122cfc4b5afa82b901f0c7c457fc41e7b3e30
+SINGULARITY_PASSWORDS_VERSION = f7205ca922f90b38ca4fff439c852976ccdce110
 SINGULARITY_PASSWORDS_SITE = $(call github,singularityos-lab,singularity-passwords,$(SINGULARITY_PASSWORDS_VERSION))
 SINGULARITY_PASSWORDS_LICENSE = GPL-3.0+
 SINGULARITY_PASSWORDS_LICENSE_FILES = LICENSE

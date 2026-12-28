@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_NOTES_VERSION = 5bdf62f792a5936445a4aa1245b8fb597b36772f
+SINGULARITY_NOTES_VERSION = 0591b92e0018d8d9130485e6cab28b212ae04bd7
 SINGULARITY_NOTES_SITE = $(call github,singularityos-lab,singularity-notes,$(SINGULARITY_NOTES_VERSION))
 SINGULARITY_NOTES_LICENSE = GPL-3.0+
 SINGULARITY_NOTES_LICENSE_FILES = LICENSE

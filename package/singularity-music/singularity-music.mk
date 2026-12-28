@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_MUSIC_VERSION = c0b0524f5483c241bae6ec0e85488afb0b2e2cf3
+SINGULARITY_MUSIC_VERSION = 272ea5df408cff01fda06e0004497ffee8a15cae
 SINGULARITY_MUSIC_SITE = $(call github,singularityos-lab,singularity-music,$(SINGULARITY_MUSIC_VERSION))
 SINGULARITY_MUSIC_LICENSE = GPL-3.0+
 SINGULARITY_MUSIC_LICENSE_FILES = LICENSE

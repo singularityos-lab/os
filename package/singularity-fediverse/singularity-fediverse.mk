@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_FEDIVERSE_VERSION = 5be915a33bad2c4137388a0d9d83c72ec821402a
+SINGULARITY_FEDIVERSE_VERSION = efbc167660ebcf2db5d9528aef2c941379f7c92b
 SINGULARITY_FEDIVERSE_SITE = $(call github,singularityos-lab,singularity-fediverse,$(SINGULARITY_FEDIVERSE_VERSION))
 SINGULARITY_FEDIVERSE_LICENSE = GPL-3.0+
 SINGULARITY_FEDIVERSE_LICENSE_FILES = LICENSE

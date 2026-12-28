@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_FONTS_VERSION = 5e43f9ba8b9ff4574d5e9edb0ae062153559b0cd
+SINGULARITY_FONTS_VERSION = fdbe3d5841ae72aed5cce259c7caf426c9a22716
 SINGULARITY_FONTS_SITE = $(call github,singularityos-lab,singularity-fonts,$(SINGULARITY_FONTS_VERSION))
 SINGULARITY_FONTS_LICENSE = GPL-3.0+
 SINGULARITY_FONTS_LICENSE_FILES = LICENSE

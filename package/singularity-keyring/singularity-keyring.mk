@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_KEYRING_VERSION = e53393d813d5146a75981f048552c3ab55d898d0
+SINGULARITY_KEYRING_VERSION = a4cdbdb9d426fdd0b98dbbd11651bcf56bb97920
 SINGULARITY_KEYRING_SITE = $(call github,singularityos-lab,singularity-keyring,$(SINGULARITY_KEYRING_VERSION))
 SINGULARITY_KEYRING_LICENSE = GPL-3.0+
 SINGULARITY_KEYRING_LICENSE_FILES = LICENSE

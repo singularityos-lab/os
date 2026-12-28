@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_CLOCK_VERSION = d312ba03923ad9fed300d08f90d7f0ed44497aea
+SINGULARITY_CLOCK_VERSION = 1257c3f28d1aaebcf877c0e47ab3d081a125d912
 SINGULARITY_CLOCK_SITE = $(call github,singularityos-lab,singularity-clock,$(SINGULARITY_CLOCK_VERSION))
 SINGULARITY_CLOCK_LICENSE = GPL-3.0+
 SINGULARITY_CLOCK_LICENSE_FILES = LICENSE
