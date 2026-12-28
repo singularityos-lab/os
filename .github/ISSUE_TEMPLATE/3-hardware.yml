@@ -11,6 +11,7 @@ body:
     attributes:
       label: Which device?
       options:
+        - Choose one
         - Wi-Fi
         - Bluetooth
         - Wired network
@@ -73,10 +74,10 @@ body:
     attributes:
       label: Does it work in another system on the same computer?
       options:
+        - I did not try
         - Yes, in another Linux distribution, named below
         - Yes, in Windows
         - "No"
-        - I did not try
     validations:
       required: true
   - type: textarea

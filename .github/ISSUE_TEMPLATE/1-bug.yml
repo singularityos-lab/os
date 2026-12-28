@@ -36,9 +36,9 @@ body:
     attributes:
       label: How often does it happen?
       options:
+        - It happened once
         - Every time
         - Sometimes
-        - It happened once
     validations:
       required: true
   - type: dropdown
@@ -46,6 +46,7 @@ body:
     attributes:
       label: Where?
       options:
+        - I am not sure
         - Desktop, dock, top bar or search
         - Settings
         - Sign in, lock screen or PIN
@@ -58,7 +59,6 @@ body:
         - Printing or scanning
         - Android apps
         - Sleep, power or battery
-        - I am not sure
     validations:
       required: true
   - type: dropdown
@@ -66,9 +66,9 @@ body:
     attributes:
       label: Did it work in an earlier build?
       options:
+        - I do not know
         - Yes, it broke after an update
         - No, it never worked
-        - I do not know
     validations:
       required: true
   - type: input
