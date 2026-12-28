@@ -1,0 +1,117 @@
+name: Something is broken
+description: Sinty OS is installed and starts, but something in it does not work
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a title that says what breaks and where: `Top bar disappears at 150% scale`, not `bug in settings`.
+        If the system does not install or does not start, use the installation form instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happens?
+      description: What you see, with the exact words of any error. A photo or a screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      description: Start from a moment anyone can reach, such as the desktop right after signing in.
+      placeholder: |
+        1. Open Settings, Displays
+        2. Set the scale to 150%
+        3. The top bar disappears
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - It happened once
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where?
+      options:
+        - Desktop, dock, top bar or search
+        - Settings
+        - Sign in, lock screen or PIN
+        - Updates
+        - Store or an app from the Store
+        - An app that comes with the system
+        - Windows and displays
+        - Files, disks or USB drives
+        - Network, Bluetooth or sound
+        - Printing or scanning
+        - Android apps
+        - Sleep, power or battery
+        - I am not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: regression
+    attributes:
+      label: Did it work in an earlier build?
+      options:
+        - Yes, it broke after an update
+        - No, it never worked
+        - I do not know
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build number
+      description: It is in Settings, About, Software. The latest builds are on https://sinty.dev/builds
+      placeholder: 27A236
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      description: Maker and exact model. For a virtual machine, write which program runs it and its version.
+      placeholder: Lenovo ThinkPad X13 Gen 4 AMD
+    validations:
+      required: true
+  - type: input
+    id: graphics
+    attributes:
+      label: Processor and graphics card
+      placeholder: AMD Ryzen AI 9 HX 370, Radeon 890M
+    validations:
+      required: true
+  - type: textarea
+    id: components
+    attributes:
+      label: System components
+      description: Open Settings, About, press the copy button in the top right corner and paste here. It holds the versions of the parts of the system.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Open the Logs app right after the problem, press Export and attach the file. Logs can contain file names, window titles and network names, so read the file first and remove what you do not want to publish.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: I searched the open and closed issues and this one is not there
+          required: true
+        - label: This issue describes one problem only
+          required: true

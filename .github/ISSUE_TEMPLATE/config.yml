@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Sinty Desktop on another distribution
+    url: https://github.com/singularityos-lab/singularity-desktop/issues/new/choose
+    about: For the desktop installed on Arch, Fedora, Ubuntu, Solus and others. This repository is about Sinty OS, the complete system.
+  - name: Question or help
+    url: https://discord.gg/Bj638UXffN
+    about: Ask on Discord. Issues here are for defects and requests.
+  - name: Installation guide
+    url: https://sinty.dev/docs/os/install/
+    about: How to write the image to a USB stick and install it.

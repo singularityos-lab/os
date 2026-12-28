@@ -1,0 +1,37 @@
+name: Request
+description: Ask for something Sinty OS does not do yet
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a title that names the thing: `Schedule updates for the night`, not `suggestion`.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation you are in and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What should Sinty OS do?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+      description: Another app, another system, a workaround, or not at all.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: I searched the open and closed issues and this one is not there
+          required: true
+        - label: This issue asks for one thing only
+          required: true

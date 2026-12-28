@@ -1,0 +1,119 @@
+name: Installation or startup problem
+description: The USB stick does not start, the installer stops, or Sinty OS does not reach the desktop
+labels: ["installation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a title that says where it stops: `Black screen after the first restart on ThinkPad X13`, not `does not work`.
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where does it stop?
+      options:
+        - The USB stick does not start
+        - The installer
+        - The first start after installing
+        - The first setup, while creating the account
+        - Signing in
+        - Starting after an update
+        - Starting a system that worked before, without an update
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What do you see?
+      description: The last thing on the screen, with the exact words of any error. Attach a photo of the screen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do before it stopped?
+      description: Include the choices you made in the installer or in the first setup, such as encryption or signing in without a PIN.
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build number
+      description: It is in the name of the .iso file. If your file has a short name such as sinty-os-v404, write v404. The latest builds are on https://sinty.dev/builds
+      placeholder: 27A236
+    validations:
+      required: true
+  - type: dropdown
+    id: image
+    attributes:
+      label: Which image?
+      options:
+        - Installation image (.iso or .img)
+        - Portable image
+        - None, the system was already installed
+    validations:
+      required: true
+  - type: dropdown
+    id: writer
+    attributes:
+      label: How did you put it on the USB stick?
+      options:
+        - Drive Writer
+        - dd
+        - balenaEtcher
+        - Rufus
+        - Ventoy
+        - Virtual machine, no USB stick
+        - The system was already installed
+        - Another program, named below
+    validations:
+      required: true
+  - type: dropdown
+    id: checksum
+    attributes:
+      label: Did the SHA-256 checksum of the download match?
+      options:
+        - "Yes"
+        - "No"
+        - I did not check
+        - No download, the system was already installed
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      description: Maker and exact model. For a virtual machine, write which program runs it and its version.
+      placeholder: Lenovo ThinkPad X13 Gen 4 AMD
+    validations:
+      required: true
+  - type: input
+    id: graphics
+    attributes:
+      label: Processor and graphics card
+      placeholder: AMD Ryzen AI 9 HX 370, Radeon 890M
+    validations:
+      required: true
+  - type: dropdown
+    id: secure-boot
+    attributes:
+      label: Secure Boot in the firmware settings
+      options:
+        - "On"
+        - "Off"
+        - I do not know
+    validations:
+      required: true
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else?
+      description: Other systems on the same disk, several disks, an external screen, a firmware setting you changed.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: I searched the open and closed issues and this one is not there
+          required: true
+        - label: This issue describes one problem only
+          required: true

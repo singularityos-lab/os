@@ -1,0 +1,95 @@
+name: Hardware that does not work
+description: Wi-Fi, Bluetooth, sound, touchpad, camera, graphics or another device is missing or misbehaves
+labels: ["hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a title with the device and the computer: `No Wi-Fi with MediaTek MT7922 on ASUS ProArt P16`, not `wifi broken`.
+  - type: dropdown
+    id: device
+    attributes:
+      label: Which device?
+      options:
+        - Wi-Fi
+        - Bluetooth
+        - Wired network
+        - Sound or microphone
+        - Graphics or external display
+        - Touchpad, touchscreen or keyboard
+        - Camera
+        - Fingerprint reader
+        - Battery, sleep or fans
+        - Printer or scanner
+        - Disk or card reader
+        - Another device
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happens?
+      description: Say whether the device is missing in Settings, or is there and does not work.
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build number
+      description: It is in Settings, About, Software. The latest builds are on https://sinty.dev/builds
+      placeholder: 27A236
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      description: Maker and exact model. For a virtual machine, write which program runs it and its version.
+      placeholder: Lenovo ThinkPad X13 Gen 4 AMD
+    validations:
+      required: true
+  - type: input
+    id: graphics
+    attributes:
+      label: Processor and graphics card
+      placeholder: AMD Ryzen AI 9 HX 370, Radeon 890M
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: Device list
+      description: Open Leafs, the terminal, run `lspci -nnk` and paste the output. For a USB device run `lsusb` as well.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: kernel-log
+    attributes:
+      label: Kernel log
+      description: Open the Logs app, choose the kernel, press Export and attach the file. Read it first and remove what you do not want to publish.
+  - type: dropdown
+    id: elsewhere
+    attributes:
+      label: Does it work in another system on the same computer?
+      options:
+        - Yes, in another Linux distribution, named below
+        - Yes, in Windows
+        - "No"
+        - I did not try
+    validations:
+      required: true
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else?
+      description: The other distribution and its kernel version, or whether it worked in an earlier build of Sinty OS.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: I searched the open and closed issues and this one is not there
+          required: true
+        - label: This issue describes one problem only
+          required: true
