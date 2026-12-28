@@ -1,0 +1,9 @@
+config BR2_PACKAGE_LIBFUSE2_COMPAT
+	bool "libfuse2-compat"
+	depends on !BR2_STATIC_LIBS # dlopen, libfuse3
+	select BR2_PACKAGE_LIBFUSE3
+	help
+	  Provides libfuse.so.2 on top of FUSE 3, for the AppImages whose
+	  runtime still loads the FUSE 2 library.
+
+	  https://github.com/mirkobrombin/libfuse2-compat
