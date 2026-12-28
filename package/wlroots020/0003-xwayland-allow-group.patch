@@ -1,0 +1,65 @@
+diff --git a/xwayland/xwm.c b/xwayland/xwm.c
+--- a/xwayland/xwm.c
++++ b/xwayland/xwm.c
+@@ -1,7 +1,9 @@
+ #include <assert.h>
+ #include <drm_fourcc.h>
++#include <grp.h>
+ #include <poll.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <unistd.h>
+ #include <wlr/types/wlr_buffer.h>
+ #include <wlr/types/wlr_compositor.h>
+@@ -2356,6 +2358,43 @@
+ 	free(xres_reply);
+ }
+ 
++static void xwm_allow_user(struct wlr_xwm *xwm, const char *user) {
++	static const char kind[] = "localuser";
++	char address[256];
++	size_t len = strlen(user);
++	if (len > sizeof(address) - sizeof(kind)) {
++		wlr_log(WLR_ERROR, "User name too long for Xwayland: %s", user);
++		return;
++	}
++	memcpy(address, kind, sizeof(kind));
++	memcpy(address + sizeof(kind), user, len);
++	xcb_change_hosts(xwm->xcb_conn, XCB_HOST_MODE_INSERT,
++		XCB_FAMILY_SERVER_INTERPRETED, sizeof(kind) + len,
++		(const uint8_t *)address);
++}
++
++/*
++ * Xwayland only accepts the user that runs it. When the applications belong to
++ * other users, WLR_XWAYLAND_GROUP names the group whose members may connect.
++ * They are added one by one: on Linux Xwayland knows only the primary group of
++ * a client. It starts listening when WM_S0 gets an owner, so this goes first.
++ */
++static void xwm_allow_group(struct wlr_xwm *xwm) {
++	const char *name = getenv("WLR_XWAYLAND_GROUP");
++	if (name == NULL || name[0] == '\0') {
++		return;
++	}
++
++	struct group *group = getgrnam(name);
++	if (group == NULL) {
++		wlr_log(WLR_ERROR, "No group %s to give access to Xwayland", name);
++		return;
++	}
++	for (char **member = group->gr_mem; *member != NULL; member++) {
++		xwm_allow_user(xwm, *member);
++	}
++}
++
+ static void xwm_create_wm_window(struct wlr_xwm *xwm) {
+ 	static const char name[] = "wlroots wm";
+ 
+@@ -2673,6 +2712,7 @@
+ 	wl_signal_add(&xwayland->shell_v1->events.destroy,
+ 		&xwm->shell_v1_destroy);
+ 
++	xwm_allow_group(xwm);
+ 	xwm_create_wm_window(xwm);
+ 	xwm_create_no_focus_window(xwm);
+ 
