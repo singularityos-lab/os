@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_NEWS_VERSION = 1a216b3f248a3a0c25ef7d70bbed3441b72029d0
+SINGULARITY_NEWS_VERSION = e02b719d57adb79d5702877847c87fe6a3aa09be
 SINGULARITY_NEWS_SITE = $(call github,singularityos-lab,singularity-news,$(SINGULARITY_NEWS_VERSION))
 SINGULARITY_NEWS_LICENSE = GPL-3.0+
 SINGULARITY_NEWS_LICENSE_FILES = LICENSE

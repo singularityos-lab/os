@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_APP_INSTALLER_VERSION = f46bcefff95d2bb58f51351c25ec154ed880d623
+SINGULARITY_APP_INSTALLER_VERSION = 8a4e12dbad429b5d62e2672ceadae73a60b7c3e1
 SINGULARITY_APP_INSTALLER_SITE = $(call github,singularityos-lab,singularity-app-installer,$(SINGULARITY_APP_INSTALLER_VERSION))
 SINGULARITY_APP_INSTALLER_LICENSE = GPL-3.0
 SINGULARITY_APP_INSTALLER_LICENSE_FILES = LICENSE

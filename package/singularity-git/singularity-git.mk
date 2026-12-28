@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_GIT_VERSION = 3d984c2edb15cea6fe601a18a2d8b91ece4ecff3
+SINGULARITY_GIT_VERSION = d76835334b64fca9b9ae956898136afad0b0110d
 SINGULARITY_GIT_SITE = $(call github,singularityos-lab,singularity-git,$(SINGULARITY_GIT_VERSION))
 SINGULARITY_GIT_LICENSE = GPL-3.0+
 SINGULARITY_GIT_LICENSE_FILES = LICENSE

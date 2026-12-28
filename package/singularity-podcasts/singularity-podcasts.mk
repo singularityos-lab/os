@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_PODCASTS_VERSION = 2f15cda80ab3ead6ccee33a72e29a35240a93afa
+SINGULARITY_PODCASTS_VERSION = 8925120d8e845c73c128f15fccafbf9dbe58b4f4
 SINGULARITY_PODCASTS_SITE = $(call github,singularityos-lab,singularity-podcasts,$(SINGULARITY_PODCASTS_VERSION))
 SINGULARITY_PODCASTS_LICENSE = GPL-3.0+
 SINGULARITY_PODCASTS_LICENSE_FILES = LICENSE
