@@ -151,6 +151,11 @@ jobs:
           path: feed
           token: ${{ secrets.SINTY_UPDATES_TOKEN }}
 
+      - name: Write the changelog
+        run: |
+          set -euo pipefail
+          python3 os/scripts/changelog.py os/release/changelog.json feed/changelogs "$VERSION" "$PRODUCT_VERSION" "$PRODUCT_BUILD" notes.md
+
       - name: Set up Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
@@ -359,6 +364,7 @@ jobs:
           cd rel
           s=${SHA:0:7}
           mv verity-output.txt "verity-output-$s.txt"
+          { echo "Sinty OS $PRODUCT_VERSION ($PRODUCT_BUILD) from singularityos-lab/os@$s."; echo; cat ../notes.md; } > notes.md
           files="rootfs.erofs rootfs.hash kernelcache.efi kernelcache.efi.sig kernelcache-recovery.efi kernelcache-recovery.efi.sig files.json.zst"
           files="$files firmware-active-amd.img firmware-active-amd.hash firmware-active-nvidia.img firmware-active-nvidia.hash verity-output-$s.txt"
           for f in loader.efi loader.efi.sig kernelcache.*.efi kernelcache.*.efi.sig sinty-board-firmware.tar.xz sinty-os-$VERSION.img.xz sinty-os-$VERSION.img.xz.sha256 sinty-os-portable-$VERSION.img.xz sinty-os-portable-$VERSION.img.xz.sha256; do
@@ -369,7 +375,7 @@ jobs:
           for f in $files; do
             [ "$(stat -c %s "$f")" -lt 2147483648 ] || { echo "$f is over the 2 GiB asset limit"; exit 1; }
           done
-          gh release create "$TAG" -R "$FEED_REPO" --draft --title "Sinty OS $PRODUCT_BUILD ($TAG)" --notes "Sinty OS $PRODUCT_VERSION ($PRODUCT_BUILD) from singularityos-lab/os@$s."
+          gh release create "$TAG" -R "$FEED_REPO" --draft --title "Sinty OS $PRODUCT_BUILD ($TAG)" --notes-file notes.md
           gh release upload "$TAG" -R "$FEED_REPO" --clobber $files
           for f in $files; do
             size=$(gh release view "$TAG" -R "$FEED_REPO" --json assets -q ".assets[] | select(.name == \"$f\") | .size")
@@ -383,6 +389,7 @@ jobs:
           cd feed
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add "changelogs/$VERSION.json"
           git add "$CHANNEL/manifest.json" "$CHANNEL/manifest.json.sig" "$CHANNEL/signing-cert.json" "$CHANNEL/signing-cert.json.sig"
           if [ "$ARCH" = aarch64 ]; then what="$VERSION aarch64 canary"; else what="$VERSION canary"; fi
           git commit -q -m "feat: publish the $what manifest"

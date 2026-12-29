@@ -80,6 +80,8 @@ jobs:
           Replace \`/dev/sdX\` with the USB drive: everything on it is erased.
 
           An installed system gets this release from Settings, on the Updates page.
+
+          What changed: https://sinty.dev/builds/#$VERSION
           EOF
           gh release create "$VERSION" --target "$SHA" --title "Sinty OS $PRODUCT ($BUILD)" --notes-file notes.md --latest --draft
           gh release upload "$VERSION" "out/sinty-os-$BUILD.iso" out/SHA256SUMS

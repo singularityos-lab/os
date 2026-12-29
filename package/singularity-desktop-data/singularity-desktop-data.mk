@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_DESKTOP_DATA_VERSION = 149b5e0bf9ec5719525b4b73e00acbea41640572
+SINGULARITY_DESKTOP_DATA_VERSION = b31eff56820361e686154a1e5741e1b709e9c7e2
 SINGULARITY_DESKTOP_DATA_SITE = $(call github,singularityos-lab,singularity-desktop,$(SINGULARITY_DESKTOP_DATA_VERSION))
 SINGULARITY_DESKTOP_DATA_LICENSE = GPL-3.0+
 SINGULARITY_DESKTOP_DATA_LICENSE_FILES = LICENSE
@@ -37,6 +37,8 @@ define SINGULARITY_DESKTOP_DATA_INSTALL_TARGET_CMDS
 		$(TARGET_DIR)/usr/share/accountsservice/interfaces/com.singularity.Desktop.xml
 	$(INSTALL) -D -m 0644 $(@D)/data/icons/hicolor/scalable/apps/emblem-singularity.svg \
 		$(TARGET_DIR)/usr/share/icons/hicolor/scalable/apps/emblem-singularity.svg
+	$(INSTALL) -D -m 0644 "$$(ls $(@D)/releases/*.json | sort -V | tail -n 1)" \
+		$(TARGET_DIR)/usr/share/singularity-desktop/release.json
 	$(call SINGULARITY_DESKTOP_DATA_UNIT,singularity-polkit-agent)
 	$(call SINGULARITY_DESKTOP_DATA_UNIT,xdg-desktop-portal-singularity)
 	cp -r $(@D)/data/icons/hicolor $(TARGET_DIR)/usr/share/icons/

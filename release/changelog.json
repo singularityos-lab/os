@@ -1,0 +1,13 @@
+{
+  "desktop": [
+    "2026.12.51",
+    "2026.12.29-50"
+  ],
+  "changes": [
+    {
+      "kind": "added",
+      "area": "Updates",
+      "text": "Every release comes with its changelog, on sinty.dev/builds and next to the update."
+    }
+  ]
+}
