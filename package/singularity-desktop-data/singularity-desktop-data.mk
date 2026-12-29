@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_DESKTOP_DATA_VERSION = 81d56b6e4b7c4cf1dcccc5eedefeef07f93f977c
+SINGULARITY_DESKTOP_DATA_VERSION = 2bab459fd2a4e2e22f0cb35b8579e14688c4c6fc
 SINGULARITY_DESKTOP_DATA_SITE = $(call github,singularityos-lab,singularity-desktop,$(SINGULARITY_DESKTOP_DATA_VERSION))
 SINGULARITY_DESKTOP_DATA_LICENSE = GPL-3.0+
 SINGULARITY_DESKTOP_DATA_LICENSE_FILES = LICENSE
