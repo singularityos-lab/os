@@ -68,7 +68,13 @@ echo "[singularity] post-build: cleaning rootfs..."
 rm -rf "$TARGET_DIR/usr/share/doc"
 rm -rf "$TARGET_DIR/usr/share/man"
 rm -rf "$TARGET_DIR/usr/share/info"
-rm -rf "$TARGET_DIR/usr/share/locale"
+
+# Only the translations of our own programs stay.
+if [ -d "$TARGET_DIR/usr/share/locale" ]; then
+    find "$TARGET_DIR/usr/share/locale" ! -type d ! -name 'sinty-*.mo' ! -name 'singularity*.mo' \
+        ! -name 'libsingularity.mo' ! -name 'labwc.mo' -delete
+    find "$TARGET_DIR/usr/share/locale" -mindepth 1 -type d -empty -delete
+fi
 
 # Remove headers
 rm -rf "$TARGET_DIR/usr/include"
