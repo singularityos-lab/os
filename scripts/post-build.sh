@@ -268,6 +268,10 @@ while IFS= read -r _dropped; do
     [ -n "$_dropped" ] || continue
     rm -f "$TARGET_DIR$_dropped"
 done < "$SCRIPT_DIR/dropped-files.list"
+for _dropped in usr/lib/gobject-introspection usr/lib/libear usr/lib/libscanbuild; do
+    rm -rf "${TARGET_DIR:?}/$_dropped"
+done
+rm -rf "${TARGET_DIR:?}"/usr/lib/python3.*/site-packages/xcbgen "${TARGET_DIR:?}"/usr/lib/python3.*/site-packages/gi
 rmdir "$TARGET_DIR/etc/xdg/Xwayland-session.d" "$TARGET_DIR/usr/lib/tracker-3.0/trackertestutils" 2>/dev/null || true
 
 # Shell scripts left in the image: /bin/sh is fnsh-sh-compact, which runs single
