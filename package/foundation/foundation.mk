@@ -7,7 +7,7 @@
 # The Foundation SDK, as released: the compiler runs on the build machine and
 # emits C, which each package then compiles for the target with the cross
 # toolchain and the runtime sources the SDK carries.
-FOUNDATION_VERSION = 1.7.1
+FOUNDATION_VERSION = 1.7.6
 FOUNDATION_HOST_ARCH = $(if $(filter aarch64 arm64,$(HOSTARCH)),aarch64,x86_64)
 FOUNDATION_SOURCE = foundation-$(FOUNDATION_VERSION)-linux-$(FOUNDATION_HOST_ARCH).tar.gz
 FOUNDATION_SITE = https://github.com/mirkobrombin/foundation-lang/releases/download/v$(FOUNDATION_VERSION)
@@ -36,6 +36,11 @@ FOUNDATION_TARGET_BUILD = sh $(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation
 # else the one a verification build was given, else the released one.
 FOUNDATION_TARGET_SDK = $(or $($(PKG)_FOUNDATION_SDK),$(FOUNDATION_VERIFY_SDK),$(HOST_FOUNDATION_SDK))
 
+# The part of the compiler that writes the machine code. Forge does it for
+# x86-64; its ARM64 output is still experimental, so LLVM stays there.
+FOUNDATION_TARGET_BACKEND = $(if $(BR2_x86_64),forge,llvm)
+FOUNDATION_HOST_BACKEND = $(if $(filter x86_64,$(HOSTARCH)),forge,llvm)
+
 # What a package passes to foundation-target-build to build for the target.
 FOUNDATION_TARGET_ENV = \
 	PATH=$(BR_PATH) \
@@ -44,6 +49,7 @@ FOUNDATION_TARGET_ENV = \
 	FOUNDATION_BUILD_CACHE=$(BUILD_DIR)/.foundation-build \
 	FOUNDATION_SDK_ROOT=$(FOUNDATION_TARGET_SDK) \
 	FOUNDATION_TRIPLE=$(GNU_TARGET_NAME) \
+	FOUNDATION_BACKEND=$(FOUNDATION_TARGET_BACKEND) \
 	FOUNDATION_SYSROOT=$(STAGING_DIR) \
 	FOUNDATION_CLANG=$(HOST_DIR)/bin/clang \
 	CC="$(TARGET_CC)" \
@@ -60,6 +66,7 @@ FOUNDATION_HOST_ENV = \
 	HOME=$(@D)/.foundation-home \
 	FOUNDATION_BUILD_CACHE=$(@D)/.foundation-host-build \
 	FOUNDATION_SDK_ROOT=$(HOST_FOUNDATION_SDK) \
+	FOUNDATION_BACKEND=$(FOUNDATION_HOST_BACKEND) \
 	CC="$(HOSTCC_NOCCACHE)" \
 	CFLAGS="$(HOST_CFLAGS)" \
 	LDFLAGS="$(HOST_LDFLAGS)" \

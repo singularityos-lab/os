@@ -5,9 +5,9 @@
 #        foundation-target-build --library shared|static [--link name]...
 #            -o output
 #
-# The compiler builds the package with its LLVM backend. For the target it
-# emits the objects for $FOUNDATION_TRIPLE itself and links them with the
-# Clang driver in $FOUNDATION_CLANG against the C library in
+# The compiler builds the package with the backend $FOUNDATION_BACKEND names,
+# LLVM without it. For the target it emits the objects for $FOUNDATION_TRIPLE
+# itself and links them with the Clang driver in $FOUNDATION_CLANG against the C library in
 # $FOUNDATION_SYSROOT. Without $FOUNDATION_TRIPLE the package is built for
 # the build machine with the host C compiler in $CC. $FOUNDATION_CLI names
 # the package tool when it is not on the search path. The lock file pins
@@ -83,8 +83,11 @@ else
     set --
     export FOUNDATION_C_COMPILER="$work/cc"
 fi
+backend=${FOUNDATION_BACKEND:-llvm}
+set -- --backend "$backend" "$@"
 
-if [ "${FOUNDATION_SPLIT_LLVM:-0}" = 1 ]; then
+if [ "${FOUNDATION_SPLIT_LLVM:-0}" = 1 ] && [ "$backend" = llvm ]; then
+    shift 2
     [ -z "$kind" ] && [ -n "${FOUNDATION_TRIPLE:-}" ] || exit 2
     store="${XDG_CACHE_HOME:-$HOME/.cache}/foundation/store/sha256"
     awk -v store="$store" '

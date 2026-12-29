@@ -23,7 +23,13 @@ project() {
 }
 
 emit() {
+	if [ "${FOUNDATION_BACKEND:-c}" = forge ]; then
+		"$compiler" emit-native "$build/projects/$1" -o "$build/$1.o" \
+			--triple "$FOUNDATION_TRIPLE" --sysroot "$FOUNDATION_SYSROOT"
+		return
+	fi
 	"$compiler" emit-c "$build/projects/$1" -o "$build/$1.c"
+	$CC -std=c11 $CFLAGS "-I$source/runtime/include" -c "$build/$1.c" -o "$build/$1.o"
 }
 
 mkdir -p "$build/projects/foundationc"
@@ -51,6 +57,31 @@ runtime="$build/libfoundation_runtime.a"
 rm -f "$runtime"
 $AR rcs "$runtime" $objects
 
+# The archives Forge links instead of compiling the runtime again: for programs,
+# for shared libraries, and for libraries of packages that load one runtime.
+native="$build/runtime-native"
+prebuilt() {
+	name=$1
+	shift
+	mkdir -p "$native/objects-$name"
+	members=""
+	for file in $(ls "$source"/runtime/src/*.c | grep -vE 'core_print|_windows|wamr'); do
+		member="$native/objects-$name/$(basename "$file" .c).o"
+		$CC -std=c11 $CFLAGS "$@" -fstack-clash-protection \
+			"-ffile-prefix-map=$source=foundation-sdk" $runtime_include -c "$file" -o "$member"
+		members="$members $member"
+	done
+	$AR rcsD "$native/$name" $members
+}
+pic="-fPIC -fsemantic-interposition"
+processor=$(echo "${FOUNDATION_TRIPLE:-$(uname -m)-linux-gnu}" | cut -d- -f1)
+if [ "$processor" = x86_64 ] && echo | $CC -mtls-dialect=gnu2 -c -x c - -o "$build/probe.o" 2>/dev/null; then
+	pic="$pic -mtls-dialect=gnu2"
+fi
+prebuilt libfoundation_runtime.a -fPIE
+prebuilt libfoundation_runtime_pic.a $pic
+prebuilt libfoundation_runtime_shared.a $pic -DFOUNDATION_SHARED_RUNTIME=1
+
 llvm=-lLLVM
 if [ ! -e "$LLVM_LIBRARY/libLLVM.so" ]; then
 	for candidate in "$LLVM_LIBRARY"/libLLVM.so.* "$LLVM_LIBRARY"/libLLVM-*.so; do
@@ -74,9 +105,6 @@ llvm_bridge="$build/llvm_target.o $build/llvm_session.o"
 shell_host="$build/companion_process.o $build/object_file.o $build/process_memory.o \
 	$build/shell_batch.o $build/shell_terminal.o $build/shell_cache.o"
 
-for name in foundationc foundation-ls fnsh; do
-	$CC -std=c11 $CFLAGS $runtime_include -c "$build/$name.c" -o "$build/$name.o"
-done
 $CXX $LDFLAGS -shared -o "$build/libexec/foundation-llvm.so" "$build/llvm_library.o" $llvm_bridge \
 	-Wl,--exclude-libs,ALL -Wl,-Bsymbolic -L"$LLVM_LIBRARY" $llvm
 $CXX $LDFLAGS -rdynamic -o "$build/foundationc" "$build/foundationc.o" "$build/llvm_loader.o" \
@@ -116,6 +144,10 @@ for name in $generators; do
 	cp "$build/projects/generator-$name/foundation.package" \
 		"$build/projects/generator-$name/foundation.lock" "$target/"
 	cp -r "$source/generators/$name/src" "$target/"
+done
+
+for name in libfoundation_runtime.a libfoundation_runtime_pic.a libfoundation_runtime_shared.a; do
+	install -D -m 0644 "$native/$name" "$root/runtime/native/$processor-linux-gnu/$name"
 done
 
 copy_matching() {

@@ -15,7 +15,7 @@ HOST_FOUNDATION_BUILD_DEPENDENCIES = host-foundation
 
 define HOST_FOUNDATION_BUILD_BUILD_CMDS
 	cd $(@D) && PATH=/usr/bin:/bin HOME=$(@D)/.foundation-home CC="$(HOSTCC_NOCCACHE)" \
-		$(HOST_DIR)/bin/foundationc build . --backend c -o $(@D)/foundation
+		$(HOST_DIR)/bin/foundationc build . --backend $(if $(filter x86_64,$(HOSTARCH)),forge,c) -o $(@D)/foundation
 	cd $(@D) && PATH=$(BR_PATH) HOME=$(@D)/.foundation-home \
 		./foundation package prepare . --compiler $(HOST_DIR)/bin/foundationc
 endef

@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-IRIDE_VERSION = 92f1aed35d526a28bb636f93f7dbb6635c0ef05b
+IRIDE_VERSION = f3ad2816991630361e6c2688f9b4f656ec0cdbb5
 IRIDE_SITE = $(call github,singularityos-lab,iride,$(IRIDE_VERSION))
 IRIDE_LICENSE = GPL-3.0-only
 IRIDE_LICENSE_FILES = LICENSE
@@ -19,6 +19,7 @@ IRIDE_FOUNDATION_OPTS = \
 
 define IRIDE_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) $(IRIDE_FOUNDATION_OPTS) \
+		FOUNDATION_BACKEND=$(if $(BR2_x86_64),forge,c) \
 		CC="$(TARGET_CC)" AR="$(TARGET_AR)" CFLAGS="$(TARGET_CFLAGS)" \
 		LDFLAGS="$(TARGET_LDFLAGS)" BUILD_DIR=$(@D)/build DESTDIR=$(@D)/out PREFIX= \
 		install-lib install-pixbuf
@@ -45,6 +46,7 @@ define HOST_IRIDE_BUILD_CMDS
 	mkdir -p $(@D)/.foundation-home
 	$(HOST_MAKE_ENV) env -u GIT_DIR HOME=$(@D)/.foundation-home FOUNDATION_BUILD_CACHE=$(@D)/.foundation-build \
 		$(MAKE) -C $(@D) $(IRIDE_FOUNDATION_OPTS) FOUNDATION_BUILD=$(HOST_DIR)/bin/foundation \
+		FOUNDATION_BACKEND=$(if $(filter x86_64,$(HOSTARCH)),forge,c) \
 		CC="$(HOSTCC_NOCCACHE)" AR="$(HOSTAR)" CFLAGS="$(HOST_CFLAGS)" LDFLAGS="$(HOST_LDFLAGS)" \
 		BUILD_DIR=$(@D)/build DESTDIR=$(@D)/out PREFIX= install-cli install-pixbuf
 endef

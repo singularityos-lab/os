@@ -16,7 +16,7 @@ done
 exec $FOUNDATION_CLANG ${CFLAGS:-} "\$@" ${LDFLAGS:-} -Wno-unused-command-line-argument -Wno-fuse-ld-path
 EOF
 chmod 0755 "$driver"
-set -- --triple "$FOUNDATION_TRIPLE" --sysroot "$FOUNDATION_SYSROOT" \
+set -- --backend "${FOUNDATION_BACKEND:-llvm}" --triple "$FOUNDATION_TRIPLE" --sysroot "$FOUNDATION_SYSROOT" \
     --cc "$driver" --library-path "$TOOLKIT_TREE/lib"
 
 # The programs of a tree take sit and libsinty from the sources of the toolkit

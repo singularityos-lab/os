@@ -36,8 +36,8 @@ FOTONE_STAGE = $(@D)/upstream/build/stage/usr/local
 define FOTONE_BUILD_CMDS
 	mkdir -p $(@D)/upstream/src
 	cp $(FOTONE_DL_DIR)/wpewebkit-$(FOTONE_ENGINE_VERSION).tar.xz $(@D)/upstream/src/
-	cd $(@D) && $(TARGET_MAKE_ENV) PKG_CONFIG=$(PKG_CONFIG_HOST_BINARY) env -u GIT_DIR zig build engine $(FOTONE_ZIG_OPTS)
-	cd $(@D) && $(TARGET_MAKE_ENV) PKG_CONFIG=$(PKG_CONFIG_HOST_BINARY) env -u GIT_DIR zig build install $(FOTONE_ZIG_OPTS) --prefix $(@D)/out
+	cd $(@D) && $(TARGET_MAKE_ENV) FOUNDATION_BACKEND=$(if $(BR2_x86_64),forge,c) PKG_CONFIG=$(PKG_CONFIG_HOST_BINARY) env -u GIT_DIR zig build engine $(FOTONE_ZIG_OPTS)
+	cd $(@D) && $(TARGET_MAKE_ENV) FOUNDATION_BACKEND=$(if $(BR2_x86_64),forge,c) PKG_CONFIG=$(PKG_CONFIG_HOST_BINARY) env -u GIT_DIR zig build install $(FOTONE_ZIG_OPTS) --prefix $(@D)/out
 endef
 
 FOTONE_INSTALL_STAGING = YES
