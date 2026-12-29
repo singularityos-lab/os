@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_DRAW_VERSION = 88797b1422914def251d4e71235043d87452f2f1
+SINGULARITY_DRAW_VERSION = af48f4656f887608bb08943a445254de6404894c
 SINGULARITY_DRAW_SITE = $(call github,singularityos-lab,singularity-draw,$(SINGULARITY_DRAW_VERSION))
 SINGULARITY_DRAW_LICENSE = GPL-3.0+
 SINGULARITY_DRAW_LICENSE_FILES = LICENSE

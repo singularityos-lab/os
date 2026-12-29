@@ -1,37 +1,67 @@
 {
   "desktop": [
-    "2026.12.52"
+    "2026.12.53"
   ],
   "changes": [
     {
+      "kind": "added",
+      "area": "Game controllers",
+      "text": "The system has the drivers for Xbox, PlayStation, Switch and Steam controllers, by cable and Bluetooth, and for joysticks, wheels and older pads."
+    },
+    {
+      "kind": "added",
+      "area": "Laptops",
+      "text": "The special keys, battery limits, fans and lights of Dell, HP, Acer, MSI, LG, Samsung, Sony, Panasonic, Huawei, Xiaomi, System76, Chromebook and Surface computers have their drivers."
+    },
+    {
+      "kind": "added",
+      "area": "Touch and pen",
+      "text": "Many more touchpads, touchscreens and Wacom tablets are recognized."
+    },
+    {
+      "kind": "added",
+      "area": "Sensors",
+      "text": "Convertibles report rotation and ambient light, and the system reads the temperature of processors, memory and drives."
+    },
+    {
+      "kind": "added",
+      "area": "Sound",
+      "text": "Recent laptops with SoundWire audio, and those with Cirrus and Conexant chips, have their drivers. MIDI devices work."
+    },
+    {
+      "kind": "added",
+      "area": "Connections",
+      "text": "Bluetooth of MediaTek cards, displays over USB-C, USB printers, serial adapters, USB modems, tethering from an iPhone and 10 gigabit network cards. Older Wi-Fi cards of Intel, Realtek, Marvell and Ralink also bring their firmware."
+    },
+    {
+      "kind": "added",
+      "area": "AI and compute",
+      "text": "Programs can compute on AMD graphics through ROCm, and reach the neural processors of Intel and AMD."
+    },
+    {
+      "kind": "added",
+      "area": "Drives",
+      "text": "Drives formatted with Btrfs, XFS, HFS+ and UDF open, and so do Windows shared folders."
+    },
+    {
       "kind": "improved",
-      "area": "Memory",
-      "text": "The kernel gives huge pages to the programs that ask for them. Virtual machines do, Android included: in a test on 1 GB of memory, filling it took about half the time and random reads were up to twice as fast."
+      "area": "Performance",
+      "text": "The system image is decompressed on every core, the timer runs at 1000 Hz instead of 250, and tasks move to the fastest cores on processors that have different ones. Processors with more than 64 threads are used in full."
     },
     {
-      "kind": "added",
-      "area": "Organizations",
-      "text": "Whoever runs an organization can let people create their own account, and get back into it when they lose the password or the device."
+      "kind": "improved",
+      "area": "Network",
+      "text": "Each connection gets its fair share, so a large download no longer slows down calls and games."
     },
     {
-      "kind": "added",
-      "area": "Organizations",
-      "text": "An administrator can allow applications of other organizations to sign people in."
+      "kind": "improved",
+      "area": "Games",
+      "text": "Windows games that need many memory areas can start: the limit went from 65530 to 1048576."
     },
     {
-      "kind": "fixed",
-      "area": "Organizations",
-      "text": "A device connects to an organization also when the account is written as name@address. The connection was refused."
-    },
-    {
-      "kind": "fixed",
-      "area": "Organizations",
-      "text": "People and organizations stay the same after a new name, key, address or server. A renamed person can sign in again from Settings."
-    },
-    {
-      "kind": "fixed",
-      "area": "Organizations",
-      "text": "The sinty-identity command accepts its options wherever they are written."
+      "kind": "improved",
+      "area": "Security",
+      "text": "The kernel protects the return addresses of programs built for it, on processors that support it."
     }
   ]
 }
