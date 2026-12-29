@@ -1,22 +1,12 @@
 {
   "desktop": [
-    "2026.12.54"
+    "2026.12.55"
   ],
   "changes": [
     {
       "kind": "improved",
-      "area": "System",
-      "text": "The desktop, the apps and the system services are built with Forge, the code generator of the Foundation language, in place of LLVM."
-    },
-    {
-      "kind": "fixed",
-      "area": "Languages",
-      "text": "The screen reader speaks its own messages in the language you chose. Its translations were missing from the system."
-    },
-    {
-      "kind": "improved",
-      "area": "System",
-      "text": "Tools meant only for building software are no longer part of the system image."
+      "area": "Sinty IT",
+      "text": "Sinty IT uses the toolkit of the system instead of a copy of its own. The app goes from 62 MB to about 1 MB."
     }
   ]
 }
