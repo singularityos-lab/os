@@ -1,0 +1,6 @@
+config BR2_PACKAGE_NOTO_SANS_CJK
+	bool "noto-sans-cjk"
+	help
+	  Noto Sans CJK, regular and bold: Chinese, Japanese and Korean.
+
+	  https://github.com/notofonts/noto-cjk

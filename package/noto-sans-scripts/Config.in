@@ -1,0 +1,9 @@
+config BR2_PACKAGE_NOTO_SANS_SCRIPTS
+	bool "noto-sans-scripts"
+	help
+	  Noto fonts for the writing systems the interface font does not
+	  cover: Arabic, Hebrew, Syriac, Thaana, the scripts of India and
+	  Sri Lanka, Thai, Lao, Burmese, Khmer, Georgian, Armenian,
+	  Ethiopic and Tibetan.
+
+	  https://notofonts.github.io/

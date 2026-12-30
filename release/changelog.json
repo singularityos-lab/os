@@ -1,12 +1,22 @@
 {
   "desktop": [
-    "2026.12.55"
+    "2026.12.56"
   ],
   "changes": [
     {
-      "kind": "improved",
-      "area": "Sinty IT",
-      "text": "Sinty IT uses the toolkit of the system instead of a copy of its own. The app goes from 62 MB to about 1 MB."
+      "kind": "fixed",
+      "area": "System",
+      "text": "The whole system is built again with Foundation 1.7.7. In v412 and v413 the compiler could give a program a wrong value after a loop, without an error."
+    },
+    {
+      "kind": "fixed",
+      "area": "Keyboard",
+      "text": "Switching to the English (US) layout works again. After another layout had been used, the system went back to that one every time."
+    },
+    {
+      "kind": "added",
+      "area": "Fonts",
+      "text": "Text in Chinese, Japanese, Korean, Hindi, Bengali, Tamil, Thai, Burmese, Khmer, Ethiopic, Tibetan and other scripts is shown. Before, the system had no fonts for them and drew empty boxes."
     }
   ]
 }
