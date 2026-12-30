@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_SCHEDULER_VERSION = f062820fbc954b29a4229012999003a15beaa00b
+SINTY_SCHEDULER_VERSION = b5cc87d4842604c917a78d7258331ffc067669dc
 SINTY_SCHEDULER_SITE = $(call github,singularityos-lab,sinty-scheduler,$(SINTY_SCHEDULER_VERSION))
 SINTY_SCHEDULER_LICENSE = GPL-2.0
 SINTY_SCHEDULER_LICENSE_FILES = LICENSE
