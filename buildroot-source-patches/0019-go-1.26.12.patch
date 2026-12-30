@@ -10,13 +10,13 @@ diff --git a/package/go/go.hash b/package/go/go.hash
 -sha256  d44133d4c66b1451a1e247da26db7716f76a081c0169a75e6c84e1871e394320  go1.26.3.linux-armv6l.tar.gz
 -sha256  dbd82b50530ead2beb1fd72215117380df3cb16332b51467116dc35b3691dd75  go1.26.3.linux-ppc64le.tar.gz
 -sha256  5c0605b7175449f1c8e8cb02efaba2695caab914fad4dcedc764c2f4c6dfe6ca  go1.26.3.linux-s390x.tar.gz
-+sha256  9735d7dcdb65b35d3fa577f04064737c03b89cf1a2b71e6e69fe2f3c6f9fd4ca  go1.26.9.src.tar.gz
-+sha256  dea88a548986e02d02f6f24f7ea8a886cd5d6e583419247955a140cd84a74d77  go1.26.9.linux-386.tar.gz
-+sha256  42d158b4d8f7b61ac0a830567c940a86098fb7aac52e467a5ebec03ef5cc2f8d  go1.26.9.linux-amd64.tar.gz
-+sha256  4a97373d49fcacdcf3694fea368a500b00ee3e963974f3e7514132717632f052  go1.26.9.linux-arm64.tar.gz
-+sha256  4e7427224d6200800b8c8b9b05b2cb1868df0fb950f57843cf51b1060d91a0c8  go1.26.9.linux-armv6l.tar.gz
-+sha256  a21a65001146ca0c6c022c690d5418f8298c5513a81fb5eed42f6cdb29f40063  go1.26.9.linux-ppc64le.tar.gz
-+sha256  4cea4b77caedc8869a4f1f9301ec42b526e09020f72235d019acacd2c4441550  go1.26.9.linux-s390x.tar.gz
++sha256  7ba849c2d7d0c485c79be44670a3693106e6c16adb373d8d50f92f5bd1003c01  go1.26.12.src.tar.gz
++sha256  27c90290e0dd678741bf3d517e2b7b846b1e4e1239dd6e58ac26064f7e93239a  go1.26.12.linux-386.tar.gz
++sha256  625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f  go1.26.12.linux-amd64.tar.gz
++sha256  f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428  go1.26.12.linux-arm64.tar.gz
++sha256  b74cda955e76d84e418ab126fb8f2c4deeecb182230e36e5e33851d316d9f5b7  go1.26.12.linux-armv6l.tar.gz
++sha256  8e4067a1923b4410b7b988850276c150d35305bc771bbab49328c53723f8b304  go1.26.12.linux-ppc64le.tar.gz
++sha256  92421d83e1b15eb3fc18cd2028aaebaff77cf22ece79e8bd6b608d584f19f4f8  go1.26.12.linux-s390x.tar.gz
  sha256  911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad  LICENSE
 diff --git a/package/go/go.mk b/package/go/go.mk
 --- a/package/go/go.mk
@@ -26,7 +26,7 @@ diff --git a/package/go/go.mk b/package/go/go.mk
  ################################################################################
  
 -GO_VERSION = 1.26.3
-+GO_VERSION = 1.26.9
++GO_VERSION = 1.26.12
  
  HOST_GO_GOPATH = $(HOST_DIR)/share/go-path
  HOST_GO_HOST_CACHE = $(HOST_DIR)/share/host-go-cache

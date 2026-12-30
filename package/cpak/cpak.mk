@@ -4,36 +4,23 @@
 #
 ################################################################################
 
-CPAK_VERSION = dfe2c0c687617b19cd0492b6ebab609ec93aab49
+CPAK_VERSION = 2bb1cb5c72b0cd985f18018810fca95ae4d4ea28
 CPAK_SITE = $(call github,containerpak,cpak,$(CPAK_VERSION))
 CPAK_LICENSE = LGPL-2.1
 CPAK_LICENSE_FILES = LICENSE
 CPAK_GOMOD = github.com/mirkobrombin/cpak
 CPAK_BUILD_TARGETS = cmd/cpak-storaged
-CPAK_DEPENDENCIES = host-sit sit host-pkgconf
-CPAK_RELEASE = 2.14.22
-CPAK_TAGS = cpak_ui_gtk
+CPAK_GO_ENV = CGO_ENABLED=0
+CPAK_RELEASE = 2.14.27
+CPAK_TAGS = cpak_ui_builtin
 CPAK_LDFLAGS = \
 	-X main.version=$(CPAK_RELEASE) \
-	-X main.selfUpdateMode=managed \
-	-X github.com/mirkobrombin/cpak/pkg/desktopui.defaultBackend=gtk
+	-X main.selfUpdateMode=managed
 
 CPAK_SLIRP_VERSION = v1.3.5
+CPAK_SLIRP_BINARY = slirp4netns-$(call qstrip,$(BR2_ARCH))
 CPAK_EXTRA_DOWNLOADS = \
-	https://github.com/rootless-containers/slirp4netns/releases/download/$(CPAK_SLIRP_VERSION)/slirp4netns-aarch64
-
-define CPAK_GO_PREPARE
-	cd $(@D) && env -u GOFLAGS GOPROXY=https://proxy.golang.org,direct GOTOOLCHAIN=local $(HOST_DIR)/bin/go mod vendor
-	mkdir -p $(@D)/.build/ui-adapters
-	$(SIT_MIGRATE) $(@D)/ui/adapters/gtk/main.c
-	$(TARGET_CC) $(TARGET_CFLAGS) -O2 -Wall -Wextra $(@D)/ui/adapters/gtk/main.c \
-		-o $(@D)/.build/ui-adapters/cpak-ui-gtk $(TARGET_LDFLAGS) \
-		`$(PKG_CONFIG_HOST_BINARY) --cflags --libs sit-1`
-	rm -f $(@D)/pkg/desktopui/adapter_embedded_*_generated.go
-	cd $(@D) && env -u GOFLAGS GOTOOLCHAIN=local $(HOST_DIR)/bin/go run -mod=vendor ./cmd/cpak-ui-bundle \
-		--output pkg/desktopui --gtk .build/ui-adapters/cpak-ui-gtk
-endef
-CPAK_PRE_BUILD_HOOKS += CPAK_GO_PREPARE
+	https://github.com/rootless-containers/slirp4netns/releases/download/$(CPAK_SLIRP_VERSION)/$(CPAK_SLIRP_BINARY)
 
 define CPAK_BUILD_MAIN
 	cd $(@D) && $(HOST_GO_TARGET_ENV) $(CPAK_GO_ENV) $(GO_BIN) build -v $(CPAK_BUILD_OPTS) \
@@ -44,7 +31,7 @@ CPAK_POST_BUILD_HOOKS += CPAK_BUILD_MAIN
 define CPAK_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/bin/cpak $(TARGET_DIR)/usr/local/bin/cpak
 	$(INSTALL) -D -m 0755 $(@D)/bin/cpak-storaged $(TARGET_DIR)/usr/local/bin/cpak-storaged
-	$(INSTALL) -D -m 0755 $(CPAK_DL_DIR)/slirp4netns-aarch64 $(TARGET_DIR)/usr/local/bin/cpak-slirp4netns
+	$(INSTALL) -D -m 0755 $(CPAK_DL_DIR)/$(CPAK_SLIRP_BINARY) $(TARGET_DIR)/usr/local/bin/cpak-slirp4netns
 	mkdir -p $(TARGET_DIR)/usr/bin
 	ln -sf /usr/local/bin/cpak $(TARGET_DIR)/usr/bin/cpak
 	sed 's|@SERVICEDIR@||' $(@D)/pkg/systemauthority/assets/it.cpak.SystemAuthority1.conf > $(@D)/authority.conf
