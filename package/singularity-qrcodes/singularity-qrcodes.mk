@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_QRCODES_VERSION = 67915681aee4d0e0644e2372ceb1840b444ff400
+SINGULARITY_QRCODES_VERSION = 9ca60ad6b72433a6c7b0df02425baa22946c65bf
 SINGULARITY_QRCODES_SITE = $(call github,singularityos-lab,singularity-qrcodes,$(SINGULARITY_QRCODES_VERSION))
 SINGULARITY_QRCODES_LICENSE = GPL-3.0+
 SINGULARITY_QRCODES_LICENSE_FILES = LICENSE

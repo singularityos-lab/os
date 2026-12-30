@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_KEYFRAME_VERSION = c24f4d89fae735655802578ceaf47a7e89908496
+SINGULARITY_KEYFRAME_VERSION = 81aedcbdb3c124f05f5764391ea767e6ebe10ee2
 SINGULARITY_KEYFRAME_SITE = $(call github,singularityos-lab,singularity-keyframe,$(SINGULARITY_KEYFRAME_VERSION))
 SINGULARITY_KEYFRAME_LICENSE = GPL-3.0+
 SINGULARITY_KEYFRAME_LICENSE_FILES = LICENSE

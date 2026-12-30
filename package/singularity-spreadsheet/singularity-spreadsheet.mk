@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_SPREADSHEET_VERSION = 3bcbc532d9bd9a4ecdf326555bdc0df572189f72
+SINGULARITY_SPREADSHEET_VERSION = 3b094b2b8dc3d5d0b68c4611bacc8ae419dc1c87
 SINGULARITY_SPREADSHEET_SITE = $(call github,singularityos-lab,singularity-spreadsheet,$(SINGULARITY_SPREADSHEET_VERSION))
 SINGULARITY_SPREADSHEET_LICENSE = GPL-3.0+
 SINGULARITY_SPREADSHEET_LICENSE_FILES = LICENSE

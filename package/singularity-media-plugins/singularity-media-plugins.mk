@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_MEDIA_PLUGINS_VERSION = fdfd1488bb457f1bc4b8c5bead1bd217fdd8aca1
+SINGULARITY_MEDIA_PLUGINS_VERSION = 9712c293babeba948ab02ebb6231981642c0147f
 SINGULARITY_MEDIA_PLUGINS_SITE = $(call github,singularityos-lab,singularity-media-plugins,$(SINGULARITY_MEDIA_PLUGINS_VERSION))
 SINGULARITY_MEDIA_PLUGINS_LICENSE = GPL-3.0+
 SINGULARITY_MEDIA_PLUGINS_LICENSE_FILES = LICENSE

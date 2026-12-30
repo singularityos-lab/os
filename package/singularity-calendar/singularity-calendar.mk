@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_CALENDAR_VERSION = a62ef803b71f9efa0fb263357cfc75809126ad1a
+SINGULARITY_CALENDAR_VERSION = 316bf431aa04cf3c24cd11e1c857c2b4021fe497
 SINGULARITY_CALENDAR_SITE = $(call github,singularityos-lab,singularity-calendar,$(SINGULARITY_CALENDAR_VERSION))
 SINGULARITY_CALENDAR_LICENSE = GPL-3.0+
 SINGULARITY_CALENDAR_LICENSE_FILES = LICENSE

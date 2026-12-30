@@ -1,35 +1,13 @@
 {
   "desktop": [
-    "2026.12.57",
-    "2026.12.58",
-    "2026.12.59",
-    "2026.12.60"
+    "2026.12.61",
+    "2026.12.62"
   ],
   "changes": [
     {
       "kind": "fixed",
-      "area": "Battery",
-      "text": "The power service no longer reads the battery twice a second on laptops whose firmware announces every reading, such as some ThinkPads. It used about a fifth of a processor core all the time."
-    },
-    {
-      "kind": "improved",
-      "area": "System",
-      "text": "Services and apps no longer wake the processor four times a second while they wait for messages from the system."
-    },
-    {
-      "kind": "improved",
       "area": "Apps",
-      "text": "cpak is now version 2.14.29. It asks its questions with the dialogs of the desktop, it opens apps such as Telegram that ask to be started through the session bus, and the ARM image has the same version as the PC one."
-    },
-    {
-      "kind": "improved",
-      "area": "Apps",
-      "text": "cpak run accepts the name of an installed application, without the full origin."
-    },
-    {
-      "kind": "fixed",
-      "area": "Security",
-      "text": "The programs of the system are built with Foundation 1.7.8. With versions 1.7.5 to 1.7.7 a program could, in rare calculations, get a wrong number or read and write outside of a list."
+      "text": "Backups, Disks, Edit and the Store no longer risk losing a value they had already read. The compiler used for the previous version could clear it in some cases, and an app that needed it again could close."
     }
   ]
 }

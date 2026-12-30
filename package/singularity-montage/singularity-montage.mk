@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_MONTAGE_VERSION = 1ff8b8280240c74e3ec693c46bb0ccb7c83aaa33
+SINGULARITY_MONTAGE_VERSION = fcf3168114239fe63ac66100bfba9bc5e8a49291
 SINGULARITY_MONTAGE_SITE = $(call github,singularityos-lab,singularity-montage,$(SINGULARITY_MONTAGE_VERSION))
 SINGULARITY_MONTAGE_LICENSE = GPL-3.0+
 SINGULARITY_MONTAGE_LICENSE_FILES = LICENSE
