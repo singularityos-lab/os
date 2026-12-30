@@ -72,7 +72,7 @@ rm -rf "$TARGET_DIR/usr/share/info"
 # Only the translations of our own programs stay.
 if [ -d "$TARGET_DIR/usr/share/locale" ]; then
     find "$TARGET_DIR/usr/share/locale" ! -type d ! -name 'sinty-*.mo' ! -name 'singularity*.mo' \
-        ! -name 'libsingularity.mo' ! -name 'labwc.mo' -delete
+        ! -name 'libsingularity.mo' ! -name 'sit1.mo' ! -name 'labwc.mo' -delete
     find "$TARGET_DIR/usr/share/locale" -mindepth 1 -type d -empty -delete
 fi
 

@@ -19,6 +19,7 @@ SINGULARITY_TOOLKIT_LICENSE_FILES = LICENSE
 SINGULARITY_TOOLKIT_DEPENDENCIES = \
 	host-foundation \
 	host-foundation-build \
+	host-gettext \
 	host-python3 \
 	fontconfig \
 	freetype \
@@ -68,6 +69,13 @@ define SINGULARITY_TOOLKIT_INSTALL_TARGET_CMDS
 	mkdir -p $(TARGET_DIR)/usr/share/singularity
 	cp -r $(SINGULARITY_TOOLKIT_TREE)/sources/libsinty/data/. $(TARGET_DIR)/usr/share/singularity/
 	test -f $(TARGET_DIR)/usr/share/sit/icons/switch-on-symbolic.svg
+	set -e; for catalogue in libsinty/po:libsingularity sit/foundation/sit/po:sit1; do \
+		for language in $(SINGULARITY_TOOLKIT_TREE)/sources/$${catalogue%%:*}/*.po; do \
+			folder=$(TARGET_DIR)/usr/share/locale/$$(basename $$language .po)/LC_MESSAGES; \
+			mkdir -p $$folder; \
+			$(HOST_DIR)/bin/msgfmt -o $$folder/$${catalogue##*:}.mo $$language; \
+		done; \
+	done
 endef
 
 # Builds member $(1) of the application being built as program $(2), linked to

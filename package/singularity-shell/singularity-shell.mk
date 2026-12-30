@@ -52,7 +52,7 @@ SINGULARITY_SHELL_DEPENDENCIES = \
 	webp \
 	udev
 
-SINGULARITY_SHELL_DEPENDENCIES += host-iride
+SINGULARITY_SHELL_DEPENDENCIES += host-iride host-gettext
 SINGULARITY_SHELL_CONF_OPTS = -Dbinary=false -Diride=enabled
 
 SINGULARITY_SHELL_PROGRAMS = shell:desktop keyboardreset:keyboard-reset \
