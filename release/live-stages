@@ -88,6 +88,7 @@
 1 /usr/share/singularity/**
 1 /usr/libexec/sinty-desktopd
 1 /usr/libexec/singularity-polkit-auth-helper
+1 /usr/libexec/cpak/ui/**
 1 /usr/libexec/singularity-portal-consent
 1 /usr/libexec/singularity-screencast-chooser
 2 /usr/bin/singularity-polkit-agent
