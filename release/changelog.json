@@ -1,6 +1,7 @@
 {
   "desktop": [
-    "2026.12.57"
+    "2026.12.57",
+    "2026.12.58"
   ],
   "changes": [
     {
@@ -11,7 +12,7 @@
     {
       "kind": "improved",
       "area": "Apps",
-      "text": "cpak is now version 2.14.27. It asks its questions with the dialogs of the desktop, and the ARM image has the same version as the PC one."
+      "text": "cpak is now version 2.14.28. It asks its questions with the dialogs of the desktop, it opens apps such as Telegram that ask to be started through the session bus, and the ARM image has the same version as the PC one."
     }
   ]
 }

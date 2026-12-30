@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_SPLASH_VERSION = 9eb26911abe057e53cec22bdc61e0bc9e9af3b9a
+SINGULARITY_SPLASH_VERSION = aa5584739b8cb264b946a01b8e1a1e3d0dec63da
 SINGULARITY_SPLASH_SITE = $(call github,singularityos-lab,singularity-desktop,$(SINGULARITY_SPLASH_VERSION))
 SINGULARITY_SPLASH_SUBDIR = subprojects/singularity-splash
 SINGULARITY_SPLASH_LICENSE = GPL-3.0+

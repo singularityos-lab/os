@@ -4,14 +4,14 @@
 #
 ################################################################################
 
-CPAK_VERSION = 2bb1cb5c72b0cd985f18018810fca95ae4d4ea28
+CPAK_VERSION = e71da5b58c30fff7552f596e7f3ba209bf73b8b2
 CPAK_SITE = $(call github,containerpak,cpak,$(CPAK_VERSION))
 CPAK_LICENSE = LGPL-2.1
 CPAK_LICENSE_FILES = LICENSE
 CPAK_GOMOD = github.com/mirkobrombin/cpak
 CPAK_BUILD_TARGETS = cmd/cpak-storaged
 CPAK_GO_ENV = CGO_ENABLED=0
-CPAK_RELEASE = 2.14.27
+CPAK_RELEASE = 2.14.28
 CPAK_TAGS = cpak_ui_builtin
 CPAK_LDFLAGS = \
 	-X main.version=$(CPAK_RELEASE) \
