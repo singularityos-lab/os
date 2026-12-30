@@ -490,7 +490,10 @@ for _src in "$BUILD_DIR"/singularity-shell-*/shell/src/core/shortcutmanager.fn; 
     fi
     _missing=""
     for _action in $_actions; do
-        case "$_action" in switch_input_method) continue ;; esac
+        case "$_action" in
+            switch_input_method) continue ;;
+            toggle_fullscreen) grep -q '"ToggleFullscreen"' "$_rc" && continue ;;
+        esac
         grep -q "singularity-shortcut $_action<" "$_rc" || _missing="$_missing $_action"
     done
     if [ -n "$_missing" ]; then

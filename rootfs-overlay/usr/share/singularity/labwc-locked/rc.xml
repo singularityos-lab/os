@@ -70,6 +70,8 @@
     <keybind key="Print"><action name="Execute"><command>/usr/bin/singularity-shortcut screenshot_tool</command></action></keybind>
     <keybind key="S-Print"><action name="Execute"><command>/usr/bin/singularity-shortcut screenshot_region</command></action></keybind>
     <keybind key="A-Print"><action name="Execute"><command>/usr/bin/singularity-shortcut screenshot_window</command></action></keybind>
+    <keybind key="C-Print"><action name="Execute"><command>/usr/bin/singularity-shortcut screenshot_screen</command></action></keybind>
+    <keybind key="W-F11"><action name="ToggleFullscreen" /></keybind>
     <keybind key="W-S-p"><action name="Execute"><command>/usr/bin/singularity-shortcut pip_region</command></action></keybind>
     <keybind key="W-A-p"><action name="Execute"><command>/usr/bin/singularity-shortcut pip_window</command></action></keybind>
     <keybind key="W-l"><action name="Execute"><command>/usr/bin/singularity-shortcut lock_screen</command></action></keybind>
