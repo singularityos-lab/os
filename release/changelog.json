@@ -2,7 +2,8 @@
   "desktop": [
     "2026.12.57",
     "2026.12.58",
-    "2026.12.59"
+    "2026.12.59",
+    "2026.12.60"
   ],
   "changes": [
     {
@@ -24,6 +25,11 @@
       "kind": "improved",
       "area": "Apps",
       "text": "cpak run accepts the name of an installed application, without the full origin."
+    },
+    {
+      "kind": "fixed",
+      "area": "Security",
+      "text": "The programs of the system are built with Foundation 1.7.8. With versions 1.7.5 to 1.7.7 a program could, in rare calculations, get a wrong number or read and write outside of a list."
     }
   ]
 }
