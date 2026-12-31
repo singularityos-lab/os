@@ -192,7 +192,7 @@ fn asked(words String) String {
             if wanted.key {
                 key = "key"
             }
-            key + " from=" + wanted.from + " " + wanted.device
+            key + " from=" + wanted.from + " " + wanted.locale + wanted.device
         }
     }
 }
@@ -203,6 +203,8 @@ test "the command line names one disk, and a release only for a key" {
     expect(asked("--key --from /r /dev/sda") == "key from=/r /dev/sda")
     expect(asked("--from /r --key /dev/sda") == "key from=/r /dev/sda")
     expect(asked("--from /r /dev/sda") == "bad" && asked("--key --from /dev/sda") == "bad")
+    expect(asked("--locale it_IT.UTF-8 /dev/sda") == "plain from= it_IT.UTF-8/dev/sda")
+    expect(asked("--locale a=b /dev/sda") == "bad" && asked("--locale /dev/sda") == "bad")
     expect(asked("--bogus /dev/sda") == "bad" && asked("") == "bad")
 }
 

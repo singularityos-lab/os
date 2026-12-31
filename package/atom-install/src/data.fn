@@ -131,6 +131,8 @@ struct payload {
     Anchor String
     // Names the greeter configuration to start from.
     Greetd String
+    // Holds the language of the first setup; empty leaves the default one.
+    Locale String
 }
 
 fn makeTree(mounted String) Result<void, String> {
@@ -149,6 +151,15 @@ fn makeTree(mounted String) Result<void, String> {
         return .Err("chmod " + mounted + "/tmp: " + linux.Describe(error))
     }
     .Ok
+}
+
+// Keeps the language chosen in the installer for the first setup.
+fn writeLocale(mounted String, locale String) Result<void, String> {
+    const directory = mounted + "/lib/singularity"
+    if !sysfiles.MakeDirectories(directory) {
+        return .Err("mkdir " + directory + ": cannot create the directory")
+    }
+    sysfiles.WriteAtomic(directory + "/locale.conf", "LANG=" + locale + "\n", 420)
 }
 
 fn writeGreeter(mounted String, live String) Result<void, String> {
@@ -188,6 +199,11 @@ fn populateData(mounted String, what payload, &meter progress) Result<void, Stri
     }
     if what.Key {
         markPortable(mounted) else reason {
+            return .Err(reason)
+        }
+    }
+    if what.Locale != "" {
+        writeLocale(mounted, what.Locale) else reason {
             return .Err(reason)
         }
     }
@@ -266,6 +282,7 @@ fn releasePayload(from release, installID String, sysroot String) payload {
         Record = deploymentWAL(from.version, from.recovery)
         Anchor = text.Copy(from.dir)
         Greetd = sysroot + liveGreetdConfig()
+        Locale = ""
     }
 }
 
