@@ -1,13 +1,19 @@
 {
   "desktop": [
-    "2026.12.61",
-    "2026.12.62"
+    "2026.12.63",
+    "2026.12.64",
+    "2026.12.65"
   ],
   "changes": [
     {
+      "kind": "added",
+      "area": "Installer",
+      "text": "The installer and the first setup speak Italian and Spanish. Every page changes as soon as you pick the language, and what you had already typed stays."
+    },
+    {
       "kind": "fixed",
-      "area": "Apps",
-      "text": "Backups, Disks, Edit and the Store no longer risk losing a value they had already read. The compiler used for the previous version could clear it in some cases, and an app that needed it again could close."
+      "area": "Installer",
+      "text": "The installer showed two close buttons, one on top of the other, in the top right corner."
     }
   ]
 }

@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_TRANSLATE_VERSION = a849cb94c41bb83fef1bcfc3053a1435fd5b314c
+SINGULARITY_TRANSLATE_VERSION = 5278e637115ca51466d7bb8cc3d7a3b2e642229c
 SINGULARITY_TRANSLATE_SITE = $(call github,singularityos-lab,singularity-translate,$(SINGULARITY_TRANSLATE_VERSION))
 SINGULARITY_TRANSLATE_LICENSE = GPL-3.0+
 SINGULARITY_TRANSLATE_LICENSE_FILES = LICENSE

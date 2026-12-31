@@ -4,11 +4,11 @@
 #
 ################################################################################
 
-SINGULARITY_INSTALLER_VERSION = 04321946412f2915bb5c9eae5089c6ef134b0823
+SINGULARITY_INSTALLER_VERSION = 0871a836196d74d70f1c29e8177e76bc8288827f
 SINGULARITY_INSTALLER_SITE = $(call github,singularityos-lab,singularity-installer,$(SINGULARITY_INSTALLER_VERSION))
 SINGULARITY_INSTALLER_LICENSE = GPL-3.0+
 SINGULARITY_INSTALLER_LICENSE_FILES = LICENSE
-SINGULARITY_INSTALLER_DEPENDENCIES = host-pkgconf host-iride \
+SINGULARITY_INSTALLER_DEPENDENCIES = host-pkgconf host-gettext host-iride \
 	singularity-toolkit libsingularity
 
 define SINGULARITY_INSTALLER_BUILD_FOUNDATION

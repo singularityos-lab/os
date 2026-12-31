@@ -6,13 +6,14 @@
 
 # SITE=local: build from the local desktop subproject (auth_label PIN field).
 # Release builds use the pinned repository version.
-SINGULARITY_LOGINUI_VERSION = f73b049ed6615956bbb664fcd8b9e8b873980d6d
+SINGULARITY_LOGINUI_VERSION = 1c63a83ddfcd73ba6ab447408021f99ecc3d5009
 SINGULARITY_LOGINUI_SITE = $(call github,singularityos-lab,singularity-loginui,$(SINGULARITY_LOGINUI_VERSION))
 SINGULARITY_LOGINUI_LICENSE = LGPL-2.1
 SINGULARITY_LOGINUI_LICENSE_FILES = LICENSE
 SINGULARITY_LOGINUI_INSTALL_STAGING = YES
 SINGULARITY_LOGINUI_DEPENDENCIES = \
 	host-pkgconf \
+	host-gettext \
 	cairo \
 	pango \
 	gdk-pixbuf \
