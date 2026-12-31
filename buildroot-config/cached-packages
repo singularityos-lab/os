@@ -9,7 +9,6 @@ mesa3d
 intel-mediadriver
 adwaita-icon-theme
 sdl2
-gst-plugins-rs
 lvm2
 libunistring
 host-python-cython
