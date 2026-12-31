@@ -1,20 +1,6 @@
 {
   "desktop": [
-    "2026.12.63",
-    "2026.12.64",
-    "2026.12.65",
-    "2026.12.66"
+    "2026.12.67"
   ],
-  "changes": [
-    {
-      "kind": "added",
-      "area": "Installer",
-      "text": "The installer and the first setup speak Italian and Spanish. Every page changes as soon as you pick the language, and what you had already typed stays."
-    },
-    {
-      "kind": "fixed",
-      "area": "Installer",
-      "text": "The installer showed two close buttons, one on top of the other, in the top right corner."
-    }
-  ]
+  "changes": []
 }
