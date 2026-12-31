@@ -1,6 +1,22 @@
 {
   "desktop": [
-    "2026.12.67"
+    "2026.12.68"
   ],
-  "changes": []
+  "changes": [
+    {
+      "kind": "fixed",
+      "area": "Languages",
+      "text": "Italian and Spanish were missing from the installed system, from the installer to the apps, which stayed in English after choosing one of them."
+    },
+    {
+      "kind": "fixed",
+      "area": "Installer",
+      "text": "The first setup starts in the language chosen in the installer. Before, it went back to English."
+    },
+    {
+      "kind": "fixed",
+      "area": "Installer",
+      "text": "The first setup had a close button that could end it before an account existed. It is gone."
+    }
+  ]
 }
