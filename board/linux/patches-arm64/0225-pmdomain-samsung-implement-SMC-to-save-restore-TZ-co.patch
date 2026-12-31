@@ -10,7 +10,6 @@ Signed-off-by: saiththerobo <the.tom.sharp@gmail.com>
  1 file changed, 90 insertions(+), 6 deletions(-)
 
 diff --git a/drivers/pmdomain/samsung/exynos-pm-domains.c b/drivers/pmdomain/samsung/exynos-pm-domains.c
-index 6b0a0f395..d2e00f831 100644
 --- a/drivers/pmdomain/samsung/exynos-pm-domains.c
 +++ b/drivers/pmdomain/samsung/exynos-pm-domains.c
 @@ -9,6 +9,7 @@
@@ -71,7 +70,7 @@ index 6b0a0f395..d2e00f831 100644
  static int exynos_pd_power(struct generic_pm_domain *domain, bool power_on)
  {
  	struct exynos_pm_domain *pd;
-@@ -45,7 +70,17 @@ static int exynos_pd_power(struct generic_pm_domain *domain, bool power_on)
+@@ -45,7 +70,17 @@ static int exynos_pd_power(struct generi
  
  	pd = container_of(domain, struct exynos_pm_domain, pd);
  
@@ -90,7 +89,7 @@ index 6b0a0f395..d2e00f831 100644
  	err = regmap_write(pd->regmap, pd->configuration_reg, pwr);
  	if (err) {
  		dev_err(pd->dev,
-@@ -60,7 +95,7 @@ static int exynos_pd_power(struct generic_pm_domain *domain, bool power_on)
+@@ -60,7 +95,7 @@ static int exynos_pd_power(struct generi
  		unsigned int val;
  
  		err = regmap_read(pd->regmap, pd->status_reg, &val);
@@ -99,7 +98,7 @@ index 6b0a0f395..d2e00f831 100644
  			cpu_relax();
  			usleep_range(80, 100);
  			continue;
-@@ -72,9 +107,21 @@ static int exynos_pd_power(struct generic_pm_domain *domain, bool power_on)
+@@ -72,9 +107,21 @@ static int exynos_pd_power(struct generi
  	if (!timeout && !err)
  		/* Only return timeout if no other error also occurred. */
  		err = -ETIMEDOUT;
@@ -122,7 +121,7 @@ index 6b0a0f395..d2e00f831 100644
  
  	return err;
  }
-@@ -99,6 +146,7 @@ static const struct exynos_pm_domain_config exynos5433_cfg = {
+@@ -99,6 +146,7 @@ static const struct exynos_pm_domain_con
  
  static const struct exynos_pm_domain_config gs101_cfg = {
  	.local_pwr_cfg		= BIT(0),
@@ -130,7 +129,7 @@ index 6b0a0f395..d2e00f831 100644
  	.use_parent_regmap	= true,
  };
  
-@@ -126,6 +174,38 @@ static const char *exynos_get_domain_name(struct device *dev,
+@@ -126,6 +174,38 @@ static const char *exynos_get_domain_nam
  	return devm_kstrdup_const(dev, name, GFP_KERNEL);
  }
  
@@ -169,7 +168,7 @@ index 6b0a0f395..d2e00f831 100644
  static int exynos_pd_probe(struct platform_device *pdev)
  {
  	const struct exynos_pm_domain_config *pm_domain_cfg;
-@@ -203,10 +283,14 @@ static int exynos_pd_probe(struct platform_device *pdev)
+@@ -203,10 +283,14 @@ static int exynos_pd_probe(struct platfo
  
  	pd->pd.power_off = exynos_pd_power_off;
  	pd->pd.power_on = exynos_pd_power_on;
@@ -185,12 +184,12 @@ index 6b0a0f395..d2e00f831 100644
  	/*
  	 * Some Samsung platforms with bootloaders turning on the splash-screen
  	 * and handing it over to the kernel, requires the power-domains to be
-@@ -220,7 +304,7 @@ static int exynos_pd_probe(struct platform_device *pdev)
+@@ -220,7 +304,7 @@ static int exynos_pd_probe(struct platfo
  	if (ret)
  		return dev_err_probe(dev, ret, "failed to read status\n");
  
 -	on = val & pd->local_pwr_cfg;
 +	on = val & pd->cfg->local_pwr_cfg;
  
- 	pm_genpd_init(&pd->pd, NULL, !on);
- 	ret = of_genpd_add_provider_simple(np, &pd->pd);
+ 	ret = pm_genpd_init(&pd->pd, NULL, !on);
+ 	if (ret)

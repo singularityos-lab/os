@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINGULARITY_DISKS_VERSION = b28cebd1e6fe04f7e5a610c3ccdc97f1959d87aa
+SINGULARITY_DISKS_VERSION = f8f7aa7ed995ed028fcd8fbc4e57a7d81ed6736a
 SINGULARITY_DISKS_SITE = $(call github,singularityos-lab,singularity-disks,$(SINGULARITY_DISKS_VERSION))
 SINGULARITY_DISKS_LICENSE = GPL-3.0+
 SINGULARITY_DISKS_LICENSE_FILES = LICENSE

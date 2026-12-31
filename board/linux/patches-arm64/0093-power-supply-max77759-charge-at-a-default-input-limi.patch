@@ -10,7 +10,6 @@ Assisted-by: Claude:claude-opus-5-5
  1 file changed, 89 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/power/supply/max77759_charger.c b/drivers/power/supply/max77759_charger.c
-index 5fb2bffa0..8e6d6e252 100644
 --- a/drivers/power/supply/max77759_charger.c
 +++ b/drivers/power/supply/max77759_charger.c
 @@ -30,6 +30,14 @@
@@ -28,7 +27,7 @@ index 5fb2bffa0..8e6d6e252 100644
  #define FOREACH_IRQ(S)			\
  	S(AICL),			\
  	S(CHGIN),			\
-@@ -617,6 +625,13 @@ static void psy_work_item(struct work_struct *work)
+@@ -627,6 +635,13 @@ static void psy_work_item(struct work_st
  		goto err;
  	}
  
@@ -42,7 +41,7 @@ index 5fb2bffa0..8e6d6e252 100644
  	if (online.intval && current_limit.intval) {
  		ret = set_input_current_limit(chg, current_limit.intval);
  		if (ret) {
-@@ -681,6 +696,52 @@ static void max_tcpci_unregister_psy_notifier(void *nb)
+@@ -691,6 +706,52 @@ static void max_tcpci_unregister_psy_not
  	power_supply_unreg_notifier(nb);
  }
  
@@ -94,8 +93,8 @@ index 5fb2bffa0..8e6d6e252 100644
 +
  static int max77759_charger_probe(struct platform_device *pdev)
  {
- 	struct regulator_config chgin_otg_reg_cfg = { };
-@@ -717,11 +778,32 @@ static int max77759_charger_probe(struct platform_device *pdev)
+ 	struct regulator_config chgin_otg_reg_cfg = {};
+@@ -727,11 +788,32 @@ static int max77759_charger_probe(struct
  		return dev_err_probe(dev, PTR_ERR(chg->psy),
  				     "Failed to register psy\n");
  
@@ -128,7 +127,7 @@ index 5fb2bffa0..8e6d6e252 100644
  	chgin_otg_reg_cfg.dev = dev;
  	chgin_otg_reg_cfg.driver_data = chg;
  	chgin_otg_reg_cfg.of_node = dev_of_node(dev);
-@@ -747,7 +829,13 @@ static int max77759_charger_probe(struct platform_device *pdev)
+@@ -757,7 +839,13 @@ static int max77759_charger_probe(struct
  		return dev_err_probe(dev, ret,
  				     "Failed to add devm action to unregister psy notifier\n");
  

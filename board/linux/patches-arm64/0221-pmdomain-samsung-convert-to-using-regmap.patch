@@ -10,7 +10,6 @@ Signed-off-by: saiththerobo <the.tom.sharp@gmail.com>
  1 file changed, 62 insertions(+), 21 deletions(-)
 
 diff --git a/drivers/pmdomain/samsung/exynos-pm-domains.c b/drivers/pmdomain/samsung/exynos-pm-domains.c
-index 5c3aa8983..68b1e7ba8 100644
 --- a/drivers/pmdomain/samsung/exynos-pm-domains.c
 +++ b/drivers/pmdomain/samsung/exynos-pm-domains.c
 @@ -9,15 +9,14 @@
@@ -62,15 +61,14 @@ index 5c3aa8983..68b1e7ba8 100644
  
  	/* Wait max 1ms */
  	timeout = 10;
--
++	while (timeout-- > 0) {
++		unsigned int val;
+ 
 -	while ((readl_relaxed(base + 0x4) & pd->local_pwr_cfg) != pwr) {
 -		if (!timeout) {
 -			op = (power_on) ? "enable" : "disable";
 -			pr_err("Power domain %s %s failed\n", domain->name, op);
 -			return -ETIMEDOUT;
-+	while (timeout-- > 0) {
-+		unsigned int val;
-+
 +		err = regmap_read(pd->regmap, 0x4, &val);
 +		if (err || ((val & pd->local_pwr_cfg) != pwr)) {
 +			cpu_relax();
@@ -96,7 +94,7 @@ index 5c3aa8983..68b1e7ba8 100644
  }
  
  static int exynos_pd_power_on(struct generic_pm_domain *domain)
-@@ -109,8 +119,18 @@ static int exynos_pd_probe(struct platform_device *pdev)
+@@ -109,8 +119,18 @@ static int exynos_pd_probe(struct platfo
  	struct device_node *np = dev->of_node;
  	struct of_phandle_args child, parent;
  	struct exynos_pm_domain *pd;
@@ -115,7 +113,7 @@ index 5c3aa8983..68b1e7ba8 100644
  	pm_domain_cfg = of_device_get_match_data(dev);
  	pd = devm_kzalloc(dev, sizeof(*pd), GFP_KERNEL);
  	if (!pd)
-@@ -120,9 +140,26 @@ static int exynos_pd_probe(struct platform_device *pdev)
+@@ -120,9 +140,26 @@ static int exynos_pd_probe(struct platfo
  	if (!pd->pd.name)
  		return -ENOMEM;
  
@@ -145,7 +143,7 @@ index 5c3aa8983..68b1e7ba8 100644
  
  	pd->pd.power_off = exynos_pd_power_off;
  	pd->pd.power_on = exynos_pd_power_on;
-@@ -137,7 +174,11 @@ static int exynos_pd_probe(struct platform_device *pdev)
+@@ -137,7 +174,11 @@ static int exynos_pd_probe(struct platfo
  	    of_device_is_compatible(np, "samsung,exynos4210-pd"))
  		exynos_pd_power_off(&pd->pd);
  
@@ -156,5 +154,13 @@ index 5c3aa8983..68b1e7ba8 100644
 +
 +	on = val & pd->local_pwr_cfg;
  
- 	pm_genpd_init(&pd->pd, NULL, !on);
- 	ret = of_genpd_add_provider_simple(np, &pd->pd);
+ 	ret = pm_genpd_init(&pd->pd, NULL, !on);
+ 	if (ret)
+@@ -167,7 +208,6 @@ static int exynos_pd_probe(struct platfo
+ 	return 0;
+ 
+ unmap:
+-	iounmap(pd->base);
+ 	return ret;
+ }
+ 

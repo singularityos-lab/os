@@ -10,10 +10,9 @@ Signed-off-by: Brett-Michael Green <brett@bmgvisualtech.com>
  1 file changed, 19 insertions(+)
 
 diff --git a/drivers/phy/samsung/phy-exynos5-usbdrd.c b/drivers/phy/samsung/phy-exynos5-usbdrd.c
-index 9ab5db66f..760b5ccb0 100644
 --- a/drivers/phy/samsung/phy-exynos5-usbdrd.c
 +++ b/drivers/phy/samsung/phy-exynos5-usbdrd.c
-@@ -2090,6 +2090,22 @@ static const struct exynos5_usbdrd_phy_drvdata exynos2200_usb32drd_phy = {
+@@ -2120,6 +2120,23 @@ static const struct exynos5_usbdrd_phy_d
  	.n_regulators		= 0,
  };
  
@@ -23,6 +22,7 @@ index 9ab5db66f..760b5ccb0 100644
 + */
 +static const struct exynos5_usbdrd_phy_drvdata zuma_usb32drd_phy = {
 +	.phy_cfg		= phy_cfg_exynos2200,
++	.n_phy_cfg		= ARRAY_SIZE(phy_cfg_exynos2200),
 +	.phy_ops		= &exynos2200_usbdrd_phy_ops,
 +	.pmu_offset_usbdrd0_phy	= GS101_PHY_CTRL_USB20,
 +	.clk_names		= exynos5_clk_names,
@@ -35,14 +35,14 @@ index 9ab5db66f..760b5ccb0 100644
 +
  static const struct exynos5_usbdrd_phy_drvdata exynos5420_usbdrd_phy = {
  	.phy_cfg		= phy_cfg_exynos5,
- 	.phy_ops		= &exynos5_usbdrd_phy_ops,
-@@ -2968,6 +2984,9 @@ static const struct of_device_id exynos5_usbdrd_phy_of_match[] = {
- 	}, {
+ 	.n_phy_cfg		= ARRAY_SIZE(phy_cfg_exynos5),
+@@ -3014,6 +3031,9 @@ static const struct of_device_id exynos5
  		.compatible = "google,gs201-usb31drd-phy",
  		.data = &gs101_usbd31rd_phy
-+	}, {
+ 	}, {
 +		.compatible = "google,zuma-usb32drd-phy",
 +		.data = &zuma_usb32drd_phy
- 	}, {
++	}, {
  		.compatible = "samsung,exynos2200-usb32drd-phy",
  		.data = &exynos2200_usb32drd_phy,
+ 	}, {
