@@ -36,9 +36,8 @@ FOUNDATION_TARGET_BUILD = sh $(BR2_EXTERNAL_SINGULARITY_PATH)/package/foundation
 # else the one a verification build was given, else the released one.
 FOUNDATION_TARGET_SDK = $(or $($(PKG)_FOUNDATION_SDK),$(FOUNDATION_VERIFY_SDK),$(HOST_FOUNDATION_SDK))
 
-# The part of the compiler that writes the machine code. Forge does it for
-# x86-64; its ARM64 output is still experimental, so LLVM stays there.
-FOUNDATION_TARGET_BACKEND = $(if $(BR2_x86_64),forge,llvm)
+# The part of the compiler that writes the machine code.
+FOUNDATION_TARGET_BACKEND = forge
 FOUNDATION_HOST_BACKEND = $(if $(filter x86_64,$(HOSTARCH)),forge,llvm)
 
 # What a package passes to foundation-target-build to build for the target.
