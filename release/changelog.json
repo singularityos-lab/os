@@ -1,6 +1,8 @@
 {
   "desktop": [
-    "2026.12.68", "2026.12.69"
+    "2026.12.68",
+    "2026.12.69",
+    "2026.12.70"
   ],
   "changes": [
     {
@@ -17,6 +19,16 @@
       "kind": "fixed",
       "area": "Installer",
       "text": "The first setup had a close button that could end it before an account existed. It is gone."
+    },
+    {
+      "kind": "added",
+      "area": "Store",
+      "text": "The system trusts the key of the Sinty developer portal: apps published by developers through the portal can be installed from the Store, each one signed and checked."
+    },
+    {
+      "kind": "improved",
+      "area": "Updates",
+      "text": "AtomLoops, which starts the system, verifies it and installs its updates, is now written entirely in Foundation, from the boot loader to the update service. The format of the releases stays the same."
     }
   ]
 }

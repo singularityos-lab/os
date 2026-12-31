@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-SINTY_IDENTITY_VERSION = 5b3ce0e9431af413cc640da114d3601c63a09657
+SINTY_IDENTITY_VERSION = 2010e1c06d2fcf5f2dad2057da9c986f7d4f46f9
 SINTY_IDENTITY_SITE = $(call github,singularityos-lab,sinty-identity,$(SINTY_IDENTITY_VERSION))
 SINTY_IDENTITY_LICENSE = GPL-3.0-only
 SINTY_IDENTITY_LICENSE_FILES = LICENSE

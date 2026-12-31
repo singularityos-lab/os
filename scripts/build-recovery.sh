@@ -20,7 +20,7 @@ TARGET_DIR="${TARGET_DIR:-${BUILD_DIR}/target}"
 KERNEL="${KERNEL:-${BUILD_DIR}/images/${KERNEL_IMAGE}}"
 ATOMLOOPS="${ATOMLOOPS:-${REPO_DIR}/../AtomLoops}"
 SINTY_RECOVERY="${SINTY_RECOVERY:-${REPO_DIR}/../sinty-recovery}"
-ATOM_ROOT_PUB="${ATOM_ROOT_PUB:-${ATOMLOOPS}/loader/src/root.pub}"
+ATOM_ROOT_PUB="${ATOM_ROOT_PUB:-${REPO_DIR}/package/atomloops/root.pub}"
 ATOM_SIGNING_KEY="${ATOM_SIGNING_KEY:-${ATOMLOOPS}/signing-v1.key}"
 if [ ! -x "$TARGET_DIR/usr/bin/atom-recovery" ]; then
 	echo "build-recovery: atom-recovery not found in target" >&2
@@ -155,5 +155,5 @@ if [ -n "${ATOM_UNSIGNED:-}" ]; then
 	exit 0
 fi
 echo "[recovery] signing"
-( cd "$ATOMLOOPS" && "${ATOMLOOPS_GO:-go}" run ./cmd/atom-sign sign --manifest "$REPO_DIR/$OUT" --priv "$ATOM_SIGNING_KEY" )
+"${ATOM_SIGN:-$(bash "$REPO_DIR/scripts/atomloops-tool.sh" atom-sign)}" sign --manifest "$REPO_DIR/$OUT" --priv "$ATOM_SIGNING_KEY"
 echo "[recovery] DONE: $OUT ($(du -h "$OUT" | cut -f1)) + $OUT.sig -- wire into package.sh (replace the cp)"

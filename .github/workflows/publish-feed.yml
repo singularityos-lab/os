@@ -156,11 +156,10 @@ jobs:
           set -euo pipefail
           python3 os/scripts/changelog.py os/release/changelog.json feed/changelogs "$VERSION" "$PRODUCT_VERSION" "$PRODUCT_BUILD" notes.md
 
-      - name: Set up Go
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+      - name: Set up Foundation
+        uses: mirkobrombin/setup-foundation@b5c53478b1353a7138d07eb72bd785d2f309b5d3
         with:
-          go-version: '1.26.x'
-          cache: false
+          foundation-version: 1.7.10
 
       - name: Download the signed release
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -259,12 +258,12 @@ jobs:
             printf '%s' "$SIGNING_KEY_B64" | base64 -d > "$keys/signing.key"
             printf '%s' "$SIGNING_CERT_B64" | base64 -d > "$keys/signing-cert.json"
             printf '%s' "$SIGNING_CERT_SIG_B64" | base64 -d > "$keys/signing-cert.json.sig")
-          (cd AtomLoops && go build -o "$RUNNER_TEMP/atom-sign" ./cmd/atom-sign)
+          ATOM_SIGN=$(ATOMLOOPS="$GITHUB_WORKSPACE/AtomLoops" bash os/scripts/atomloops-tool.sh atom-sign)
           gh release download "$LIVE_FROM" -R "$FEED_REPO" -D "$prev" --clobber \
             -p rootfs.erofs -p rootfs.hash -p kernelcache.efi -p kernelcache.efi.sig
           ok=1
           sudo env PREV_VERSION="$LIVE_FROM" NEW_VERSION="$VERSION" APPLY_CLASS="$APPLY_CLASS" KERNEL_RELEASE="$KERNEL_RELEASE" \
-            ATOM_SIGN="$RUNNER_TEMP/atom-sign" SIGNING_KEY="$keys/signing.key" SIGNING_CERT="$keys/signing-cert.json" \
+            ATOM_SIGN="$ATOM_SIGN" SIGNING_KEY="$keys/signing.key" SIGNING_CERT="$keys/signing-cert.json" \
             bash os/scripts/live-vm-test.sh "$prev" rel "$work" || ok=
           mkdir -p live-shots
           sudo cp "$work"/shots/*.png "$work"/result.txt live-shots/ 2>/dev/null || true
@@ -338,7 +337,8 @@ jobs:
           fi
           loader=$(ls "$loaders"/atom-loader-*.efi 2>/dev/null | sort -t- -k3 -n | tail -n 1 || true)
           [ -z "$loader" ] || loader="$GITHUB_WORKSPACE/$loader"
-          ATOMLOOPS="$GITHUB_WORKSPACE/AtomLoops" \
+          ATOM_SIGN=$(ATOMLOOPS="$GITHUB_WORKSPACE/AtomLoops" bash os/scripts/atomloops-tool.sh atom-sign)
+          ATOM_SIGN="$ATOM_SIGN" \
           SIGNING_KEY="$keys/signing-v1.key" SIGNING_CERT="$keys/signing-cert-v1.json" \
           ARCH="$ARCH" \
           LOADER_IMG="$loader" LOADER_BASE="$base" \

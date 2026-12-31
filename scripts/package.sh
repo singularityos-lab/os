@@ -29,7 +29,7 @@ fi
 RELEASE_VERSION="v${ATOM_VERSION}"
 export ATOM_VERSION
 echo "[package] release version: ${RELEASE_VERSION}"
-if [ ! -f "${ATOMLOOPS}/go.mod" ] || [ ! -f "${ATOMLOOPS}/loader/build.sh" ]; then
+if [ ! -f "${ATOMLOOPS}/foundation.workspace" ]; then
     echo "package: AtomLoops checkout not found at ${ATOMLOOPS}" >&2
     exit 1
 fi
@@ -43,7 +43,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-ATOM_ROOT_PUB="${ATOM_ROOT_PUB:-${ATOMLOOPS}/loader/src/root.pub}"
+ATOM_ROOT_PUB="${ATOM_ROOT_PUB:-${REPO_DIR}/package/atomloops/root.pub}"
 ATOM_SIGNING_KEY="${ATOM_SIGNING_KEY:-${ATOMLOOPS}/signing-v1.key}"
 ATOM_SIGNING_CERT="${ATOM_SIGNING_CERT:-${ATOMLOOPS}/signing-cert-v1.json}"
 ATOM_SIGNING_CERT_SIG="${ATOM_SIGNING_CERT_SIG:-${ATOM_SIGNING_CERT}.sig}"
@@ -54,26 +54,22 @@ ATOM_SIGNING_CERT_SIG="${ATOM_SIGNING_CERT_SIG:-${ATOM_SIGNING_CERT}.sig}"
 # a production-signed UKI. Unset means always rebuild against ATOM_ROOT_PUB.
 LOADER_PINNED=1
 [ -n "${ATOM_LOADER_EFI:-}" ] || LOADER_PINNED=0
-ATOM_LOADER_EFI="${ATOM_LOADER_EFI:-${ATOMLOOPS}/loader/${LOADER_NAME}}"
+ATOM_LOADER_EFI="${ATOM_LOADER_EFI:-${ATOMLOOPS}/out/${LOADER_NAME}}"
 
 if [ -n "${ATOM_UNSIGNED:-}" ]; then
     echo "[package] unsigned stage: no signing key is read, sign-release.sh signs the output"
     ATOM_ROOT_PUB="${REPO_DIR}/package/atomloops/root.pub"
     SIGNING_WORK="$(mktemp -d "${SINTY_WORK_ROOT}/package-signing.XXXXXX")"
-    cp -a "${ATOMLOOPS}/loader" "${SIGNING_WORK}/loader"
-    cp "${ATOM_ROOT_PUB}" "${SIGNING_WORK}/loader/src/root.pub"
-    ( cd "${SIGNING_WORK}/loader" && ZIG="${ZIG:-zig}" ./build.sh )
-    ATOM_LOADER_EFI="${SIGNING_WORK}/loader/${LOADER_NAME}"
+    ATOM_LOADER_EFI="${SIGNING_WORK}/${LOADER_NAME}"
+    bash "${REPO_DIR}/scripts/build-loader.sh" "${ATOM_ROOT_PUB}" "${ATOM_LOADER_EFI}"
 elif [ -f "${ATOM_ROOT_PUB}" ] && [ -f "${ATOM_SIGNING_KEY}" ] \
     && [ -f "${ATOM_SIGNING_CERT}" ] && [ -f "${ATOM_SIGNING_CERT_SIG}" ]; then
     # A signing chain was provided (release/production). Build a loader that trusts
     # this root.pub unless the caller pinned a matching loader EFI.
     if [ "${LOADER_PINNED}" = 0 ] || [ ! -f "${ATOM_LOADER_EFI}" ]; then
         SIGNING_WORK="$(mktemp -d "${SINTY_WORK_ROOT}/package-signing.XXXXXX")"
-        cp -a "${ATOMLOOPS}/loader" "${SIGNING_WORK}/loader"
-        cp "${ATOM_ROOT_PUB}" "${SIGNING_WORK}/loader/src/root.pub"
-        ( cd "${SIGNING_WORK}/loader" && ZIG="${ZIG:-zig}" ./build.sh )
-        ATOM_LOADER_EFI="${SIGNING_WORK}/loader/${LOADER_NAME}"
+        ATOM_LOADER_EFI="${SIGNING_WORK}/${LOADER_NAME}"
+        bash "${REPO_DIR}/scripts/build-loader.sh" "${ATOM_ROOT_PUB}" "${ATOM_LOADER_EFI}"
     fi
 else
     echo "[package] release signing assets incomplete; generating an ephemeral development chain"
@@ -83,28 +79,22 @@ else
     ATOM_SIGNING_KEY="${SIGNING_WORK}/signing-v1.key"
     ATOM_SIGNING_CERT="${SIGNING_WORK}/signing-cert-v1.json"
     ATOM_SIGNING_CERT_SIG="${ATOM_SIGNING_CERT}.sig"
-    (
-        cd "${ATOMLOOPS}"
-        "${ATOMLOOPS_GO:-go}" run ./cmd/atom-sign keygen \
-            --priv "${ROOT_KEY}" --pub "${ATOM_ROOT_PUB}"
-        "${ATOMLOOPS_GO:-go}" run ./cmd/atom-sign issue-cert \
-            --root "${ROOT_KEY}" --version 1 \
-            --cert "${ATOM_SIGNING_CERT}" --signing-key "${ATOM_SIGNING_KEY}"
-    )
-    cp -a "${ATOMLOOPS}/loader" "${SIGNING_WORK}/loader"
-    cp "${ATOM_ROOT_PUB}" "${SIGNING_WORK}/loader/src/root.pub"
-    ( cd "${SIGNING_WORK}/loader" && ZIG="${ZIG:-zig}" ./build.sh )
-    ATOM_LOADER_EFI="${SIGNING_WORK}/loader/${LOADER_NAME}"
+    ATOM_SIGN="$(bash "${REPO_DIR}/scripts/atomloops-tool.sh" atom-sign)"
+    "${ATOM_SIGN}" keygen --priv "${ROOT_KEY}" --pub "${ATOM_ROOT_PUB}"
+    "${ATOM_SIGN}" issue-cert --root "${ROOT_KEY}" --version 1 \
+        --cert "${ATOM_SIGNING_CERT}" --signing-key "${ATOM_SIGNING_KEY}"
+    ATOM_LOADER_EFI="${SIGNING_WORK}/${LOADER_NAME}"
+    bash "${REPO_DIR}/scripts/build-loader.sh" "${ATOM_ROOT_PUB}" "${ATOM_LOADER_EFI}"
 fi
 export ATOM_ROOT_PUB ATOM_SIGNING_KEY ATOM_SIGNING_CERT ATOM_SIGNING_CERT_SIG
 
 # The loader is the root of the whole verified chain, and shipping one built against
 # the wrong root.pub produces an image that halts at "signature INVALID" only once it
 # is booted on real hardware. Assert the trust root is actually inside the binary.
-# The key is 32 raw bytes with embedded NULs, so this is a byte search, not a grep.
+# The loader holds the key as 64 digits.
 python3 - "${ATOM_ROOT_PUB}" "${ATOM_LOADER_EFI}" <<'PY' || exit 1
 import sys
-key = open(sys.argv[1], 'rb').read()
+key = open(sys.argv[1], 'rb').read().hex().encode()
 if key not in open(sys.argv[2], 'rb').read():
     print(f"package: {sys.argv[2]} does not embed {sys.argv[1]} -- refusing to ship", file=sys.stderr)
     sys.exit(1)
@@ -124,7 +114,7 @@ with tarfile.open(sys.argv[2]) as tar:
         if name not in want or not m.isfile():
             continue
         data = tar.extractfile(m).read()
-        if (key not in data) if want[name] == 'embed' else (data != key):
+        if (key.hex().encode() not in data) if want[name] == 'embed' else (data != key):
             print(f"package: rootfs {name} does not carry {sys.argv[1]} -- refusing to ship", file=sys.stderr)
             sys.exit(1)
         seen.add(name)

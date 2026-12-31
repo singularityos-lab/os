@@ -42,8 +42,8 @@ command -v veritysetup >/dev/null || die "veritysetup not found (install cryptse
 mkdir -p "$TOOLS"
 ATOM_SIGN="${ATOM_SIGN:-$TOOLS/atom-sign}"
 FW_VERIFY="${FW_VERIFY:-$TOOLS/fw-verify}"
-[ -x "$ATOM_SIGN" ] || ( cd "$ATOMLOOPS" && go build -o "$ATOM_SIGN" ./cmd/atom-sign )
-[ -x "$FW_VERIFY" ] || ( cd "$ATOMLOOPS" && CGO_ENABLED=0 go build -o "$FW_VERIFY" ./cmd/fw-verify )
+[ -x "$ATOM_SIGN" ] || cp "$(ATOMLOOPS="$ATOMLOOPS" bash "$OS/scripts/atomloops-tool.sh" atom-sign)" "$ATOM_SIGN"
+[ -x "$FW_VERIFY" ] || cp "$(ATOMLOOPS="$ATOMLOOPS" bash "$OS/scripts/atomloops-tool.sh" fw-verify)" "$FW_VERIFY"
 
 bdir="$OUT/$NAME" stage="$OUT/.stage-$NAME"
 rm -rf "$bdir" "$stage"

@@ -104,11 +104,10 @@ jobs:
           path: feed
           token: ${{ secrets.SINTY_UPDATES_TOKEN }}
 
-      - name: Set up Go
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+      - name: Set up Foundation
+        uses: mirkobrombin/setup-foundation@b5c53478b1353a7138d07eb72bd785d2f309b5d3
         with:
-          go-version: '1.26.x'
-          cache: false
+          foundation-version: 1.7.10
 
       - name: Free disk space
         run: |
@@ -146,15 +145,15 @@ jobs:
           trap 'rm -rf "$keys"' EXIT
           printf '%s' "$SIGNING_KEY_B64" | base64 -d > "$keys/signing-v1.key"
           base=https://github.com/$FEED_REPO/releases/download/$TAG
-          (cd AtomLoops && go build -o "$RUNNER_TEMP/atom-sign" ./cmd/atom-sign)
+          ATOM_SIGN=$(ATOMLOOPS="$GITHUB_WORKSPACE/AtomLoops" bash os/scripts/atomloops-tool.sh atom-sign)
           cd rel
           root=$(jq -r .root_hash anchor.json)
           [ "$(jq -r .kernelcache_sha256 launch-policy.json)" = "$(sha256sum kernelcache.efi | cut -d' ' -f1)" ] || { echo "the launch policy is for another kernelcache"; exit 1; }
           [ "$(jq -r .release_version launch-policy.json)" = "$VERSION" ] || { echo "the launch policy is for another release"; exit 1; }
-          "$RUNNER_TEMP/atom-sign" sign --manifest kernelcache.efi --priv "$keys/signing-v1.key"
+          "$ATOM_SIGN" sign --manifest kernelcache.efi --priv "$keys/signing-v1.key"
           out=$GITHUB_WORKSPACE/feed/six
           mkdir -p "$out"
-          "$RUNNER_TEMP/atom-sign" manifest --out "$out/manifest.json" \
+          "$ATOM_SIGN" manifest --out "$out/manifest.json" \
             --version "$VERSION" --arch x86_64 --kernel-release "$KERNEL_RELEASE" \
             --rootfs rootfs.erofs --rootfs-url "$base/rootfs.erofs.part0" --rootfs-verity-hash "$root" \
             --rootfs-hashtree rootfs.hash --rootfs-hashtree-url "$base/rootfs.hash" \
@@ -163,7 +162,7 @@ jobs:
           parts=$(sort parts.list | jq -R --arg base "$base" '$base + "/" + .' | jq -cs .)
           jq --argjson parts "$parts" '.rootfs_parts = $parts' "$out/manifest.json" > "$out/manifest.json.new"
           mv "$out/manifest.json.new" "$out/manifest.json"
-          "$RUNNER_TEMP/atom-sign" sign --manifest "$out/manifest.json" --priv "$keys/signing-v1.key"
+          "$ATOM_SIGN" sign --manifest "$out/manifest.json" --priv "$keys/signing-v1.key"
           printf '%s' "$SIGNING_CERT_B64" | base64 -d > "$out/signing-cert.json"
           printf '%s' "$SIGNING_CERT_SIG_B64" | base64 -d > "$out/signing-cert.json.sig"
           cp launch-policy.json "$out/launch-policy.json"

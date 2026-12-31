@@ -69,13 +69,13 @@ if [ "${PACKAGE:-1}" = 1 ]; then
 	ATOMLOOPS="${ATOMLOOPS:-$OS/../AtomLoops}"
 	SIGNING_KEY="${SIGNING_KEY:-$ATOMLOOPS/signing-v1.key}"
 	SIGNING_CERT="${SIGNING_CERT:-$ATOMLOOPS/signing-cert-v1.json}"
-	ROOT_PUB="${ROOT_PUB:-$ATOMLOOPS/loader/src/root.pub}"
+	ROOT_PUB="${ROOT_PUB:-$OS/package/atomloops/root.pub}"
 	URL_BASE="${URL_BASE:-https://updates.sinty.dev/firmware}"
 	ATOM_SIGN="${ATOM_SIGN:-$TOOLS/atom-sign}"
 	FW_VERIFY="${FW_VERIFY:-$TOOLS/fw-verify}"
 	[ -d "$ATOMLOOPS" ] || die "AtomLoops not found at $ATOMLOOPS (set ATOMLOOPS=)"
-	[ -x "$ATOM_SIGN" ] || ( cd "$ATOMLOOPS" && go build -o "$ATOM_SIGN" ./cmd/atom-sign )
-	[ -x "$FW_VERIFY" ] || ( cd "$ATOMLOOPS" && CGO_ENABLED=0 go build -o "$FW_VERIFY" ./cmd/fw-verify )
+	[ -x "$ATOM_SIGN" ] || cp "$(ATOMLOOPS="$ATOMLOOPS" bash "$OS/scripts/atomloops-tool.sh" atom-sign)" "$ATOM_SIGN"
+	[ -x "$FW_VERIFY" ] || cp "$(ATOMLOOPS="$ATOMLOOPS" bash "$OS/scripts/atomloops-tool.sh" fw-verify)" "$FW_VERIFY"
 	command -v mkfs.erofs >/dev/null || die "mkfs.erofs not found (erofs-utils)"
 	command -v veritysetup >/dev/null || die "veritysetup not found (cryptsetup)"
 

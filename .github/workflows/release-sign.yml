@@ -99,11 +99,10 @@ jobs:
           path: _deps/AtomLoops
           persist-credentials: false
 
-      - name: Set up Go
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+      - name: Set up Foundation
+        uses: mirkobrombin/setup-foundation@b5c53478b1353a7138d07eb72bd785d2f309b5d3
         with:
-          go-version: '1.26.x'
-          cache: false
+          foundation-version: 1.7.10
 
       - name: Make sure the package mirrors resolve
         run: |
@@ -148,7 +147,6 @@ jobs:
         run: |
           set -o pipefail
           umask 077
-          export ATOMLOOPS_GO="$(command -v go)"
           keys="$RUNNER_TEMP/keys"
           mkdir -p "$keys"
           trap 'rm -rf "$keys"' EXIT

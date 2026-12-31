@@ -4,6 +4,8 @@ HOSTBIN="${HOSTBIN:-${REPO_DIR}/${BUILD_DIR}/host/bin}"
 HOSTSBIN="${HOSTSBIN:-${REPO_DIR}/${BUILD_DIR}/host/sbin}"
 export PATH="${HOSTBIN}:${HOSTSBIN}:${PATH}"
 export MTOOLS_SKIP_CHECK=1
+ATOM_SIGN="${ATOM_SIGN:-$(bash "${REPO_DIR}/scripts/atomloops-tool.sh" atom-sign)}"
+export ATOM_SIGN
 
 rm -f artifacts/esp.vfat
 # 256M: must hold the loader + active UKI + its sig + certs AND the Tier-2 recovery UKI
@@ -12,16 +14,16 @@ dd if=/dev/zero of=artifacts/esp.vfat bs=1M count="${ESP_MB}" status=none
 mkfs.fat -F 32 -n SINGEFI artifacts/esp.vfat >/dev/null
 # Atom Loops loader is the removable-media default (BOOTX64.EFI, BOOTAA64.EFI); it verifies + chainloads the signed UKI slot.
 # Development builds use a throwaway root key; release builds use the offline root.
-( cd "${ATOMLOOPS}" && "${ATOMLOOPS_GO:-go}" run ./cmd/atom-sign sign \
-    --manifest "${REPO_DIR}/artifacts/kernelcache.efi" --priv "${ATOM_SIGNING_KEY}" )
-( cd "${ATOMLOOPS}" && "${ATOMLOOPS_GO:-go}" run ./cmd/atom-sign sign \
-    --manifest "${REPO_DIR}/artifacts/kernelcache-live.efi" --priv "${ATOM_SIGNING_KEY}" )
-( cd "${ATOMLOOPS}" && "${ATOMLOOPS_GO:-go}" run ./cmd/atom-sign sign \
-    --manifest "${REPO_DIR}/artifacts/kernelcache-portable.efi" --priv "${ATOM_SIGNING_KEY}" )
+"${ATOM_SIGN}" sign \
+    --manifest "${REPO_DIR}/artifacts/kernelcache.efi" --priv "${ATOM_SIGNING_KEY}"
+"${ATOM_SIGN}" sign \
+    --manifest "${REPO_DIR}/artifacts/kernelcache-live.efi" --priv "${ATOM_SIGNING_KEY}"
+"${ATOM_SIGN}" sign \
+    --manifest "${REPO_DIR}/artifacts/kernelcache-portable.efi" --priv "${ATOM_SIGNING_KEY}"
 for family in $(uki_families); do
     for kind in "" -live -portable; do
-        ( cd "${ATOMLOOPS}" && "${ATOMLOOPS_GO:-go}" run ./cmd/atom-sign sign \
-            --manifest "${REPO_DIR}/artifacts/kernelcache${kind}.${family}.efi" --priv "${ATOM_SIGNING_KEY}" )
+        "${ATOM_SIGN}" sign \
+            --manifest "${REPO_DIR}/artifacts/kernelcache${kind}.${family}.efi" --priv "${ATOM_SIGNING_KEY}"
     done
 done
 mmd -i artifacts/esp.vfat ::EFI ::EFI/BOOT ::EFI/atom
@@ -44,8 +46,8 @@ mcopy -i artifacts/esp.vfat "${ATOM_SIGNING_CERT_SIG}" ::EFI/atom/signing-cert.j
 # so the loader's Ed25519 over the whole image already verifies it). Proven to boot to the
 # recovery menu in QEMU. The loader selects+chainloads it on boot-state target=recovery.
 if [ -n "${RECOVERY_PREBUILT:-}" ]; then
-    ( cd "${ATOMLOOPS}" && "${ATOMLOOPS_GO:-go}" run ./cmd/atom-sign sign \
-        --manifest "${REPO_DIR}/artifacts/kernelcache-recovery.efi" --priv "${ATOM_SIGNING_KEY}" )
+    "${ATOM_SIGN}" sign \
+        --manifest "${REPO_DIR}/artifacts/kernelcache-recovery.efi" --priv "${ATOM_SIGNING_KEY}"
 else
     bash scripts/build-recovery.sh
 fi

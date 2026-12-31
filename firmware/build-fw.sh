@@ -32,7 +32,7 @@ DL="$TOOLS/dl"
 # TEST keys (override for production).
 SIGNING_KEY="${SIGNING_KEY:-$ATOMLOOPS/signing-v1.key}"
 SIGNING_CERT="${SIGNING_CERT:-$ATOMLOOPS/signing-cert-v1.json}"
-ROOT_PUB="${ROOT_PUB:-$ATOMLOOPS/loader/src/root.pub}"
+ROOT_PUB="${ROOT_PUB:-$OS/package/atomloops/root.pub}"
 
 # NVIDIA proprietary driver to source the GSP firmware from. "latest" resolves the
 # current production release.
@@ -143,8 +143,8 @@ mkdir -p "$TOOLS"
 ATOM_SIGN="${ATOM_SIGN:-$TOOLS/atom-sign}"
 FW_VERIFY="${FW_VERIFY:-$TOOLS/fw-verify}"
 [ -d "$ATOMLOOPS" ] || die "AtomLoops not found at $ATOMLOOPS (set ATOMLOOPS=)"
-[ -x "$ATOM_SIGN" ] || { log "building atom-sign"; ( cd "$ATOMLOOPS" && go build -o "$ATOM_SIGN" ./cmd/atom-sign ); }
-[ -x "$FW_VERIFY" ] || { log "building fw-verify"; ( cd "$ATOMLOOPS" && CGO_ENABLED=0 go build -o "$FW_VERIFY" ./cmd/fw-verify ); }
+[ -x "$ATOM_SIGN" ] || { log "building atom-sign"; cp "$(ATOMLOOPS="$ATOMLOOPS" bash "$OS/scripts/atomloops-tool.sh" atom-sign)" "$ATOM_SIGN"; }
+[ -x "$FW_VERIFY" ] || { log "building fw-verify"; cp "$(ATOMLOOPS="$ATOMLOOPS" bash "$OS/scripts/atomloops-tool.sh" fw-verify)" "$FW_VERIFY"; }
 for f in "$SIGNING_KEY" "$SIGNING_CERT" "$SIGNING_CERT.sig" "$ROOT_PUB"; do
 	[ -f "$f" ] || die "missing key/cert file: $f"
 done
