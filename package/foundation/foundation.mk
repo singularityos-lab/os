@@ -17,6 +17,10 @@ FOUNDATION_LICENSE_FILES = LICENSE-MIT LICENSE-APACHE
 HOST_FOUNDATION_RELEASE = $(HOST_DIR)/opt/foundation
 HOST_FOUNDATION_SDK = $(HOST_FOUNDATION_RELEASE)
 
+# The SDK carries its runtime already compiled for the build machine, and the C
+# backend takes it whatever the C compiler builds for. A build for another
+# architecture goes without it and compiles the runtime from its sources.
+
 # The compiler emits target objects itself; Clang and lld link them.
 HOST_FOUNDATION_DEPENDENCIES = host-clang host-lld
 
@@ -24,6 +28,7 @@ define HOST_FOUNDATION_INSTALL_CMDS
 	rm -rf $(HOST_FOUNDATION_RELEASE)
 	mkdir -p $(HOST_FOUNDATION_RELEASE) $(HOST_DIR)/bin
 	cp -a $(@D)/. $(HOST_FOUNDATION_RELEASE)/
+	$(if $(filter $(BR2_ARCH),$(HOSTARCH)),,rm -rf $(HOST_FOUNDATION_RELEASE)/runtime/native)
 	printf '#!/bin/sh\nexec %s/bin/foundationc "$$@"\n' $(HOST_FOUNDATION_RELEASE) > $(HOST_DIR)/bin/foundationc
 	chmod 0755 $(HOST_DIR)/bin/foundationc
 endef
