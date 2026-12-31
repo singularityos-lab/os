@@ -29,6 +29,16 @@
       "kind": "improved",
       "area": "Updates",
       "text": "AtomLoops, which starts the system, verifies it and installs its updates, is now written entirely in Foundation, from the boot loader to the update service. The format of the releases stays the same."
+    },
+    {
+      "kind": "fixed",
+      "area": "Accessibility",
+      "text": "An app could close when a screen reader, or Sinty AI, asked for the list of its controls."
+    },
+    {
+      "kind": "fixed",
+      "area": "Sinty AI",
+      "text": "Apps refused every request of Sinty AI. It can again read what an app shows, use its functions and undo what it did there."
     }
   ]
 }

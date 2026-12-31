@@ -2,7 +2,8 @@
 # machine has none. Only these: the other host tools of the tree look for the
 # libraries of the image. Clang is taken without the wrapper that aims it at the image.
 if ! command -v foundationc >/dev/null; then
-    tree="${REPO_DIR:?}/${BUILD_DIR:?}/host"
+    repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+    tree="$repo/${BUILD_DIR:?}/host"
     tools="${ATOMLOOPS:?}/out/host-tools"
     [ -x "$tree/opt/foundation/bin/foundationc" ] || { echo "no foundationc in PATH nor in $tree" >&2; exit 1; }
     mkdir -p "$tools"
