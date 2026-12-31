@@ -72,9 +72,17 @@ rm -rf "$TARGET_DIR/usr/share/info"
 # Only the translations of our own programs stay.
 if [ -d "$TARGET_DIR/usr/share/locale" ]; then
     find "$TARGET_DIR/usr/share/locale" ! -type d ! -name 'sinty-*.mo' ! -name 'singularity*.mo' \
-        ! -name 'libsingularity.mo' ! -name 'sit1.mo' ! -name 'labwc.mo' -delete
+        ! -name 'libsingularity.mo' ! -name 'xdg-desktop-portal-singularity.mo' ! -name 'sit1.mo' ! -name 'labwc.mo' -delete
     find "$TARGET_DIR/usr/share/locale" -mindepth 1 -type d -empty -delete
 fi
+for _language in it es; do
+    for _domain in singularity-desktop libsingularity sit1 singularity-installer singularity-files xdg-desktop-portal-singularity; do
+        if [ ! -s "$TARGET_DIR/usr/share/locale/$_language/LC_MESSAGES/$_domain.mo" ]; then
+            echo "post-build: the $_language translation of $_domain is missing" >&2
+            exit 1
+        fi
+    done
+done
 
 # Remove headers
 rm -rf "$TARGET_DIR/usr/include"
