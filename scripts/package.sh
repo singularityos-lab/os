@@ -156,6 +156,11 @@ if [ -z "${SINTY_INIT_BIN:-}" ] || [ ! -x "${SINTY_INIT_BIN}" ]; then
     # Built with the Foundation toolchain of the image build, statically: the
     # initramfs carries nothing else to load.
     FOUNDATION_HOST="${REPO_DIR}/${BUILD_DIR}/host"
+    if [ "$ARCH" != "$(uname -m)" ]; then
+        export FOUNDATION_TRIPLE="${CROSS_PREFIX%-}"
+        export FOUNDATION_SYSROOT="${FOUNDATION_HOST}/${CROSS_PREFIX%-}/sysroot"
+        export FOUNDATION_CLANG="${FOUNDATION_HOST}/bin/clang"
+    fi
     ( cd "${SINTY_INITRAMFS:?set SINTY_INITRAMFS to a sinty-initramfs checkout}" \
         && PATH="${FOUNDATION_HOST}/bin:${PATH}" \
             FOUNDATION_SDK_ROOT="${FOUNDATION_HOST}/opt/foundation" \
@@ -164,6 +169,7 @@ if [ -z "${SINTY_INIT_BIN:-}" ] || [ ! -x "${SINTY_INIT_BIN}" ]; then
             STRIP="${FOUNDATION_HOST}/bin/${CROSS_PREFIX}strip" \
             sh "${REPO_DIR}/package/foundation/foundation-target-build" --static \
             -o "${REPO_DIR}/artifacts/sinty-initramfs" )
+    unset FOUNDATION_TRIPLE FOUNDATION_SYSROOT FOUNDATION_CLANG
     SINTY_INIT_BIN="${REPO_DIR}/artifacts/sinty-initramfs"
 fi
 export SINTY_INIT_BIN
