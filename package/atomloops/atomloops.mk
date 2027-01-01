@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-ATOMLOOPS_VERSION = 4de6badf69acf2d0849e5d213bcaaa5aa0bd02f6
+ATOMLOOPS_VERSION = 7988f0269a8d8fd0a3f5fa83c5d891626b3bc9af
 ATOMLOOPS_SITE = $(call github,mirkobrombin,AtomLoops,$(ATOMLOOPS_VERSION))
 ATOMLOOPS_LICENSE = GPL-3.0-only
 ATOMLOOPS_LICENSE_FILES = LICENSE
