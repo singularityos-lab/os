@@ -6,6 +6,11 @@
   ],
   "changes": [
     {
+      "kind": "added",
+      "area": "Leafs",
+      "text": "Routines open a saved set of terminals with one click, each in its own folder and with its own command. When they run in dsh, one question lists every folder and command and covers all of them."
+    },
+    {
       "kind": "fixed",
       "area": "Languages",
       "text": "Italian and Spanish were missing from the installed system, from the installer to the apps, which stayed in English after choosing one of them."
